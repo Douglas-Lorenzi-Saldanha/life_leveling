@@ -82,6 +82,7 @@ class ReminderReceiver : BroadcastReceiver() {
             NotificationManagerCompat.from(context).notify(200, n)
         }
         Reminder.schedule(context, Game.data.settings)
+        Game.flush()
     }
 }
 
@@ -91,6 +92,7 @@ class BootReceiver : BroadcastReceiver() {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
             Game.ensureLoaded(context)
             Reminder.schedule(context, Game.data.settings)
+            Game.flush()
         }
     }
 }

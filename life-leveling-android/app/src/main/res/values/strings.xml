@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Life Leveling</string>
+    <string name="widget_desc">Nível, Missão Diária, sequência e Gold</string>
 </resources>

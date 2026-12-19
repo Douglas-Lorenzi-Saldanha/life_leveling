@@ -42,6 +42,9 @@ jobs:
             echo "tipo=oficial" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Testes das regras do jogo
+        run: gradle :app:testDebugUnitTest --no-daemon
+
       - name: Compilar
         env:
           KS_PASS: ${{ secrets.KS_PASS }}

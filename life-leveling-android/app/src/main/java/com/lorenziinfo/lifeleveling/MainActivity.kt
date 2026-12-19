@@ -26,4 +26,9 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         Game.tick()
     }
+
+    override fun onStop() {
+        Game.flush()
+        super.onStop()
+    }
 }

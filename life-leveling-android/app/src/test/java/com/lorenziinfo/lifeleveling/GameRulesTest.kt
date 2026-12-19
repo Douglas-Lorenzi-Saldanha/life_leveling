@@ -1,0 +1,131 @@
+package com.lorenziinfo.lifeleveling
+
+import com.lorenziinfo.lifeleveling.data.Bill
+import com.lorenziinfo.lifeleveling.data.BillKind
+import com.lorenziinfo.lifeleveling.data.Game
+import com.lorenziinfo.lifeleveling.data.GameData
+import com.lorenziinfo.lifeleveling.data.Player
+import com.lorenziinfo.lifeleveling.data.Stat
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.YearMonth
+
+/**
+ * Testes das regras do jogo. Rodam no GitHub antes de gerar o APK:
+ * se algum falhar, a versão nova não é publicada.
+ */
+class GameRulesTest {
+
+    // ------------------------------------------------------------ XP e nível
+
+    @Test
+    fun xpParaProximoNivelCresce() {
+        assertEquals(100, Game.xpToNext(1))
+        assertEquals(150, Game.xpToNext(2))
+        assertEquals(5050, Game.xpToNext(100))
+    }
+
+    @Test
+    fun levelUpGuardaOXpQueSobrou() {
+        val r = Game.gainXp(GameData(), 130, Stat.FORCA, "teste")
+        assertEquals(2, r.player.level)
+        assertEquals(30, r.player.xp)
+        assertEquals(3, r.player.freePoints)
+        assertEquals(130, r.player.totalXp)
+    }
+
+    @Test
+    fun xpDivididoEntreAtributos() {
+        val r = Game.gainXpSplit(GameData(), 50, mapOf(Stat.FORCA to 60, Stat.VITALIDADE to 40), "teste")
+        assertEquals(30, r.player.statXp[Stat.FORCA])
+        assertEquals(20, r.player.statXp[Stat.VITALIDADE])
+    }
+
+    @Test
+    fun atributoSobeACada100Xp() {
+        val r = Game.gainXp(GameData(), 250, Stat.INTELIGENCIA, "teste")
+        assertEquals(3, r.player.stats[Stat.INTELIGENCIA])
+        assertEquals(50, r.player.statXp[Stat.INTELIGENCIA])
+    }
+
+    @Test
+    fun nivelMaximoE100() {
+        val r = Game.gainXp(GameData(player = Player(level = 99)), 1_000_000, null, "teste")
+        assertEquals(Game.MAX_LEVEL, r.player.level)
+    }
+
+    @Test
+    fun prestigioDaBonusDeXp() {
+        val r = Game.gainXp(GameData(player = Player(prestige = 2)), 50, null, "teste")
+        assertEquals(60, r.player.totalXp)
+    }
+
+    // --------------------------------------------------------------- pagamentos
+
+    @Test
+    fun parceladaContaAsParcelasCertas() {
+        val b = Bill(1, "Moto", 100.0, BillKind.PARCELADA, 10, "2026-01", installments = 3)
+        assertEquals(1, Game.dueFor(b, YearMonth.of(2026, 1))!!.index)
+        assertEquals(3, Game.dueFor(b, YearMonth.of(2026, 3))!!.index)
+        assertNull(Game.dueFor(b, YearMonth.of(2026, 4)))
+        assertNull(Game.dueFor(b, YearMonth.of(2025, 12)))
+    }
+
+    @Test
+    fun contaFixaApareceTodoMes() {
+        val b = Bill(1, "Internet", 149.9, BillKind.FIXA, 10, "2026-01")
+        assertTrue(Game.dueFor(b, YearMonth.of(2027, 6)) != null)
+    }
+
+    @Test
+    fun pagamentoUnicoSoNoMesDele() {
+        val b = Bill(1, "IPVA", 300.0, BillKind.UNICA, 31, "2026-02")
+        val due = Game.dueFor(b, YearMonth.of(2026, 2))!!
+        assertEquals(28, due.dueDate.dayOfMonth) // fevereiro: vencimento ajustado ao último dia
+        assertNull(Game.dueFor(b, YearMonth.of(2026, 3)))
+    }
+
+    // ---------------------------------------------- salvar e migrar sem perder nada
+
+    @Test
+    fun salvarELerDevolveOsMesmosDados() {
+        val original = Game.gainXp(GameData(), 500, Stat.DISCIPLINA, "teste")
+        val text = Game.json.encodeToString(original)
+        assertEquals(original, Game.json.decodeFromString<GameData>(text))
+    }
+
+    @Test
+    fun dadosDaVersao1ContinuamLegiveis() {
+        // Formato salvo pela versão 1.0 (sem os campos novos)
+        val v1 = """{"version":1,"player":{"name":"Douglas","level":7,"xp":40,"totalXp":1500,"freePoints":2,
+            "stats":{"FORCA":3,"AGILIDADE":1,"VITALIDADE":2,"INTELIGENCIA":1,"DISCIPLINA":5},
+            "statXp":{"FORCA":10,"AGILIDADE":0,"VITALIDADE":0,"INTELIGENCIA":0,"DISCIPLINA":90},"streak":4,"bestStreak":9},
+            "workouts":[{"id":1,"date":"2026-12-10","type":"MUAY_THAI","minutes":60}],
+            "campoQueNaoExisteMais":123}"""
+        val d = Game.migrate(Game.json.decodeFromString<GameData>(v1))
+        assertEquals("Douglas", d.player.name)
+        assertEquals(7, d.player.level)
+        assertEquals(5, d.player.stats[Stat.DISCIPLINA])
+        assertEquals(1, d.workouts.size)
+        assertTrue(d.plans.isNotEmpty()) // treinos padrão adicionados
+    }
+
+    @Test
+    fun financasAntigasViramExtratoEPagamentos() {
+        val old = """{"expenses":[{"id":1,"date":"2026-12-01","amount":50.0,"category":"MERCADO","essential":true}],
+            "incomes":[{"id":2,"date":"2026-12-05","amount":2500.0,"description":"Salário"}],
+            "debts":[{"id":3,"name":"Cartão","total":1000.0,"paid":400.0},{"id":4,"name":"Quitada","total":100.0,"paid":100.0}]}"""
+        val d = Game.migrate(Game.json.decodeFromString<GameData>(old))
+        assertEquals(2, d.transactions.size)
+        assertEquals(1, d.bills.size)
+        assertEquals(600.0, d.bills[0].amount, 0.001)
+        assertTrue(d.expenses.isEmpty() && d.incomes.isEmpty() && d.debts.isEmpty())
+        assertEquals(1, d.financeVersion)
+        // Migrar de novo não duplica nada
+        assertEquals(d, Game.migrate(d))
+    }
+}

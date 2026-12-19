@@ -29,7 +29,29 @@ object Game {
 
     private lateinit var appContext: Context
     private lateinit var prefs: SharedPreferences
-    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; coerceInputValues = true }
+    internal val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; coerceInputValues = true }
+
+    // Salvamento em segundo plano: agrupa várias mudanças seguidas numa gravação só.
+    private val saveExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val mainHandler by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+    private val saveRunnable = Runnable {
+        val snapshot = data
+        saveExecutor.execute { write(snapshot) }
+    }
+
+    private fun write(snapshot: GameData) {
+        if (!initialized) return
+        prefs.edit().putString(KEY, json.encodeToString(snapshot)).commit()
+        com.lorenziinfo.lifeleveling.widget.LevelWidget.refresh(appContext)
+    }
+
+    /** Grava agora (ao sair do app ou ao fim de um aviso em segundo plano). */
+    fun flush() {
+        if (!initialized) return
+        mainHandler.removeCallbacks(saveRunnable)
+        val snapshot = data
+        saveExecutor.submit { write(snapshot) }.get()
+    }
 
     var data by mutableStateOf(GameData())
         private set
@@ -91,7 +113,9 @@ object Game {
 
     private fun update(block: (GameData) -> GameData) {
         data = block(data)
-        prefs.edit().putString(KEY, json.encodeToString(data)).apply()
+        if (!initialized) return
+        mainHandler.removeCallbacks(saveRunnable)
+        mainHandler.postDelayed(saveRunnable, 400)
     }
 
     /**
@@ -146,7 +170,7 @@ object Game {
         if (p.level < MAX_LEVEL) return@update d
         val stars = p.prestige + 1
         notify("PRESTÍGIO $stars ALCANÇADO! Bônus de XP agora: +${stars * 10}%")
-        Feedback.levelUp(appContext)
+        if (initialized) Feedback.levelUp(appContext)
         addLog(
             d.copy(player = p.copy(level = 1, xp = 0, prestige = stars, freePoints = p.freePoints + 10)),
             "Prestígio $stars: voltou ao nível 1 (+10 pontos de atributo)"
@@ -184,7 +208,7 @@ object Game {
      * Dá XP ao jogador (e ao atributo, se houver). Cuida de level up,
      * pontos livres, subida de atributo e registro no log.
      */
-    private fun gainXp(d: GameData, amount: Int, stat: Stat?, reason: String): GameData =
+    internal fun gainXp(d: GameData, amount: Int, stat: Stat?, reason: String): GameData =
         gainXpSplit(d, amount, if (stat == null) emptyMap() else mapOf(stat to 1), reason)
 
     /** Bônus permanente de XP do Prestígio: +10% por estrela. */
@@ -194,7 +218,7 @@ object Game {
      * Dá XP ao jogador e divide entre os atributos conforme [split]
      * (ex.: FOR 60, VIT 40 = 60% do XP em Força e 40% em Vitalidade).
      */
-    private fun gainXpSplit(d: GameData, base: Int, split: Map<Stat, Int>, reason: String): GameData {
+    internal fun gainXpSplit(d: GameData, base: Int, split: Map<Stat, Int>, reason: String): GameData {
         val p = d.player
         val amount = kotlin.math.round(base * prestigeMultiplier(p)).toInt()
         var xp = p.xp + amount
@@ -239,7 +263,7 @@ object Game {
         if (leveled && level >= MAX_LEVEL) notify("NÍVEL MÁXIMO! O Prestígio foi liberado na aba Status.")
         if (leveled) {
             levelUp = level
-            Feedback.levelUp(appContext)
+            if (initialized) Feedback.levelUp(appContext)
         } else {
             Sfx.play(Sfx.Sound.COMPLETE)
         }
@@ -533,7 +557,7 @@ object Game {
      * Converte dados de versões antigas para o formato atual, sem perder nada.
      * Cada mudança grande ganha um passo aqui.
      */
-    private fun migrate(d0: GameData): GameData {
+    internal fun migrate(d0: GameData): GameData {
         var d = d0
         if (d.financeVersion < 1) {
             // Gastos/entradas antigos viram transações do extrato.
