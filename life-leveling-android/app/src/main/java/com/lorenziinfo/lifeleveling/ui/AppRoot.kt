@@ -52,7 +52,8 @@ enum class Tab(val label: String, val glyph: String) {
     STATUS("Status", "◆"),
     QUESTS("Quests", "!"),
     LIMPEZA("Limpeza", "✦"),
-    TREINO("Treino", "⚔")
+    TREINO("Treino", "⚔"),
+    FINANCAS("Finanças", "$")
 }
 
 @Composable
@@ -115,6 +116,7 @@ fun AppRoot() {
                             Tab.QUESTS -> QuestsScreen(onOpenTimer = { showTimer = true })
                             Tab.LIMPEZA -> CleaningScreen(onOpenTimer = { showTimer = true })
                             Tab.TREINO -> TrainingScreen()
+                            Tab.FINANCAS -> FinanceScreen()
                         }
                     }
                 }

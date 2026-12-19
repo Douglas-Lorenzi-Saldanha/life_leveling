@@ -441,6 +441,77 @@ object Game {
     fun fmtKg(v: Double): String =
         if (v % 1.0 == 0.0) "${v.toInt()} kg" else "%.1f kg".format(v)
 
+    // --------------------------------------------------------------- finanças
+
+    fun money(v: Double): String = String.format(java.util.Locale("pt", "BR"), "R\$ %,.2f", v)
+
+    /** Aceita "12,50", "12.50" e "1.234,56". */
+    fun parseMoney(text: String): Double? {
+        val t = text.trim().replace("R$", "").replace(" ", "")
+        val normalized = if (t.contains(',')) t.replace(".", "").replace(',', '.') else t
+        return normalized.toDoubleOrNull()?.takeIf { it > 0 }
+    }
+
+    fun spentNonEssentialToday(): Boolean =
+        data.expenses.any { it.date == today() && !it.essential }
+
+    fun addExpense(amount: Double, category: ExpenseCategory, description: String, essential: Boolean) = act("gasto") { d0 ->
+        val e = Expense(nextId(), today(), amount, category, description.trim(), essential)
+        var d = d0.copy(expenses = listOf(e) + d0.expenses)
+        val registeredToday = d0.expenses.count { it.date == today() }
+        // Registrar gastos é um hábito: vale XP (até 5 registros por dia).
+        d = if (registeredToday < 5) gainXp(d, 5, Stat.DISCIPLINA, "Gasto registrado: ${money(amount)}")
+        else addLog(d, "Gasto registrado: ${money(amount)}")
+        if (!essential && d.lastNoSpendDay == today()) {
+            notify("Você já tinha fechado o dia sem supérfluo. O dia continua contado, mas fica o aviso.")
+        }
+        d
+    }
+
+    fun addIncome(amount: Double, description: String) = act("entrada") { d ->
+        addLog(d.copy(incomes = listOf(Income(nextId(), today(), amount, description.trim())) + d.incomes), "Entrada: ${money(amount)}")
+    }
+
+    fun deleteExpense(id: Long) = update { d -> d.copy(expenses = d.expenses.filterNot { it.id == id }) }
+    fun deleteIncome(id: Long) = update { d -> d.copy(incomes = d.incomes.filterNot { it.id == id }) }
+
+    /** Fecha o dia sem gasto supérfluo: +25 XP e conta na sequência. */
+    fun closeNoSpendDay() = act("dia sem supérfluo") { d0 ->
+        val t = today()
+        if (d0.lastNoSpendDay == t || spentNonEssentialToday()) return@act d0
+        val yesterday = LocalDate.now().minusDays(1).toString()
+        val streak = if (d0.lastNoSpendDay == yesterday) d0.noSpendStreak + 1 else 1
+        val d = d0.copy(lastNoSpendDay = t, noSpendStreak = streak)
+        gainXp(d, 25, Stat.DISCIPLINA, "Dia sem supérfluo ($streak seguido(s))")
+    }
+
+    fun currentNoSpendStreak(): Int {
+        val yesterday = LocalDate.now().minusDays(1).toString()
+        return if (data.lastNoSpendDay == today() || data.lastNoSpendDay == yesterday) data.noSpendStreak else 0
+    }
+
+    fun addDebt(name: String, total: Double) = update { d ->
+        if (name.isBlank() || total <= 0) return@update d
+        notify("Novo chefe apareceu: ${name.trim()} (${money(total)})")
+        addLog(d.copy(debts = d.debts + Debt(nextId(), name.trim(), total)), "Dívida cadastrada: ${name.trim()}")
+    }
+
+    fun payDebt(id: Long, amount: Double) = act("pagamento") { d0 ->
+        val debt = d0.debts.find { it.id == id } ?: return@act d0
+        if (debt.defeated || amount <= 0) return@act d0
+        val updated = debt.copy(paid = (debt.paid + amount).coerceAtMost(debt.total))
+        var d = d0.copy(debts = d0.debts.map { if (it.id == id) updated else it })
+        d = gainXp(d, 30, Stat.DISCIPLINA, "Golpe em ${debt.name}: ${money(amount)}")
+        if (updated.defeated) d = gainXp(d, 200, Stat.DISCIPLINA, "DÍVIDA DERROTADA: ${debt.name}")
+        d
+    }
+
+    fun deleteDebt(id: Long) = update { d -> d.copy(debts = d.debts.filterNot { it.id == id }) }
+
+    fun setNonEssentialLimit(value: Int) = update { d ->
+        d.copy(settings = d.settings.copy(monthlyNonEssentialLimit = value.coerceAtLeast(0)))
+    }
+
     // ------------------------------------------------------------ lembrete
 
     fun setReminder(enabled: Boolean, hour: Int, minute: Int) {

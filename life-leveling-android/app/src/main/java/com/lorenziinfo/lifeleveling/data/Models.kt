@@ -51,7 +51,9 @@ data class Quest(
 data class Settings(
     val reminderEnabled: Boolean = true,
     val reminderHour: Int = 19,
-    val reminderMinute: Int = 30
+    val reminderMinute: Int = 30,
+    /** Limite mensal para gastos supérfluos (0 = sem limite). */
+    val monthlyNonEssentialLimit: Int = 0
 )
 
 @Serializable
@@ -126,6 +128,41 @@ data class TimerState(
 @Serializable
 data class LogEntry(val date: String, val text: String)
 
+// ------------------------------------------------------------------ finanças
+
+@Serializable
+enum class ExpenseCategory(val label: String, val essential: Boolean) {
+    MERCADO("Mercado", true),
+    CONTAS("Contas da casa", true),
+    TRANSPORTE("Moto / transporte", true),
+    SAUDE("Saúde", true),
+    DELIVERY("Lanche / delivery", false),
+    LAZER("Lazer / jogos", false),
+    COMPRAS("Compras", false),
+    OUTROS("Outros", false)
+}
+
+@Serializable
+data class Expense(
+    val id: Long,
+    val date: String,
+    val amount: Double,
+    val category: ExpenseCategory,
+    val description: String = "",
+    /** false = supérfluo (algo que dava pra evitar). */
+    val essential: Boolean
+)
+
+@Serializable
+data class Income(val id: Long, val date: String, val amount: Double, val description: String = "")
+
+/** Uma dívida é um chefe: cada pagamento tira HP dele. */
+@Serializable
+data class Debt(val id: Long, val name: String, val total: Double, val paid: Double = 0.0) {
+    val remaining: Double get() = (total - paid).coerceAtLeast(0.0)
+    val defeated: Boolean get() = paid >= total - 0.005
+}
+
 @Serializable
 data class GameData(
     val version: Int = 1,
@@ -142,5 +179,11 @@ data class GameData(
     /** Último dia em que a Missão Diária foi completada inteira. */
     val lastDailyClear: String = "",
     val log: List<LogEntry> = emptyList(),
-    val settings: Settings = Settings()
+    val settings: Settings = Settings(),
+    val expenses: List<Expense> = emptyList(),
+    val incomes: List<Income> = emptyList(),
+    val debts: List<Debt> = emptyList(),
+    /** Último dia fechado sem gasto supérfluo. */
+    val lastNoSpendDay: String = "",
+    val noSpendStreak: Int = 0
 )

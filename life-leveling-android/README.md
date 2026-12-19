@@ -1,7 +1,7 @@
 # Life Leveling (Android)
 
 App Android nativo (Kotlin + Jetpack Compose) que gamifica a vida no estilo do Sistema de Solo Leveling.
-Versão 1: **Status, Quests (Missão Diária), Limpeza (Dungeon + cômodos + timer) e Treino**.
+Módulos: **Status, Quests (Missão Diária), Limpeza (Dungeon + cômodos + timer), Treino e Finanças**.
 
 Funciona 100% offline. Os dados ficam salvos no próprio celular.
 
@@ -65,6 +65,9 @@ O MIUI costuma matar apps em segundo plano. Para o aviso do timer tocar com a te
 | Treino | 1 XP a cada 2 minutos (10 a 60), no atributo do tipo de treino |
 | Recorde de carga | +10 XP por série; bater o 1RM estimado: +40 XP |
 | Desfazer | toda ação pode ser desfeita por 7 segundos |
+| Gasto registrado | +5 XP (até 5 registros por dia) |
+| Dia sem supérfluo | fechar o dia sem gasto evitável: +25 XP e sequência |
+| Dívida (chefe) | cada pagamento +30 XP; quitar a dívida: +200 XP |
 | Lembrete | notificação diária (padrão 19:30) se a Missão Diária estiver pendente |
 
 Atributos: **Força** (musculação), **Agilidade** (muay thai), **Vitalidade** (cardio e saúde),
@@ -95,7 +98,8 @@ app/src/main/java/com/lorenziinfo/lifeleveling/
     ├── QuestsScreen.kt
     ├── CleaningScreen.kt
     ├── TimerScreen.kt
-    └── TrainingScreen.kt
+    ├── TrainingScreen.kt
+    └── FinanceScreen.kt
 ```
 
 **Para mudar as regras do jogo**, mexa em `Game.kt` (`xpToNext`, `rank`, `title`, `gainXp`).
@@ -103,5 +107,5 @@ app/src/main/java/com/lorenziinfo/lifeleveling/
 para ver os novos padrões, use "Zerar progresso".
 
 ## Próximos módulos (planejados)
-Finanças, Dieta, Estudos e Inventário. A ideia é que cada um entre como uma nova aba
+Dieta, Estudos e Inventário. A ideia é que cada um entre como uma nova aba
 que dá XP para os atributos através de `Game.gainXp`.
