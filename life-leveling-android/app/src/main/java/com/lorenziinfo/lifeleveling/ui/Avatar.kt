@@ -18,12 +18,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -99,6 +102,11 @@ private fun loadAvatar(): ImageBitmap? = runCatching {
 /** Menu para tirar foto, escolher da galeria ou remover. */
 @Composable
 fun AvatarMenu(onDismiss: () -> Unit) {
+    var styling by remember { androidx.compose.runtime.mutableStateOf(false) }
+    if (styling) {
+        AvatarStyleDialog(onDismiss = { styling = false; onDismiss() })
+        return
+    }
     val context = LocalContext.current
     val cameraFile = remember { File(context.cacheDir, "camera/foto.jpg").also { it.parentFile?.mkdirs() } }
     val cameraUri = remember { FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", cameraFile) }
@@ -126,6 +134,9 @@ fun AvatarMenu(onDismiss: () -> Unit) {
                     pickImage.launch("image/*")
                 }
                 if (Game.avatarFile().exists()) {
+                    SysButton("✨ Aplicar estilo anime", Modifier.fillMaxWidth().padding(bottom = 8.dp), color = Sys.Gold, filled = true) {
+                        styling = true
+                    }
                     SysButton("Remover foto", Modifier.fillMaxWidth(), color = Sys.Red) {
                         Game.removeAvatar()
                         onDismiss()
@@ -180,6 +191,7 @@ private fun saveAvatar(context: Context, uri: Uri) {
         val side = minOf(bmp.width, bmp.height)
         val square = Bitmap.createBitmap(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side)
         FileOutputStream(Game.avatarFile()).use { square.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        FileOutputStream(Game.avatarOriginalFile()).use { square.compress(Bitmap.CompressFormat.JPEG, 92, it) }
     }.isSuccess
     if (ok) {
         Game.avatarChanged()
@@ -188,3 +200,108 @@ private fun saveAvatar(context: Context, uri: Uri) {
         Game.notify("Não consegui carregar essa imagem.")
     }
 }
+
+/** Escolha de estilo da foto: Original, Anime, Sistema, Monarca, Mangá e Anime IA, com prévia. */
+@Composable
+fun AvatarStyleDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val styles = com.lorenziinfo.lifeleveling.photo.PhotoFilters.Style.entries
+    val original: Bitmap? = remember {
+        runCatching {
+            val f = if (Game.avatarOriginalFile().exists()) Game.avatarOriginalFile() else Game.avatarFile()
+            BitmapFactory.decodeFile(f.path)
+        }.getOrNull()
+    }
+    var style by remember { androidx.compose.runtime.mutableStateOf(styles.first()) }
+    var result by remember { androidx.compose.runtime.mutableStateOf(original) }
+    var busy by remember { androidx.compose.runtime.mutableStateOf(false) }
+    val cache = remember { mutableMapOf<com.lorenziinfo.lifeleveling.photo.PhotoFilters.Style, Bitmap>() }
+
+    androidx.compose.runtime.LaunchedEffect(style) {
+        val src = original ?: return@LaunchedEffect
+        cache[style]?.let { result = it; return@LaunchedEffect }
+        busy = true
+        val bmp = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            runCatching {
+                if (style == com.lorenziinfo.lifeleveling.photo.PhotoFilters.Style.ANIME_IA) {
+                    com.lorenziinfo.lifeleveling.photo.AnimeAI.stylize(context, src)
+                } else {
+                    com.lorenziinfo.lifeleveling.photo.PhotoFilters.apply(src, style)
+                }
+            }.getOrNull()
+        }
+        busy = false
+        if (bmp != null) {
+            cache[style] = bmp
+            result = bmp
+        } else {
+            Game.notify("Não consegui aplicar esse estilo.")
+        }
+    }
+
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .background(Sys.PanelDark)
+                .border(1.5.dp, Sys.Blue, RoundedCornerShape(8.dp))
+                .padding(16.dp)
+        ) {
+            Text("[ ESTILO DO JOGADOR ]", color = Sys.Blue, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            androidx.compose.foundation.layout.Spacer(Modifier.size(10.dp))
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .androidxAspectSquare()
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Sys.Bg)
+                    .border(1.dp, Sys.BlueDim, RoundedCornerShape(6.dp))
+            ) {
+                val img = result
+                if (img != null) {
+                    Image(bitmap = img.asImageBitmap(), contentDescription = "Prévia", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                } else {
+                    Text("Coloque uma foto primeiro", color = Sys.Muted)
+                }
+                if (busy) {
+                    Box(Modifier.fillMaxSize().background(Sys.Bg.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            androidx.compose.material3.CircularProgressIndicator(color = Sys.Blue)
+                            androidx.compose.foundation.layout.Spacer(Modifier.size(8.dp))
+                            Text(
+                                if (style == com.lorenziinfo.lifeleveling.photo.PhotoFilters.Style.ANIME_IA) "A IA está desenhando..." else "Aplicando estilo...",
+                                color = Sys.Text, fontSize = 13.sp
+                            )
+                        }
+                    }
+                }
+            }
+            androidx.compose.foundation.layout.Spacer(Modifier.size(10.dp))
+            FlowChips {
+                styles.forEach { s -> Chip(s.label, style == s, color = if (s.name == "ANIME_IA") Sys.Gold else Sys.Blue) { if (!busy) style = s } }
+            }
+            Text(style.description, color = Sys.Muted, fontSize = 12.sp)
+            if (style == com.lorenziinfo.lifeleveling.photo.PhotoFilters.Style.ANIME_IA) {
+                Text("Funciona melhor com selfie de frente e bem iluminada. Tudo roda no celular: a foto não sai do aparelho.", color = Sys.Muted, fontSize = 11.sp)
+            }
+            androidx.compose.foundation.layout.Spacer(Modifier.size(12.dp))
+            SysButton("Usar este estilo", Modifier.fillMaxWidth().padding(bottom = 8.dp), filled = true, enabled = !busy && result != null) {
+                val img = result
+                if (img != null) {
+                    runCatching {
+                        FileOutputStream(Game.avatarFile()).use { img.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+                    }
+                    Game.avatarChanged()
+                    com.lorenziinfo.lifeleveling.timer.Sfx.play(com.lorenziinfo.lifeleveling.timer.Sfx.Sound.COMPLETE)
+                    Game.notify(if (style == com.lorenziinfo.lifeleveling.photo.PhotoFilters.Style.ORIGINAL) "Foto original restaurada." else "Estilo ${style.label} aplicado.")
+                }
+                onDismiss()
+            }
+            SysButton("Cancelar", Modifier.fillMaxWidth(), color = Sys.Muted) { onDismiss() }
+        }
+    }
+}
+
+private fun Modifier.androidxAspectSquare(): Modifier = this.then(Modifier.aspectRatio(1f))

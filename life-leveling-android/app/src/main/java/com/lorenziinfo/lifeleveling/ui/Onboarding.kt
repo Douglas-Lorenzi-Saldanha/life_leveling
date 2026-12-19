@@ -70,6 +70,7 @@ fun OnboardingScreen() {
     var career by remember { mutableStateOf(d.settings.careerTheme) }
     var theme by remember { mutableStateOf(d.settings.theme) }
     var photoMenu by remember { mutableStateOf(false) }
+    var styling by remember { mutableStateOf(false) }
 
     val parsedBirth = dateDigitsToDate(birth)
 
@@ -111,6 +112,10 @@ fun OnboardingScreen() {
                             }
                             Spacer(Modifier.height(14.dp))
                             AvatarButtons()
+                            if (Game.data.settings.avatarVersion > 0 && Game.avatarFile().exists()) {
+                                Spacer(Modifier.height(8.dp))
+                                SysButton("✨ Aplicar estilo anime", Modifier.fillMaxWidth(), color = Sys.Gold, filled = true) { styling = true }
+                            }
                         }
                         NavButtons(
                             onBack = { go(0) },
@@ -251,6 +256,7 @@ fun OnboardingScreen() {
         }
     }
     if (photoMenu) AvatarMenu(onDismiss = { photoMenu = false })
+    if (styling) AvatarStyleDialog(onDismiss = { styling = false })
 }
 
 /** A mensagem do Sistema chamando o Jogador, com efeito de digitação. */

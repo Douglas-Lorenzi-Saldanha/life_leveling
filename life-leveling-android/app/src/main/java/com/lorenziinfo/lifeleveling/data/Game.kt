@@ -1067,8 +1067,12 @@ object Game {
 
     fun avatarChanged() = update { d -> d.copy(settings = d.settings.copy(avatarVersion = System.currentTimeMillis())) }
 
+    /** Foto original (sem filtro), para poder trocar de estilo ou voltar atrás. */
+    fun avatarOriginalFile(): java.io.File = java.io.File(appContext.filesDir, "avatar_original.jpg")
+
     fun removeAvatar() {
         avatarFile().delete()
+        avatarOriginalFile().delete()
         avatarChanged()
     }
 

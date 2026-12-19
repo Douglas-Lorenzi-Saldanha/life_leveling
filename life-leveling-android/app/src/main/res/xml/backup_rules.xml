@@ -3,4 +3,5 @@
 <full-backup-content>
     <include domain="sharedpref" path="life_leveling.xml" />
     <include domain="file" path="avatar.jpg" />
+        <include domain="file" path="avatar_original.jpg" />
 </full-backup-content>

@@ -16,6 +16,8 @@ android {
         val run = System.getenv("GITHUB_RUN_NUMBER") ?: "1"
         versionCode = run.toInt()
         versionName = "1.0.$run"
+        // Só processadores de celular (ARM): deixa o APK bem menor com o ONNX Runtime
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
     // Assinatura: usa a chave oficial se ela existir (GitHub com segredos cadastrados);
@@ -51,6 +53,10 @@ android {
     buildFeatures {
         compose = true
     }
+    androidResources {
+        // o modelo já é compacto; não recomprimir deixa o carregamento mais rápido
+        noCompress += "onnx"
+    }
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
@@ -70,6 +76,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("androidx.health.connect:connect-client:1.1.0")
     implementation("androidx.documentfile:documentfile:1.0.1")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
 
     testImplementation("junit:junit:4.13.2")
 }
