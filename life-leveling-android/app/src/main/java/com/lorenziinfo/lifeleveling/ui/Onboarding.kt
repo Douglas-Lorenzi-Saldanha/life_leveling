@@ -102,21 +102,34 @@ fun OnboardingScreen() {
                     .verticalScroll(rememberScrollState())
                     .padding(22.dp)
             ) {
-                StepDots(s, 5)
+                StepDots(s, 6)
                 when (s) {
                     // ------------------------------------------------ chamado
                     0 -> SystemCall(onAccept = { go(1) })
 
-                    // ------------------------------------------- identificação
+                    // ------------------------------------------------- foto
                     1 -> {
+                        SystemPanel(title = "APARÊNCIA DO JOGADOR") {
+                            Text("Registre sua aparência.", color = Sys.Text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                            Text("Ela aparece na sua janela de Status.", color = Sys.Muted, fontSize = 13.sp)
+                            Spacer(Modifier.height(14.dp))
+                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                AvatarFrame(size = 170, onClick = { photoMenu = true })
+                            }
+                            Spacer(Modifier.height(14.dp))
+                            AvatarButtons()
+                        }
+                        NavButtons(
+                            onBack = { go(0) },
+                            nextLabel = if (Game.data.settings.avatarVersion > 0 && Game.avatarFile().exists()) "Próximo" else "Pular por agora",
+                            onNext = { go(2) }
+                        )
+                    }
+
+                    // ------------------------------------------- identificação
+                    2 -> {
                         SystemPanel(title = "REGISTRO DO JOGADOR") {
                             Text("Identifique-se, Jogador.", color = Sys.Text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(12.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                AvatarFrame(size = 96, onClick = { photoMenu = true })
-                                Spacer(Modifier.width(12.dp))
-                                Text("Toque para colocar sua foto (opcional)", color = Sys.Muted, fontSize = 12.sp)
-                            }
                             Spacer(Modifier.height(10.dp))
                             OutlinedTextField(
                                 name, { name = it.take(30) }, label = { Text("Nome do Jogador") },
@@ -134,16 +147,16 @@ fun OnboardingScreen() {
                             )
                         }
                         NavButtons(
-                            onBack = { go(0) },
+                            onBack = { go(1) },
                             nextLabel = "Próximo",
                             nextEnabled = name.isNotBlank(),
-                            onNext = { go(2) }
+                            onNext = { go(3) }
                         )
                         if (name.isBlank()) SectionHint("O nome é obrigatório. O resto pode ser preenchido depois.")
                     }
 
                     // ----------------------------------------------- corpo
-                    2 -> {
+                    3 -> {
                         SystemPanel(title = "AVALIAÇÃO FÍSICA") {
                             Text("O Sistema precisa conhecer seu corpo para calcular suas missões.", color = Sys.Text)
                             Spacer(Modifier.height(10.dp))
@@ -168,11 +181,11 @@ fun OnboardingScreen() {
                             FlowChips { ActivityLevel.entries.forEach { a -> Chip(a.label, activity == a) { activity = a } } }
                             SectionHint("Seja honesto: o Sistema usa isso para a meta de calorias. Dá para mudar depois em Mais → Dieta.")
                         }
-                        NavButtons(onBack = { go(1) }, nextLabel = "Próximo", onNext = { go(3) })
+                        NavButtons(onBack = { go(2) }, nextLabel = "Próximo", onNext = { go(4) })
                     }
 
                     // ----------------------------------------------- estilo
-                    3 -> {
+                    4 -> {
                         SystemPanel(title = "INTERFACE DO SISTEMA") {
                             Text("Como o Sistema deve aparecer para você?", color = Sys.Text, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(10.dp))
@@ -194,7 +207,7 @@ fun OnboardingScreen() {
                                 }
                             }
                         }
-                        NavButtons(onBack = { go(2) }, nextLabel = "Próximo", onNext = { go(4) })
+                        NavButtons(onBack = { go(3) }, nextLabel = "Próximo", onNext = { go(5) })
                     }
 
                     // ----------------------------------------------- fim
@@ -234,7 +247,7 @@ fun OnboardingScreen() {
                                 name, profile, weight.replace(',', '.').toDoubleOrNull(), career, theme
                             )
                         }
-                        SysButton("Voltar", Modifier.fillMaxWidth(), color = Sys.Muted) { go(3) }
+                        SysButton("Voltar", Modifier.fillMaxWidth(), color = Sys.Muted) { go(4) }
                     }
                 }
             }

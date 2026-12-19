@@ -138,6 +138,29 @@ fun AvatarMenu(onDismiss: () -> Unit) {
     )
 }
 
+/** Botões de câmera e galeria direto na tela (usado na boas-vindas). */
+@Composable
+fun AvatarButtons() {
+    val context = LocalContext.current
+    val cameraFile = remember { File(context.cacheDir, "camera/foto.jpg").also { it.parentFile?.mkdirs() } }
+    val cameraUri = remember { FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", cameraFile) }
+    val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        if (ok) saveAvatar(context, cameraUri)
+    }
+    val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) saveAvatar(context, uri)
+    }
+    androidx.compose.foundation.layout.Row(
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        SysButton("📷 Tirar foto", Modifier.weight(1f), filled = true) {
+            runCatching { takePicture.launch(cameraUri) }.onFailure { Game.notify("Não encontrei um app de câmera.") }
+        }
+        SysButton("🖼 Galeria", Modifier.weight(1f)) { pickImage.launch("image/*") }
+    }
+}
+
 /** Lê a imagem, corta em quadrado, reduz para 768 px e salva como a foto de perfil. */
 private fun saveAvatar(context: Context, uri: Uri) {
     val ok = runCatching {

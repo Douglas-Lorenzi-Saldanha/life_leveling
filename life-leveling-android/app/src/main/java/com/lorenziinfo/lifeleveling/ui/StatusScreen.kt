@@ -25,6 +25,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lorenziinfo.lifeleveling.data.Game
 import com.lorenziinfo.lifeleveling.data.Stat
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
 
 @Composable
 fun StatusScreen() {
@@ -71,9 +74,6 @@ fun StatusScreen() {
                         Text("${p.level}", color = Sys.Blue, fontSize = 34.sp, fontWeight = FontWeight.Black)
                     }
                     Text("Rank ${Game.rank(p.level)} · Poder ${Game.totalPower(p)}", color = Sys.Gold, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    if (d.wallets.isNotEmpty()) {
-                        Text("🪙 Gold ${Game.money(Game.gold())}", color = Sys.Gold, fontSize = 12.sp)
-                    }
                     if (p.prestige > 0) {
                         Text(
                             "${Game.prestigeStars(p)}  Prestígio ${p.prestige} (+${p.prestige * 10}% XP)",
@@ -90,6 +90,50 @@ fun StatusScreen() {
                 color = Sys.Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace,
                 modifier = Modifier.padding(top = 4.dp)
             )
+            Spacer(Modifier.height(12.dp))
+
+            // Ficha do Jogador: os dados principais, como na janela de status do anime
+            val prof = d.dietProfile
+            val age = Game.age()
+            val weight = d.weights.lastOrNull()?.kg
+            val heightM = prof.heightCm / 100.0
+            val imc = if (weight != null && prof.heightCm > 0) weight / (heightM * heightM) else null
+            Row {
+                SheetCell("IDADE", age?.let { "$it anos" } ?: "—", Modifier.weight(1f))
+                SheetCell("ALTURA", if (prof.heightCm > 0) "%.2f m".format(heightM) else "—", Modifier.weight(1f))
+                SheetCell("PESO", weight?.let { Game.fmtKg(it) } ?: "—", Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(6.dp))
+            Row {
+                SheetCell("OBJETIVO", prof.goal.label, Modifier.weight(1f))
+                SheetCell("META", Game.calorieTarget()?.let { "$it kcal" } ?: "—", Modifier.weight(1f))
+                SheetCell("IMC", imc?.let { "%.1f".format(it) } ?: "—", Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(10.dp))
+            // Gold sempre visível
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp))
+                    .background(Sys.Gold.copy(alpha = 0.1f))
+                    .border(1.dp, Sys.Gold.copy(alpha = 0.6f), androidx.compose.foundation.shape.RoundedCornerShape(6.dp))
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+            ) {
+                Text("🪙", fontSize = 22.sp)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("GOLD", color = Sys.Gold, fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        if (d.wallets.isEmpty()) "Cadastre suas contas em Mais → Finanças" else "${d.wallets.size} conta(s) e caixinha(s)",
+                        color = Sys.Muted, fontSize = 11.sp
+                    )
+                }
+                Text(Game.money(Game.gold()), color = Sys.Gold, fontSize = 20.sp, fontWeight = FontWeight.Black)
+            }
+            if (age == null || prof.heightCm == 0 || weight == null) {
+                SectionHint("Dados incompletos: preencha em Mais → Dieta (perfil e peso).")
+            }
             SectionHint("Toque na foto para trocar e no nome para editar.")
         }
 
@@ -185,5 +229,13 @@ fun StatusScreen() {
                 androidx.compose.material3.TextButton(onClick = { confirmPrestige = false }) { Text("Cancelar", color = Sys.Muted) }
             }
         )
+    }
+}
+
+@Composable
+private fun SheetCell(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier.padding(end = 6.dp)) {
+        Text(label, color = Sys.Muted, fontSize = 10.sp, letterSpacing = 1.5.sp, fontFamily = FontFamily.Monospace)
+        Text(value, color = Sys.Text, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
