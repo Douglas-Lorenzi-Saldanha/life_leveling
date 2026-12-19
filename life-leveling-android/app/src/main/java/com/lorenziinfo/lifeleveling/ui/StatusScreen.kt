@@ -71,6 +71,9 @@ fun StatusScreen() {
                         Text("${p.level}", color = Sys.Blue, fontSize = 34.sp, fontWeight = FontWeight.Black)
                     }
                     Text("Rank ${Game.rank(p.level)} · Poder ${Game.totalPower(p)}", color = Sys.Gold, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    if (d.wallets.isNotEmpty()) {
+                        Text("🪙 Gold ${Game.money(Game.gold())}", color = Sys.Gold, fontSize = 12.sp)
+                    }
                     if (p.prestige > 0) {
                         Text(
                             "${Game.prestigeStars(p)}  Prestígio ${p.prestige} (+${p.prestige * 10}% XP)",

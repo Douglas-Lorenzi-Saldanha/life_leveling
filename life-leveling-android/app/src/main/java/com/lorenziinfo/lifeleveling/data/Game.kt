@@ -17,6 +17,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 
@@ -28,7 +29,7 @@ object Game {
 
     private lateinit var appContext: Context
     private lateinit var prefs: SharedPreferences
-    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; coerceInputValues = true }
 
     var data by mutableStateOf(GameData())
         private set
@@ -60,7 +61,13 @@ object Game {
         appContext = context.applicationContext
         prefs = appContext.getSharedPreferences("life_leveling", Context.MODE_PRIVATE)
         val raw = prefs.getString(KEY, null)
-        data = raw?.let { runCatching { json.decodeFromString<GameData>(it) }.getOrNull() } ?: GameData()
+        val decoded = raw?.let { runCatching { json.decodeFromString<GameData>(it) }.getOrNull() }
+        if (raw != null && decoded == null) {
+            // Nunca apagar o progresso: guarda o texto original antes de começar do zero.
+            prefs.edit().putString("backup_ilegivel_${System.currentTimeMillis()}", raw).apply()
+        }
+        data = migrate(decoded ?: GameData(financeVersion = FINANCE_VERSION))
+        prefs.edit().putString(KEY, json.encodeToString(data)).apply()
         initialized = true
         Sfx.init(appContext)
         Sfx.enabled = data.settings.soundEnabled
@@ -512,6 +519,38 @@ object Game {
     fun fmtKg(v: Double): String =
         if (v % 1.0 == 0.0) "${v.toInt()} kg" else "%.1f kg".format(v)
 
+    // --------------------------------------------------------------- migração
+
+    private const val FINANCE_VERSION = 1
+
+    /**
+     * Converte dados de versões antigas para o formato atual, sem perder nada.
+     * Cada mudança grande ganha um passo aqui.
+     */
+    private fun migrate(d0: GameData): GameData {
+        var d = d0
+        if (d.financeVersion < 1) {
+            // Gastos/entradas antigos viram transações do extrato.
+            val tx = d.expenses.map {
+                Transaction(it.id, it.date, it.amount, income = false, category = it.category, description = it.description, essential = it.essential)
+            } + d.incomes.map {
+                Transaction(it.id, it.date, it.amount, income = true, description = it.description)
+            }
+            // Dívidas antigas viram pagamentos únicos com o valor que faltava.
+            val ym = YearMonth.now().toString()
+            val bills = d.debts.filter { !it.defeated }.map {
+                Bill(it.id, it.name, it.remaining, BillKind.UNICA, dueDay = YearMonth.now().lengthOfMonth(), startMonth = ym)
+            }
+            d = d.copy(
+                transactions = (d.transactions + tx).sortedByDescending { it.id },
+                bills = d.bills + bills,
+                expenses = emptyList(), incomes = emptyList(), debts = emptyList(),
+                financeVersion = 1
+            )
+        }
+        return d
+    }
+
     // --------------------------------------------------------------- finanças
 
     fun money(v: Double): String = String.format(java.util.Locale("pt", "BR"), "R\$ %,.2f", v)
@@ -523,13 +562,53 @@ object Game {
         return normalized.toDoubleOrNull()?.takeIf { it > 0 }
     }
 
-    fun spentNonEssentialToday(): Boolean =
-        data.expenses.any { it.date == today() && !it.essential }
+    /** Gold: soma de todas as contas, caixinhas e carteiras. */
+    fun gold(): Double = data.wallets.sumOf { it.balance }
 
-    fun addExpense(amount: Double, category: ExpenseCategory, description: String, essential: Boolean) = act("gasto") { d0 ->
-        val e = Expense(nextId(), today(), amount, category, description.trim(), essential)
-        var d = d0.copy(expenses = listOf(e) + d0.expenses)
-        val registeredToday = d0.expenses.count { it.date == today() }
+    fun walletTotal(w: Wallet): Double = w.balance + data.wallets.filter { it.parentId == w.id }.sumOf { it.balance }
+
+    fun walletName(id: Long?): String = data.wallets.find { it.id == id }?.name ?: ""
+
+    private fun applyToWallet(d: GameData, walletId: Long?, delta: Double): GameData =
+        if (walletId == null) d
+        else d.copy(wallets = d.wallets.map { if (it.id == walletId) it.copy(balance = it.balance + delta) else it })
+
+    fun saveWallet(w: Wallet) = update { d ->
+        if (w.name.isBlank()) return@update d
+        if (d.wallets.any { it.id == w.id }) d.copy(wallets = d.wallets.map { if (it.id == w.id) w else it })
+        else d.copy(wallets = d.wallets + w.copy(id = nextId()))
+    }
+
+    /** Apaga a carteira e as caixinhas dentro dela (o extrato continua). */
+    fun deleteWallet(id: Long) = update { d ->
+        d.copy(wallets = d.wallets.filterNot { it.id == id || it.parentId == id })
+    }
+
+    fun transfer(fromId: Long, toId: Long, amount: Double) = act("transferência") { d0 ->
+        if (fromId == toId || amount <= 0) return@act d0
+        val t = Transaction(nextId(), today(), amount, income = false, walletId = fromId, transferTo = toId, description = "Transferência")
+        var d = applyToWallet(applyToWallet(d0, fromId, -amount), toId, amount)
+        d = d.copy(transactions = listOf(t) + d.transactions)
+        val to = d.wallets.find { it.id == toId }
+        if (to?.kind == WalletKind.CAIXINHA) gainXp(d, 15, Stat.DISCIPLINA, "Dinheiro guardado em ${to.name}: ${money(amount)}")
+        else addLog(d, "Transferência de ${money(amount)}")
+    }
+
+    private fun isSpending(t: Transaction) = !t.income && t.transferTo == null
+
+    fun spentNonEssentialToday(): Boolean =
+        data.transactions.any { it.date == today() && isSpending(it) && !it.essential }
+
+    fun monthSpending(prefix: String): List<Transaction> =
+        data.transactions.filter { it.date.startsWith(prefix) && isSpending(it) }
+
+    fun monthIncome(prefix: String): List<Transaction> =
+        data.transactions.filter { it.date.startsWith(prefix) && it.income }
+
+    fun addExpense(amount: Double, category: ExpenseCategory, description: String, essential: Boolean, walletId: Long?) = act("gasto") { d0 ->
+        val t = Transaction(nextId(), today(), amount, income = false, walletId = walletId, category = category, description = description.trim(), essential = essential)
+        var d = applyToWallet(d0, walletId, -amount).let { it.copy(transactions = listOf(t) + it.transactions) }
+        val registeredToday = d0.transactions.count { it.date == today() && isSpending(it) }
         // Registrar gastos é um hábito: vale XP (até 5 registros por dia).
         d = if (registeredToday < 5) gainXp(d, 5, Stat.DISCIPLINA, "Gasto registrado: ${money(amount)}")
         else addLog(d, "Gasto registrado: ${money(amount)}")
@@ -539,12 +618,91 @@ object Game {
         d
     }
 
-    fun addIncome(amount: Double, description: String) = act("entrada") { d ->
-        addLog(d.copy(incomes = listOf(Income(nextId(), today(), amount, description.trim())) + d.incomes), "Entrada: ${money(amount)}")
+    fun addIncome(amount: Double, description: String, walletId: Long?) = act("entrada") { d0 ->
+        val t = Transaction(nextId(), today(), amount, income = true, walletId = walletId, description = description.trim())
+        val d = applyToWallet(d0, walletId, amount).let { it.copy(transactions = listOf(t) + it.transactions) }
+        addLog(d, "Entrada: ${money(amount)}")
     }
 
-    fun deleteExpense(id: Long) = update { d -> d.copy(expenses = d.expenses.filterNot { it.id == id }) }
-    fun deleteIncome(id: Long) = update { d -> d.copy(incomes = d.incomes.filterNot { it.id == id }) }
+    /** Apaga um lançamento e desfaz o efeito dele no saldo. */
+    fun deleteTransaction(id: Long) = update { d0 ->
+        val t = d0.transactions.find { it.id == id } ?: return@update d0
+        var d = d0
+        when {
+            t.transferTo != null -> {
+                d = applyToWallet(d, t.walletId, t.amount)
+                d = applyToWallet(d, t.transferTo, -t.amount)
+            }
+            t.income -> d = applyToWallet(d, t.walletId, -t.amount)
+            else -> d = applyToWallet(d, t.walletId, t.amount)
+        }
+        if (t.billId != null) {
+            d = d.copy(bills = d.bills.map { b ->
+                if (b.id == t.billId) b.copy(paidMonths = b.paidMonths - (t.billMonth ?: t.date.substring(0, 7)), active = true) else b
+            })
+        }
+        d.copy(transactions = d.transactions.filterNot { it.id == id })
+    }
+
+    // ---- pagamentos (contas fixas, parceladas e únicas)
+
+    fun dueFor(bill: Bill, ym: YearMonth): BillDue? {
+        val start = runCatching { YearMonth.parse(bill.startMonth) }.getOrNull() ?: return null
+        if (ym.isBefore(start)) return null
+        val index = ChronoUnit.MONTHS.between(start, ym).toInt() + 1
+        val total = when (bill.kind) {
+            BillKind.FIXA -> 0
+            BillKind.PARCELADA -> bill.installments
+            BillKind.UNICA -> 1
+        }
+        if (bill.kind != BillKind.FIXA && index > total) return null
+        val day = bill.dueDay.coerceIn(1, ym.lengthOfMonth())
+        return BillDue(bill, ym.toString(), index, total, ym.atDay(day), ym.toString() in bill.paidMonths)
+    }
+
+    fun duesForMonth(ym: YearMonth): List<BillDue> =
+        data.bills.filter { it.active }.mapNotNull { dueFor(it, ym) }.sortedBy { it.dueDate }
+
+    /** Cobranças de meses anteriores que ficaram sem pagar (até 12 meses atrás). */
+    fun overdueDues(): List<BillDue> {
+        val now = YearMonth.now()
+        return (1..12).flatMap { k -> duesForMonth(now.minusMonths(k.toLong())) }.filter { !it.paid }
+    }
+
+    fun saveBill(bill: Bill) = update { d ->
+        if (bill.name.isBlank() || bill.amount <= 0) return@update d
+        if (d.bills.any { it.id == bill.id }) d.copy(bills = d.bills.map { if (it.id == bill.id) bill else it })
+        else d.copy(bills = d.bills + bill.copy(id = nextId()))
+    }
+
+    fun deleteBill(id: Long) = update { d -> d.copy(bills = d.bills.filterNot { it.id == id }) }
+
+    fun payBill(due: BillDue, amount: Double, walletId: Long?) = act("pagamento") { d0 ->
+        val bill = d0.bills.find { it.id == due.bill.id } ?: return@act d0
+        if (due.month in bill.paidMonths) return@act d0
+        val label = when (bill.kind) {
+            BillKind.PARCELADA -> "${bill.name} (${due.index}/${due.total})"
+            else -> bill.name
+        }
+        val t = Transaction(
+            nextId(), today(), amount, income = false, walletId = walletId,
+            category = bill.category, description = label, essential = true, billId = bill.id, billMonth = due.month
+        )
+        var d = applyToWallet(d0, walletId, -amount)
+        d = d.copy(
+            transactions = listOf(t) + d.transactions,
+            bills = d.bills.map { if (it.id == bill.id) it.copy(paidMonths = it.paidMonths + due.month) else it }
+        )
+        val onTime = !LocalDate.now().isAfter(due.dueDate)
+        d = gainXp(d, if (onTime) 20 else 10, Stat.DISCIPLINA, if (onTime) "Pago em dia: $label" else "Pago (atrasado): $label")
+        if (bill.kind == BillKind.PARCELADA && due.index == due.total) {
+            d = gainXp(d, 100, Stat.DISCIPLINA, "PARCELAMENTO QUITADO: ${bill.name}")
+        }
+        if (bill.kind == BillKind.UNICA) {
+            d = d.copy(bills = d.bills.map { if (it.id == bill.id) it.copy(active = false) else it })
+        }
+        d
+    }
 
     /** Fecha o dia sem gasto supérfluo: +25 XP e conta na sequência. */
     fun closeNoSpendDay() = act("dia sem supérfluo") { d0 ->
@@ -560,24 +718,6 @@ object Game {
         val yesterday = LocalDate.now().minusDays(1).toString()
         return if (data.lastNoSpendDay == today() || data.lastNoSpendDay == yesterday) data.noSpendStreak else 0
     }
-
-    fun addDebt(name: String, total: Double) = update { d ->
-        if (name.isBlank() || total <= 0) return@update d
-        notify("Novo chefe apareceu: ${name.trim()} (${money(total)})")
-        addLog(d.copy(debts = d.debts + Debt(nextId(), name.trim(), total)), "Dívida cadastrada: ${name.trim()}")
-    }
-
-    fun payDebt(id: Long, amount: Double) = act("pagamento") { d0 ->
-        val debt = d0.debts.find { it.id == id } ?: return@act d0
-        if (debt.defeated || amount <= 0) return@act d0
-        val updated = debt.copy(paid = (debt.paid + amount).coerceAtMost(debt.total))
-        var d = d0.copy(debts = d0.debts.map { if (it.id == id) updated else it })
-        d = gainXp(d, 30, Stat.DISCIPLINA, "Golpe em ${debt.name}: ${money(amount)}")
-        if (updated.defeated) d = gainXp(d, 200, Stat.DISCIPLINA, "DÍVIDA DERROTADA: ${debt.name}")
-        d
-    }
-
-    fun deleteDebt(id: Long) = update { d -> d.copy(debts = d.debts.filterNot { it.id == id }) }
 
     fun setNonEssentialLimit(value: Int) = update { d ->
         d.copy(settings = d.settings.copy(monthlyNonEssentialLimit = value.coerceAtLeast(0)))
@@ -733,7 +873,7 @@ object Game {
     fun importJson(raw: String): Boolean {
         val parsed = runCatching { json.decodeFromString<GameData>(raw.trim()) }.getOrNull() ?: return false
         TimerAlarm.cancel(appContext)
-        update { parsed.copy(timer = parsed.timer.copy(phase = TimerPhase.PARADO, endAt = 0, paused = false)) }
+        update { migrate(parsed).copy(timer = parsed.timer.copy(phase = TimerPhase.PARADO, endAt = 0, paused = false)) }
         Reminder.schedule(appContext, data.settings)
         notify("Backup restaurado.")
         return true
@@ -741,7 +881,7 @@ object Game {
 
     fun resetAll() {
         TimerAlarm.cancel(appContext)
-        update { GameData(lastDayChecked = today()) }
+        update { GameData(lastDayChecked = today(), financeVersion = FINANCE_VERSION) }
         notify("Progresso zerado. Um novo despertar.")
     }
 

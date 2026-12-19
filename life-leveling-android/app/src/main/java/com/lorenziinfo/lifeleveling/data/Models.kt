@@ -266,7 +266,78 @@ data class Expense(
 @Serializable
 data class Income(val id: Long, val date: String, val amount: Double, val description: String = "")
 
-/** Uma dívida é um chefe: cada pagamento tira HP dele. */
+/** Conta, caixinha ou carteira. O Gold é a soma de todos os saldos. */
+@Serializable
+enum class WalletKind(val label: String, val glyph: String) {
+    BANCO("Conta bancária", "🏦"),
+    CAIXINHA("Caixinha / investimento", "📦"),
+    VOUCHER("Vale (Flash, VR...)", "💳"),
+    DINHEIRO("Dinheiro vivo", "💵")
+}
+
+@Serializable
+data class Wallet(
+    val id: Long,
+    val name: String,
+    val kind: WalletKind,
+    val balance: Double = 0.0,
+    /** Caixinhas ficam dentro de uma conta bancária. */
+    val parentId: Long? = null
+)
+
+@Serializable
+data class Transaction(
+    val id: Long,
+    val date: String,
+    val amount: Double,
+    val income: Boolean,
+    val walletId: Long? = null,
+    val category: ExpenseCategory? = null,
+    val description: String = "",
+    val essential: Boolean = true,
+    val billId: Long? = null,
+    /** Mês da cobrança paga (yyyy-MM), quando é pagamento de conta. */
+    val billMonth: String? = null,
+    /** Se preenchido, é uma transferência entre carteiras (não conta como gasto). */
+    val transferTo: Long? = null
+)
+
+@Serializable
+enum class BillKind(val label: String) {
+    FIXA("Conta fixa mensal"),
+    PARCELADA("Parcelada"),
+    UNICA("Pagamento único")
+}
+
+/** Conta a pagar, no estilo dos pagamentos do Nubank. */
+@Serializable
+data class Bill(
+    val id: Long,
+    val name: String,
+    val amount: Double,
+    val kind: BillKind,
+    val dueDay: Int,
+    /** Mês da primeira parcela/cobrança (yyyy-MM). */
+    val startMonth: String,
+    val installments: Int = 1,
+    /** Meses (yyyy-MM) já pagos. */
+    val paidMonths: List<String> = emptyList(),
+    val category: ExpenseCategory = ExpenseCategory.CONTAS,
+    val walletId: Long? = null,
+    val active: Boolean = true
+)
+
+/** Uma cobrança de um mês específico. */
+data class BillDue(
+    val bill: Bill,
+    val month: String,
+    val index: Int,
+    val total: Int,
+    val dueDate: java.time.LocalDate,
+    val paid: Boolean
+)
+
+/** (Versão 1.0) Uma dívida era um chefe. Hoje é convertida em pagamento. */
 @Serializable
 data class Debt(val id: Long, val name: String, val total: Double, val paid: Double = 0.0) {
     val remaining: Double get() = (total - paid).coerceAtLeast(0.0)
@@ -296,6 +367,11 @@ data class GameData(
     /** Último dia fechado sem gasto supérfluo. */
     val lastNoSpendDay: String = "",
     val noSpendStreak: Int = 0,
+    val wallets: List<Wallet> = emptyList(),
+    val transactions: List<Transaction> = emptyList(),
+    val bills: List<Bill> = emptyList(),
+    /** Versão do formato dos dados financeiros (para migrar sem perder nada). */
+    val financeVersion: Int = 0,
     // dieta
     val weights: List<WeightEntry> = emptyList(),
     val weightGoal: Double = 0.0,

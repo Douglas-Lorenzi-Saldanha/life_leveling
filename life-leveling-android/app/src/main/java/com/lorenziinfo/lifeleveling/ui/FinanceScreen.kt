@@ -1,6 +1,7 @@
 package com.lorenziinfo.lifeleveling.ui
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,7 +10,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -23,41 +26,49 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.lorenziinfo.lifeleveling.data.Debt
+import com.lorenziinfo.lifeleveling.data.Bill
+import com.lorenziinfo.lifeleveling.data.BillDue
+import com.lorenziinfo.lifeleveling.data.BillKind
 import com.lorenziinfo.lifeleveling.data.ExpenseCategory
 import com.lorenziinfo.lifeleveling.data.Game
+import com.lorenziinfo.lifeleveling.data.Transaction
+import com.lorenziinfo.lifeleveling.data.Wallet
+import com.lorenziinfo.lifeleveling.data.WalletKind
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.format.TextStyle
 import java.util.Locale
+
+private val ptBR = Locale("pt", "BR")
+
+private fun monthTitle(ym: YearMonth): String =
+    ym.month.getDisplayName(TextStyle.FULL, ptBR).replaceFirstChar { it.uppercase() } + " ${ym.year}"
+
+private fun moneyFilter(v: String) = v.filter { it.isDigit() || it == ',' || it == '.' }
 
 @Composable
 fun FinanceScreen() {
     val d = Game.data
-    val monthPrefix = LocalDate.now().toString().substring(0, 7) // yyyy-MM
-    val monthName = LocalDate.now().month.getDisplayName(TextStyle.FULL, Locale("pt", "BR"))
-        .replaceFirstChar { it.uppercase() }
+    var month by remember { mutableStateOf(YearMonth.now()) }
 
-    val monthExpenses = d.expenses.filter { it.date.startsWith(monthPrefix) }
-    val monthIncomes = d.incomes.filter { it.date.startsWith(monthPrefix) }
-    val spent = monthExpenses.sumOf { it.amount }
-    val earned = monthIncomes.sumOf { it.amount }
-    val nonEssential = monthExpenses.filter { !it.essential }.sumOf { it.amount }
-    val limit = d.settings.monthlyNonEssentialLimit
+    var walletDialog by remember { mutableStateOf<Wallet?>(null) }
+    var transferFrom by remember { mutableStateOf<Wallet?>(null) }
+    var billDialog by remember { mutableStateOf<Bill?>(null) }
+    var paying by remember { mutableStateOf<BillDue?>(null) }
 
     var isExpense by remember { mutableStateOf(true) }
     var amountText by remember { mutableStateOf("") }
     var category by remember { mutableStateOf(ExpenseCategory.MERCADO) }
     var essential by remember { mutableStateOf(true) }
     var description by remember { mutableStateOf("") }
-
-    var newDebt by remember { mutableStateOf(false) }
-    var paying by remember { mutableStateOf<Debt?>(null) }
-    var deletingDebt by remember { mutableStateOf<Debt?>(null) }
+    var walletId by remember { mutableStateOf(d.wallets.firstOrNull { it.parentId == null }?.id) }
 
     Column(
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -66,25 +77,65 @@ fun FinanceScreen() {
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
-        // ---------------------------------------------------------- mês
-        SystemPanel(title = monthName.uppercase()) {
-            MoneyRow("Entradas", Game.money(earned), Sys.Green)
-            MoneyRow("Gastos", Game.money(spent), Sys.Red)
-            MoneyRow("Saldo", Game.money(earned - spent), if (earned - spent >= 0) Sys.Blue else Sys.Red, bold = true)
+        // ------------------------------------------------------------ GOLD
+        SystemPanel(title = "GOLD", accent = Sys.Gold) {
+            Text("🪙 ${Game.money(Game.gold())}", color = Sys.Gold, fontSize = 30.sp, fontWeight = FontWeight.Black)
+            Text("Soma de todas as contas, caixinhas e carteiras", color = Sys.Muted, fontSize = 12.sp)
             Spacer(Modifier.height(10.dp))
-            Text("Supérfluos no mês: ${Game.money(nonEssential)}", color = Sys.Text, fontSize = 13.sp)
-            if (limit > 0) {
-                val ratio = (nonEssential / limit).toFloat()
-                ProgressBar(ratio, color = if (ratio > 1f) Sys.Red else if (ratio > 0.8f) Sys.Orange else Sys.Green)
-                Text(
-                    if (ratio > 1f) "Limite estourado em ${Game.money(nonEssential - limit)}"
-                    else "Ainda pode: ${Game.money(limit - nonEssential)} de ${Game.money(limit.toDouble())}",
-                    color = if (ratio > 1f) Sys.Red else Sys.Muted, fontSize = 12.sp
-                )
+            val roots = d.wallets.filter { it.parentId == null }
+            if (roots.isEmpty()) SectionHint("Cadastre suas contas (Nubank, Caixa, Flash...) com o saldo atual. As caixinhas ficam dentro da conta.")
+            roots.forEach { w ->
+                WalletRow(w, indent = false, onClick = { walletDialog = w })
+                d.wallets.filter { it.parentId == w.id }.forEach { c ->
+                    WalletRow(c, indent = true, onClick = { walletDialog = c })
+                }
             }
             Spacer(Modifier.height(8.dp))
-            Stepper("Limite de supérfluos", limit, "R$", min = 0, max = 3000, step = 50) { Game.setNonEssentialLimit(it) }
-            if (limit == 0) SectionHint("Defina um limite pra ver uma barra de controle.")
+            SysButton("+ Conta ou carteira", Modifier.fillMaxWidth(), color = Sys.Gold, filled = true) {
+                walletDialog = Wallet(0, "", WalletKind.BANCO)
+            }
+        }
+
+        // ------------------------------------------------------- pagamentos
+        val dues = Game.duesForMonth(month)
+        val overdue = Game.overdueDues()
+        SystemPanel(title = "PAGAMENTOS") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SmallSquareButton("‹") { month = month.minusMonths(1) }
+                Text(
+                    monthTitle(month), color = Sys.Text, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
+                )
+                SmallSquareButton("›") { month = month.plusMonths(1) }
+            }
+            Spacer(Modifier.height(8.dp))
+            val total = dues.sumOf { it.bill.amount }
+            val paid = dues.filter { it.paid }.sumOf { it.bill.amount }
+            Row {
+                Column(Modifier.weight(1f)) {
+                    Text("Total do mês", color = Sys.Muted, fontSize = 12.sp)
+                    Text(Game.money(total), color = Sys.Text, fontWeight = FontWeight.Bold)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("Falta pagar", color = Sys.Muted, fontSize = 12.sp)
+                    Text(Game.money(total - paid), color = if (total - paid > 0) Sys.Orange else Sys.Green, fontWeight = FontWeight.Bold)
+                }
+            }
+            if (total > 0) ProgressBar((paid / total).toFloat(), color = Sys.Green)
+            Spacer(Modifier.height(6.dp))
+
+            if (month == YearMonth.now() && overdue.isNotEmpty()) {
+                Text("Atrasados", color = Sys.Red, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+                overdue.forEach { due -> DueRow(due, onPay = { paying = due }, onEdit = { billDialog = due.bill }) }
+                Spacer(Modifier.height(6.dp))
+            }
+            if (dues.isEmpty()) SectionHint("Nenhum pagamento neste mês.")
+            dues.forEach { due -> DueRow(due, onPay = { paying = due }, onEdit = { billDialog = due.bill }) }
+            Spacer(Modifier.height(8.dp))
+            SysButton("+ Conta fixa, parcela ou pagamento", Modifier.fillMaxWidth(), filled = true) {
+                billDialog = Bill(0, "", 0.0, BillKind.FIXA, LocalDate.now().dayOfMonth, YearMonth.now().toString())
+            }
+            SectionHint("Pagar em dia: +20 XP. Quitar um parcelamento: +100 XP.")
         }
 
         // ------------------------------------------------ dia sem supérfluo
@@ -98,36 +149,36 @@ fun FinanceScreen() {
                 spentToday -> Text("Hoje teve gasto supérfluo. Amanhã é outra chance.", color = Sys.Red, fontSize = 13.sp)
                 else -> {
                     SectionHint("No fim do dia, se você não gastou com nada evitável, feche o dia.")
-                    SysButton("Fechar o dia  (+25 XP)", Modifier.fillMaxWidth(), color = Sys.Gold, filled = true) {
-                        Game.closeNoSpendDay()
-                    }
+                    SysButton("Fechar o dia  (+25 XP)", Modifier.fillMaxWidth(), color = Sys.Gold, filled = true) { Game.closeNoSpendDay() }
                 }
             }
         }
 
-        // ------------------------------------------------------ registrar
+        // -------------------------------------------------------- registrar
         SystemPanel(title = "REGISTRAR") {
             FlowChips {
                 Chip("Gasto", isExpense, color = Sys.Red) { isExpense = true }
                 Chip("Entrada (salário, iFood...)", !isExpense, color = Sys.Green) { isExpense = false }
             }
             OutlinedTextField(
-                value = amountText,
-                onValueChange = { v -> amountText = v.filter { it.isDigit() || it == ',' || it == '.' } },
-                label = { Text("Valor (R$)") },
-                singleLine = true,
+                value = amountText, onValueChange = { amountText = moneyFilter(it) },
+                label = { Text("Valor (R$)") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.fillMaxWidth()
             )
-            Spacer(Modifier.height(8.dp))
+            if (d.wallets.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Text(if (isExpense) "Saiu de" else "Entrou em", color = Sys.Muted, fontSize = 12.sp)
+                FlowChips {
+                    Chip("Nenhuma", walletId == null) { walletId = null }
+                    d.wallets.forEach { w -> Chip("${w.kind.glyph} ${w.name}", walletId == w.id, color = Sys.Gold) { walletId = w.id } }
+                }
+            }
             if (isExpense) {
                 Text("Categoria", color = Sys.Muted, fontSize = 12.sp)
                 FlowChips {
                     ExpenseCategory.entries.forEach { c ->
-                        Chip(c.label, category == c) {
-                            category = c
-                            essential = c.essential
-                        }
+                        Chip(c.label, category == c) { category = c; essential = c.essential }
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -139,10 +190,8 @@ fun FinanceScreen() {
                 }
             }
             OutlinedTextField(
-                value = description,
-                onValueChange = { description = it },
-                label = { Text("Descrição (opcional)") },
-                singleLine = true,
+                value = description, onValueChange = { description = it },
+                label = { Text("Descrição (opcional)") }, singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(10.dp))
@@ -155,114 +204,233 @@ fun FinanceScreen() {
                 enabled = amount != null
             ) {
                 if (amount != null) {
-                    if (isExpense) Game.addExpense(amount, category, description, essential)
-                    else Game.addIncome(amount, description)
+                    if (isExpense) Game.addExpense(amount, category, description, essential, walletId)
+                    else Game.addIncome(amount, description, walletId)
                     amountText = ""
                     description = ""
                 }
             }
         }
 
-        // -------------------------------------------------------- dívidas
-        SystemPanel(title = "DÍVIDAS: CHEFES", accent = Sys.Purple) {
-            SectionHint("Cada pagamento é um golpe no chefe (+30 XP). Derrotar a dívida: +200 XP.")
-            val active = d.debts.filter { !it.defeated }
-            val defeated = d.debts.filter { it.defeated }
-            if (active.isEmpty()) SectionHint("Nenhum chefe ativo.")
-            active.forEach { debt ->
-                Column(Modifier.padding(vertical = 6.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(debt.name, color = Sys.Text, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        Text(
-                            "✕",
-                            color = Sys.Muted,
-                            modifier = Modifier
-                                .padding(start = 8.dp)
-                                .clickable { deletingDebt = debt }
-                                .padding(6.dp)
-                        )
-                    }
-                    ProgressBar((debt.remaining / debt.total).toFloat(), color = Sys.Red, height = 12)
-                    Row {
-                        Text(
-                            "HP ${Game.money(debt.remaining)} / ${Game.money(debt.total)}",
-                            color = Sys.Muted, fontSize = 12.sp, modifier = Modifier.weight(1f)
-                        )
-                        Text("${(debt.paid / debt.total * 100).toInt()}% derrotado", color = Sys.Purple, fontSize = 12.sp)
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    SysButton("Registrar pagamento", Modifier.fillMaxWidth(), color = Sys.Purple) { paying = debt }
-                }
-            }
-            if (defeated.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
-                Text("Chefes derrotados", color = Sys.Green, fontWeight = FontWeight.Bold)
-                defeated.forEach { Text("✓ ${it.name} (${Game.money(it.total)})", color = Sys.Muted, fontSize = 13.sp) }
-            }
+        // ----------------------------------------------------------- mês
+        val prefix = month.toString()
+        val spending = Game.monthSpending(prefix)
+        val incomeTotal = Game.monthIncome(prefix).sumOf { it.amount }
+        val spent = spending.sumOf { it.amount }
+        val nonEssential = spending.filter { !it.essential }.sumOf { it.amount }
+        val limit = d.settings.monthlyNonEssentialLimit
+        SystemPanel(title = "RESUMO DE ${monthTitle(month).uppercase()}", accent = Sys.Muted) {
+            MoneyRow("Entradas", Game.money(incomeTotal), Sys.Green)
+            MoneyRow("Gastos", Game.money(spent), Sys.Red)
+            MoneyRow("Resultado", Game.money(incomeTotal - spent), if (incomeTotal - spent >= 0) Sys.Blue else Sys.Red, bold = true)
             Spacer(Modifier.height(8.dp))
-            SysButton("+ Nova dívida", Modifier.fillMaxWidth(), color = Sys.Purple, filled = true) { newDebt = true }
-        }
-
-        // ---------------------------------------------------- por categoria
-        if (monthExpenses.isNotEmpty()) {
-            SystemPanel(title = "GASTOS POR CATEGORIA", accent = Sys.Muted) {
-                val byCat = monthExpenses.groupBy { it.category }
+            Text("Supérfluos: ${Game.money(nonEssential)}", color = Sys.Text, fontSize = 13.sp)
+            if (limit > 0) {
+                val ratio = (nonEssential / limit).toFloat()
+                ProgressBar(ratio, color = if (ratio > 1f) Sys.Red else if (ratio > 0.8f) Sys.Orange else Sys.Green)
+                Text(
+                    if (ratio > 1f) "Limite estourado em ${Game.money(nonEssential - limit)}"
+                    else "Ainda pode: ${Game.money(limit - nonEssential)} de ${Game.money(limit.toDouble())}",
+                    color = if (ratio > 1f) Sys.Red else Sys.Muted, fontSize = 12.sp
+                )
+            }
+            Stepper("Limite de supérfluos", limit, "R$", min = 0, max = 3000, step = 50) { Game.setNonEssentialLimit(it) }
+            if (spending.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                spending.groupBy { it.category ?: ExpenseCategory.OUTROS }
                     .mapValues { e -> e.value.sumOf { it.amount } }
                     .entries.sortedByDescending { it.value }
-                byCat.forEach { (cat, total) ->
-                    Row(Modifier.padding(vertical = 3.dp)) {
-                        Text(cat.label, color = Sys.Text, modifier = Modifier.weight(1f))
-                        Text(Game.money(total), color = if (cat.essential) Sys.Text else Sys.Orange)
+                    .forEach { (cat, v) ->
+                        Row(Modifier.padding(vertical = 2.dp)) {
+                            Text(cat.label, color = Sys.Text, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                            Text(Game.money(v), color = if (cat.essential) Sys.Text else Sys.Orange, fontSize = 13.sp)
+                        }
+                        ProgressBar((v / spent).toFloat(), height = 4, color = if (cat.essential) Sys.Blue else Sys.Orange)
                     }
-                    ProgressBar((total / spent).toFloat(), height = 4, color = if (cat.essential) Sys.Blue else Sys.Orange)
-                }
             }
         }
 
-        // ------------------------------------------------------ lançamentos
-        SystemPanel(title = "ÚLTIMOS LANÇAMENTOS", accent = Sys.Muted) {
-            val items = (d.expenses.map { Triple(it.id, it.date, true) } + d.incomes.map { Triple(it.id, it.date, false) })
-                .sortedByDescending { it.first }
-                .take(20)
-            if (items.isEmpty()) SectionHint("Nada registrado ainda.")
-            items.forEach { (id, _, expense) ->
-                if (expense) {
-                    val e = d.expenses.first { it.id == id }
-                    TaskRow(
-                        title = "${Game.money(e.amount)} · ${e.category.label}",
-                        subtitle = listOf(shortDate(e.date), if (e.essential) "" else "supérfluo", e.description)
-                            .filter { it.isNotBlank() }.joinToString(" · "),
-                        subtitleColor = if (e.essential) Sys.Muted else Sys.Orange,
-                        done = true,
-                        onCheck = {},
-                        onDelete = { Game.deleteExpense(e.id) }
-                    )
-                } else {
-                    val i = d.incomes.first { it.id == id }
-                    TaskRow(
-                        title = "+ ${Game.money(i.amount)}",
-                        subtitle = listOf(shortDate(i.date), i.description).filter { it.isNotBlank() }.joinToString(" · "),
-                        subtitleColor = Sys.Green,
-                        done = true,
-                        onCheck = {},
-                        onDelete = { Game.deleteIncome(i.id) }
+        // ---------------------------------------------------------- extrato
+        SystemPanel(title = "EXTRATO", accent = Sys.Muted) {
+            val recent = d.transactions.take(60)
+            if (recent.isEmpty()) SectionHint("Nada registrado ainda.")
+            recent.groupBy { it.date }.forEach { (date, list) ->
+                val dayTotal = list.sumOf { if (it.transferTo != null) 0.0 else if (it.income) it.amount else -it.amount }
+                Row(Modifier.padding(top = 10.dp, bottom = 2.dp)) {
+                    Text(dayLabel(date), color = Sys.Blue, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    Text(
+                        (if (dayTotal >= 0) "+ " else "− ") + Game.money(kotlin.math.abs(dayTotal)),
+                        color = Sys.Muted, fontSize = 12.sp
                     )
                 }
+                list.forEach { t -> TransactionRow(t) }
             }
+            SectionHint("Toque num lançamento para apagar.")
         }
         SectionHint("Os dados financeiros ficam só neste celular (e no backup que você salvar).")
     }
 
-    if (newDebt) NewDebtDialog(onDismiss = { newDebt = false })
-    paying?.let { debt -> PayDebtDialog(debt, onDismiss = { paying = null }) }
-    deletingDebt?.let { debt ->
+    walletDialog?.let { w ->
+        WalletDialog(w, onDismiss = { walletDialog = null }, onTransfer = { walletDialog = null; transferFrom = w })
+    }
+    transferFrom?.let { w -> TransferDialog(w, onDismiss = { transferFrom = null }) }
+    billDialog?.let { b -> BillDialog(b, onDismiss = { billDialog = null }) }
+    paying?.let { due -> PayDialog(due, onDismiss = { paying = null }) }
+}
+
+private fun dayLabel(iso: String): String {
+    val date = runCatching { LocalDate.parse(iso) }.getOrNull() ?: return iso
+    val today = LocalDate.now()
+    return when (date) {
+        today -> "Hoje"
+        today.minusDays(1) -> "Ontem"
+        else -> "${date.dayOfMonth} de ${date.month.getDisplayName(TextStyle.SHORT, ptBR).trimEnd('.')}"
+    }
+}
+
+@Composable
+private fun WalletRow(w: Wallet, indent: Boolean, onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = if (indent) 28.dp else 0.dp, top = 3.dp, bottom = 3.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(Sys.PanelDark)
+            .border(1.dp, Sys.BlueDim, RoundedCornerShape(6.dp))
+            .clickableSfx(onClick)
+            .padding(12.dp)
+    ) {
+        Text(w.kind.glyph, fontSize = 18.sp, modifier = Modifier.width(30.dp))
+        Column(Modifier.weight(1f)) {
+            Text(w.name, color = Sys.Text, fontWeight = if (indent) FontWeight.Normal else FontWeight.Bold)
+            if (!indent) {
+                val children = Game.data.wallets.count { it.parentId == w.id }
+                Text(
+                    if (children > 0) "$children caixinha(s) · total ${Game.money(Game.walletTotal(w))}" else w.kind.label,
+                    color = Sys.Muted, fontSize = 11.sp
+                )
+            }
+        }
+        Text(Game.money(w.balance), color = if (w.balance >= 0) Sys.Gold else Sys.Red, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun DueRow(due: BillDue, onPay: () -> Unit, onEdit: () -> Unit) {
+    val today = LocalDate.now()
+    val (status, color) = when {
+        due.paid -> "Pago" to Sys.Green
+        due.dueDate.isBefore(today) -> "Atrasado" to Sys.Red
+        due.dueDate == today -> "Vence hoje" to Sys.Red
+        due.dueDate.isBefore(today.plusDays(4)) ->
+            "Vence em ${java.time.temporal.ChronoUnit.DAYS.between(today, due.dueDate)} dia(s)" to Sys.Orange
+        else -> "Vence ${shortDateBr(due.dueDate.toString())}" to Sys.Muted
+    }
+    val parcel = when (due.bill.kind) {
+        BillKind.PARCELADA -> "Parcela ${due.index} de ${due.total}"
+        BillKind.FIXA -> "Conta fixa"
+        BillKind.UNICA -> "Pagamento único"
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickableSfx(onEdit)
+            .padding(vertical = 8.dp)
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                due.bill.name, color = if (due.paid) Sys.Muted else Sys.Text, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+            Text("$parcel · $status", color = color, fontSize = 12.sp)
+            if (due.bill.kind == BillKind.PARCELADA && due.total > 0) {
+                ProgressBar(
+                    due.index.toFloat() / due.total, height = 3, color = Sys.Purple,
+                    modifier = Modifier.padding(top = 3.dp, end = 10.dp)
+                )
+            }
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            Text(Game.money(due.bill.amount), color = if (due.paid) Sys.Muted else Sys.Text, fontWeight = FontWeight.Bold)
+            if (!due.paid) {
+                Text(
+                    "PAGAR",
+                    color = Sys.Blue,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .padding(top = 4.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .border(1.dp, Sys.Blue, RoundedCornerShape(4.dp))
+                        .clickableSfx(onPay)
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            } else {
+                Text("✓", color = Sys.Green, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TransactionRow(t: Transaction) {
+    var confirm by remember { mutableStateOf(false) }
+    val isTransfer = t.transferTo != null
+    val title = when {
+        isTransfer -> "Transferência"
+        t.description.isNotBlank() -> t.description
+        t.income -> "Entrada"
+        else -> t.category?.label ?: "Gasto"
+    }
+    val sub = if (isTransfer) {
+        "${Game.walletName(t.walletId)} → ${Game.walletName(t.transferTo)}"
+    } else {
+        listOf(
+            if (!t.income && t.description.isNotBlank()) t.category?.label ?: "" else "",
+            if (!t.income && !t.essential) "supérfluo" else "",
+            Game.walletName(t.walletId)
+        ).filter { it.isNotBlank() }.joinToString(" · ")
+    }
+    val color: Color = when {
+        isTransfer -> Sys.Blue
+        t.income -> Sys.Green
+        !t.essential -> Sys.Orange
+        else -> Sys.Text
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickableSilent { confirm = true }
+            .padding(vertical = 5.dp)
+    ) {
+        Text(
+            when {
+                isTransfer -> "⇄"
+                t.income -> "↓"
+                else -> "↑"
+            },
+            color = color, fontSize = 16.sp, modifier = Modifier.width(26.dp)
+        )
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Sys.Text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (sub.isNotBlank()) Text(sub, color = Sys.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Text(
+            (if (t.income) "+ " else if (isTransfer) "" else "− ") + Game.money(t.amount),
+            color = color, fontWeight = FontWeight.Bold, fontSize = 14.sp
+        )
+    }
+    if (confirm) {
         AlertDialog(
-            onDismissRequest = { deletingDebt = null },
+            onDismissRequest = { confirm = false },
             containerColor = Sys.PanelDark,
-            title = { Text("Apagar dívida?", color = Sys.Text) },
-            text = { Text(debt.name, color = Sys.Muted) },
-            confirmButton = { TextButton(onClick = { Game.deleteDebt(debt.id); deletingDebt = null }) { Text("Apagar", color = Sys.Red) } },
-            dismissButton = { TextButton(onClick = { deletingDebt = null }) { Text("Cancelar", color = Sys.Muted) } }
+            title = { Text("Apagar lançamento?", color = Sys.Text) },
+            text = { Text("$title · ${Game.money(t.amount)}\nO saldo da carteira volta como estava.", color = Sys.Muted) },
+            confirmButton = { TextButton(onClick = { Game.deleteTransaction(t.id); confirm = false }) { Text("Apagar", color = Sys.Red) } },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancelar", color = Sys.Muted) } }
         )
     }
 }
@@ -276,73 +444,253 @@ private fun MoneyRow(label: String, value: String, color: Color, bold: Boolean =
 }
 
 @Composable
-private fun NewDebtDialog(onDismiss: () -> Unit) {
-    var name by remember { mutableStateOf("") }
-    var totalText by remember { mutableStateOf("") }
-    val total = Game.parseMoney(totalText)
+private fun WalletDialog(wallet: Wallet, onDismiss: () -> Unit, onTransfer: () -> Unit) {
+    val isNew = wallet.id == 0L
+    var name by remember { mutableStateOf(wallet.name) }
+    var kind by remember { mutableStateOf(wallet.kind) }
+    var balanceText by remember { mutableStateOf(if (isNew) "" else "%.2f".format(wallet.balance)) }
+    var parentId by remember { mutableStateOf(wallet.parentId) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val banks = Game.data.wallets.filter { it.parentId == null && it.kind == WalletKind.BANCO && it.id != wallet.id }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Sys.PanelDark,
-        title = { Text("Nova dívida", color = Sys.Purple) },
+        title = { Text(if (isNew) "Nova conta ou carteira" else wallet.name, color = Sys.Gold) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(
-                    value = name, onValueChange = { name = it },
-                    label = { Text("Nome (ex.: cartão, empréstimo)") },
+                    name, { name = it }, label = { Text("Nome (ex.: Nubank, Caixa, Reserva)") },
                     singleLine = true, modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(8.dp))
+                Text("Tipo", color = Sys.Muted, fontSize = 12.sp)
+                FlowChips {
+                    WalletKind.entries.forEach { k ->
+                        Chip("${k.glyph} ${k.label}", kind == k, color = Sys.Gold) {
+                            kind = k
+                            if (k != WalletKind.CAIXINHA) parentId = null
+                        }
+                    }
+                }
+                if (kind == WalletKind.CAIXINHA && banks.isNotEmpty()) {
+                    Text("Dentro de qual conta?", color = Sys.Muted, fontSize = 12.sp)
+                    FlowChips {
+                        Chip("Nenhuma", parentId == null) { parentId = null }
+                        banks.forEach { b -> Chip(b.name, parentId == b.id, color = Sys.Gold) { parentId = b.id } }
+                    }
+                }
                 OutlinedTextField(
-                    value = totalText,
-                    onValueChange = { v -> totalText = v.filter { it.isDigit() || it == ',' || it == '.' } },
-                    label = { Text("Valor que falta pagar (R$)") },
+                    balanceText,
+                    { v -> balanceText = v.filter { it.isDigit() || it == ',' || it == '.' || it == '-' } },
+                    label = { Text(if (isNew) "Saldo atual (R$)" else "Ajustar saldo (R$)") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth()
                 )
+                SectionHint("Ajustar o saldo não cria lançamento: use para corrigir quando o valor do app não bater com o do banco.")
+                if (!isNew) {
+                    Spacer(Modifier.height(6.dp))
+                    SysButton("⇄ Transferir / guardar", Modifier.fillMaxWidth(), color = Sys.Blue) { onTransfer() }
+                    Spacer(Modifier.height(6.dp))
+                    SysButton("Apagar", Modifier.fillMaxWidth(), color = Sys.Red) { confirmDelete = true }
+                }
             }
         },
         confirmButton = {
-            TextButton(enabled = name.isNotBlank() && total != null, onClick = {
-                if (total != null) Game.addDebt(name, total)
+            TextButton(enabled = name.isNotBlank(), onClick = {
+                val raw = balanceText.trim()
+                val negative = raw.startsWith("-")
+                val value = (Game.parseMoney(raw.removePrefix("-")) ?: 0.0) * (if (negative) -1 else 1)
+                Game.saveWallet(
+                    wallet.copy(
+                        name = name.trim(), kind = kind, balance = value,
+                        parentId = if (kind == WalletKind.CAIXINHA) parentId else null
+                    )
+                )
                 onDismiss()
-            }) { Text("Criar", color = Sys.Purple) }
+            }) { Text("Salvar", color = Sys.Gold) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar", color = Sys.Muted) } }
+    )
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            containerColor = Sys.PanelDark,
+            title = { Text("Apagar ${wallet.name}?", color = Sys.Text) },
+            text = { Text("As caixinhas dentro dela também somem do Gold. O extrato continua.", color = Sys.Muted) },
+            confirmButton = {
+                TextButton(onClick = { Game.deleteWallet(wallet.id); confirmDelete = false; onDismiss() }) { Text("Apagar", color = Sys.Red) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancelar", color = Sys.Muted) } }
+        )
+    }
+}
+
+@Composable
+private fun TransferDialog(from: Wallet, onDismiss: () -> Unit) {
+    val targets = Game.data.wallets.filter { it.id != from.id }
+    var toId by remember { mutableStateOf(targets.firstOrNull()?.id) }
+    var amountText by remember { mutableStateOf("") }
+    val amount = Game.parseMoney(amountText)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Sys.PanelDark,
+        title = { Text("Transferir de ${from.name}", color = Sys.Blue) },
+        text = {
+            Column {
+                if (targets.isEmpty()) Text("Cadastre outra conta ou caixinha primeiro.", color = Sys.Muted)
+                FlowChips {
+                    targets.forEach { w -> Chip("${w.kind.glyph} ${w.name}", toId == w.id, color = Sys.Gold) { toId = w.id } }
+                }
+                OutlinedTextField(
+                    amountText, { amountText = moneyFilter(it) }, label = { Text("Valor (R$)") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth()
+                )
+                SectionHint("Guardar dinheiro numa caixinha vale +15 XP.")
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = amount != null && toId != null, onClick = {
+                val to = toId
+                if (amount != null && to != null) Game.transfer(from.id, to, amount)
+                onDismiss()
+            }) { Text("Transferir", color = Sys.Blue) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar", color = Sys.Muted) } }
     )
 }
 
 @Composable
-private fun PayDebtDialog(debt: Debt, onDismiss: () -> Unit) {
-    var amountText by remember { mutableStateOf("") }
+private fun BillDialog(bill: Bill, onDismiss: () -> Unit) {
+    val isNew = bill.id == 0L
+    var name by remember { mutableStateOf(bill.name) }
+    var amountText by remember { mutableStateOf(if (bill.amount > 0) "%.2f".format(bill.amount) else "") }
+    var kind by remember { mutableStateOf(bill.kind) }
+    var dueDay by remember { mutableStateOf(bill.dueDay) }
+    var installments by remember { mutableStateOf(bill.installments.coerceAtLeast(2)) }
+    // Para parcelamentos já em andamento: qual parcela é a deste mês?
+    val currentIndex = runCatching {
+        java.time.temporal.ChronoUnit.MONTHS.between(YearMonth.parse(bill.startMonth), YearMonth.now()).toInt() + 1
+    }.getOrDefault(1).coerceAtLeast(1)
+    var thisMonthIndex by remember { mutableStateOf(currentIndex.coerceAtMost(installments)) }
+    var category by remember { mutableStateOf(bill.category) }
+    var walletId by remember { mutableStateOf(bill.walletId) }
+    var confirmDelete by remember { mutableStateOf(false) }
     val amount = Game.parseMoney(amountText)
+
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Sys.PanelDark,
-        title = { Text("Pagamento: ${debt.name}", color = Sys.Purple) },
+        title = { Text(if (isNew) "Novo pagamento" else "Editar pagamento", color = Sys.Blue) },
         text = {
-            Column {
-                Text("Falta ${Game.money(debt.remaining)}", color = Sys.Muted)
-                Spacer(Modifier.height(8.dp))
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(
-                    value = amountText,
-                    onValueChange = { v -> amountText = v.filter { it.isDigit() || it == ',' || it == '.' } },
-                    label = { Text("Valor pago (R$)") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    name, { name = it }, label = { Text("Nome (ex.: Internet, Cartão Zaffari)") },
+                    singleLine = true, modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    amountText, { amountText = moneyFilter(it) },
+                    label = { Text(if (kind == BillKind.PARCELADA) "Valor de cada parcela (R$)" else "Valor (R$)") },
+                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth()
                 )
+                Spacer(Modifier.height(8.dp))
+                FlowChips { BillKind.entries.forEach { k -> Chip(k.label, kind == k) { kind = k } } }
+                Stepper("Vence todo dia", dueDay, "", min = 1, max = 31) { dueDay = it }
+                if (kind == BillKind.PARCELADA) {
+                    Spacer(Modifier.height(6.dp))
+                    Stepper("Total de parcelas", installments, "x", min = 2, max = 72) {
+                        installments = it
+                        if (thisMonthIndex > it) thisMonthIndex = it
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Stepper("Parcela deste mês", thisMonthIndex, "", min = 1, max = installments) { thisMonthIndex = it }
+                    Text("Este mês: parcela $thisMonthIndex de $installments", color = Sys.Purple, fontSize = 12.sp)
+                }
+                Spacer(Modifier.height(8.dp))
+                Text("Categoria", color = Sys.Muted, fontSize = 12.sp)
+                FlowChips { ExpenseCategory.entries.forEach { c -> Chip(c.label, category == c) { category = c } } }
+                if (Game.data.wallets.isNotEmpty()) {
+                    Text("Pagar normalmente com", color = Sys.Muted, fontSize = 12.sp)
+                    FlowChips {
+                        Chip("Escolher na hora", walletId == null) { walletId = null }
+                        Game.data.wallets.forEach { w -> Chip(w.name, walletId == w.id, color = Sys.Gold) { walletId = w.id } }
+                    }
+                }
+                if (!isNew) {
+                    Spacer(Modifier.height(10.dp))
+                    SysButton("Apagar pagamento", Modifier.fillMaxWidth(), color = Sys.Red) { confirmDelete = true }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = name.isNotBlank() && amount != null, onClick = {
+                val start = when (kind) {
+                    BillKind.PARCELADA -> YearMonth.now().minusMonths((thisMonthIndex - 1).toLong())
+                    else -> if (isNew) YearMonth.now() else runCatching { YearMonth.parse(bill.startMonth) }.getOrDefault(YearMonth.now())
+                }
+                Game.saveBill(
+                    bill.copy(
+                        name = name.trim(), amount = amount ?: 0.0, kind = kind, dueDay = dueDay,
+                        startMonth = start.toString(),
+                        installments = if (kind == BillKind.PARCELADA) installments else 1,
+                        category = category, walletId = walletId, active = true
+                    )
+                )
+                onDismiss()
+            }) { Text("Salvar", color = Sys.Blue) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar", color = Sys.Muted) } }
+    )
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            containerColor = Sys.PanelDark,
+            title = { Text("Apagar ${bill.name}?", color = Sys.Text) },
+            text = { Text("Os pagamentos já feitos continuam no extrato.", color = Sys.Muted) },
+            confirmButton = {
+                TextButton(onClick = { Game.deleteBill(bill.id); confirmDelete = false; onDismiss() }) { Text("Apagar", color = Sys.Red) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancelar", color = Sys.Muted) } }
+        )
+    }
+}
+
+@Composable
+private fun PayDialog(due: BillDue, onDismiss: () -> Unit) {
+    var amountText by remember { mutableStateOf("%.2f".format(due.bill.amount)) }
+    var walletId by remember { mutableStateOf(due.bill.walletId ?: Game.data.wallets.firstOrNull()?.id) }
+    val amount = Game.parseMoney(amountText)
+    val label = if (due.bill.kind == BillKind.PARCELADA) "${due.bill.name} · parcela ${due.index}/${due.total}" else due.bill.name
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Sys.PanelDark,
+        title = { Text("Pagar", color = Sys.Blue) },
+        text = {
+            Column {
+                Text(label, color = Sys.Text, fontWeight = FontWeight.Bold)
+                Text("Vencimento: ${shortDateBr(due.dueDate.toString())}/${due.dueDate.year}", color = Sys.Muted, fontSize = 12.sp)
+                OutlinedTextField(
+                    amountText, { amountText = moneyFilter(it) }, label = { Text("Valor pago (R$)") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth()
+                )
+                if (Game.data.wallets.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text("Pagar com", color = Sys.Muted, fontSize = 12.sp)
+                    FlowChips {
+                        Chip("Não descontar", walletId == null) { walletId = null }
+                        Game.data.wallets.forEach { w -> Chip("${w.kind.glyph} ${w.name}", walletId == w.id, color = Sys.Gold) { walletId = w.id } }
+                    }
+                }
             }
         },
         confirmButton = {
             TextButton(enabled = amount != null, onClick = {
-                if (amount != null) Game.payDebt(debt.id, amount)
+                if (amount != null) Game.payBill(due, amount, walletId)
                 onDismiss()
-            }) { Text("Registrar", color = Sys.Purple) }
+            }) { Text("Confirmar pagamento", color = Sys.Blue) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar", color = Sys.Muted) } }
     )
 }
-
-private fun shortDate(iso: String): String =
-    runCatching { LocalDate.parse(iso).let { "%02d/%02d".format(it.dayOfMonth, it.monthValue) } }.getOrDefault(iso)
