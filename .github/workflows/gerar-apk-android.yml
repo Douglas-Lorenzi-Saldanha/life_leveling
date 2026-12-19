@@ -55,6 +55,6 @@ jobs:
         with:
           tag_name: android-v1.0.${{ github.run_number }}
           name: Life Leveling 1.0.${{ github.run_number }}${{ steps.chave.outputs.tipo == 'teste' && ' (teste)' || '' }}
-          body: ${{ steps.chave.outputs.tipo == 'teste' && 'Versão de TESTE (assinatura de depuração). Quando os segredos forem cadastrados, desinstale esta e instale a oficial.' || 'Baixe o LifeLeveling.apk abaixo e instale no celular.' }}
+          body: ${{ steps.chave.outputs.tipo == 'teste' && 'Versão de TESTE (assinatura de depuração).' || github.event.head_commit.message || 'Nova versão do Life Leveling.' }}
           files: LifeLeveling.apk
           make_latest: true

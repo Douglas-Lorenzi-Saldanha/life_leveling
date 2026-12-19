@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lorenziinfo.lifeleveling.data.Game
 import com.lorenziinfo.lifeleveling.timer.Sfx
+import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen() {
@@ -74,6 +75,23 @@ fun SettingsScreen() {
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
+        // ------------------------------------------------- atualizações
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        val updater = com.lorenziinfo.lifeleveling.update.Updater
+        SystemPanel(title = "ATUALIZAÇÕES") {
+            Text("Versão instalada: ${updater.currentVersionName(context)}", color = Sys.Text)
+            SectionHint("O app procura versão nova sozinho ao abrir. As atualizações instalam por cima e mantêm seu progresso.")
+            SysButton(
+                if (updater.checking) "Procurando..." else "Procurar atualização",
+                Modifier.fillMaxWidth(),
+                enabled = !updater.checking
+            ) {
+                scope.launch {
+                    updater.check(context, manual = true)?.let { Game.notify(it) }
+                }
+            }
+        }
+
         // ------------------------------------------------------- temas
         SystemPanel(title = "TEMA") {
             AppTheme.entries.forEach { t ->

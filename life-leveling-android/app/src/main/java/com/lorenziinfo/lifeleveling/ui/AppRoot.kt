@@ -89,6 +89,13 @@ fun AppRoot() {
     // Pede permissão de notificação (Android 13+) para o lembrete e o timer.
     val context = LocalContext.current
     val askNotif = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+
+    // Procura atualização uma vez, logo depois da abertura.
+    LaunchedEffect(Unit) {
+        delay(4000)
+        com.lorenziinfo.lifeleveling.update.Updater.check(context, manual = false)
+    }
+
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !canNotify(context)) {
             askNotif.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -147,6 +154,7 @@ fun AppRoot() {
             }
         }
 
+        UpdateDialog()
         NoticeHost(Modifier.align(Alignment.TopCenter))
         UndoBar(Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp))
         LevelUpDialog()
@@ -259,6 +267,52 @@ private fun NoticeHost(modifier: Modifier) {
                 Text("[ SISTEMA ]", color = Sys.Blue, fontFamily = FontFamily.Monospace, fontSize = 11.sp, letterSpacing = 2.sp)
                 Text(current?.second ?: "", color = Sys.Text, fontSize = 15.sp)
             }
+        }
+    }
+}
+
+/** Janela do Sistema avisando que há versão nova. */
+@Composable
+private fun UpdateDialog() {
+    val release = com.lorenziinfo.lifeleveling.update.Updater.available ?: return
+    val context = LocalContext.current
+    val updater = com.lorenziinfo.lifeleveling.update.Updater
+    Dialog(onDismissRequest = { updater.available = null }) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .background(Sys.PanelDark)
+                .border(2.dp, Sys.Blue, RoundedCornerShape(8.dp))
+                .padding(22.dp)
+        ) {
+            Text("[ SISTEMA ]", color = Sys.Blue, fontFamily = FontFamily.Monospace, letterSpacing = 2.sp)
+            Spacer(Modifier.height(8.dp))
+            Text("Atualização disponível", color = Sys.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "${release.name} (você está na ${updater.currentVersionName(context)})",
+                color = Sys.Gold, fontSize = 13.sp
+            )
+            if (release.notes.isNotBlank()) {
+                Spacer(Modifier.height(10.dp))
+                Text("Novidades:", color = Sys.Muted, fontSize = 12.sp)
+                Text(release.notes.take(600), color = Sys.Text, fontSize = 13.sp)
+            }
+            Spacer(Modifier.height(10.dp))
+            Text("Seu progresso é mantido: a nova versão instala por cima.", color = Sys.Muted, fontSize = 12.sp)
+            Spacer(Modifier.height(16.dp))
+            SysButton("Atualizar agora", Modifier.fillMaxWidth(), filled = true) {
+                if (!updater.canInstall(context)) {
+                    Game.notify("Permita \"instalar apps desconhecidos\" para o Life Leveling e toque em Atualizar de novo.")
+                    updater.openInstallPermission(context)
+                } else {
+                    updater.download(context, release) { msg -> Game.notify(msg) }
+                    Game.notify("Baixando a atualização... O instalador abre sozinho quando terminar.")
+                    updater.available = null
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            SysButton("Depois", Modifier.fillMaxWidth(), color = Sys.Muted) { updater.available = null }
         }
     }
 }
