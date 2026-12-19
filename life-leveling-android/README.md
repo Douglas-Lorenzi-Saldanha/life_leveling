@@ -1,7 +1,8 @@
 # Life Leveling (Android)
 
 App Android nativo (Kotlin + Jetpack Compose) que gamifica a vida no estilo do Sistema de Solo Leveling.
-Módulos: **Status, Quests (Missão Diária), Limpeza (Dungeon + cômodos + timer), Treino e Finanças**.
+Módulos: **Status (com foto), Quests (Missão Diária), Limpeza (Dungeon + cômodos + timer), Treino, Finanças, Dieta, Estudos e Inventário**.
+Extras: 6 temas inspirados em Solo Leveling, tela de abertura animada e efeitos sonoros do Sistema.
 
 Funciona 100% offline. Os dados ficam salvos no próprio celular.
 
@@ -68,6 +69,13 @@ O MIUI costuma matar apps em segundo plano. Para o aviso do timer tocar com a te
 | Gasto registrado | +5 XP (até 5 registros por dia) |
 | Dia sem supérfluo | fechar o dia sem gasto evitável: +25 XP e sequência |
 | Dívida (chefe) | cada pagamento +30 XP; quitar a dívida: +200 XP |
+| Pesagem | +10 XP (1 por dia) |
+| Meta de água | +15 XP por dia |
+| Refeição | comida de verdade +10 XP; besteira registrada +2 XP (honestidade) |
+| Marmita da semana | +50 XP (1 por semana) |
+| Estudo | 1 XP por minuto (5 a 120) + 2 XP por questão |
+| Prova/entrega concluída | +50 XP |
+| Item catalogado | +3 XP (até 10 por dia) |
 | Lembrete | notificação diária (padrão 19:30) se a Missão Diária estiver pendente |
 
 Atributos: **Força** (musculação), **Agilidade** (muay thai), **Vitalidade** (cardio e saúde),
@@ -106,6 +114,11 @@ app/src/main/java/com/lorenziinfo/lifeleveling/
 **Para mudar as tarefas iniciais**, mexa em `Defaults.kt`. Atenção: o que já está salvo no celular não muda;
 para ver os novos padrões, use "Zerar progresso".
 
-## Próximos módulos (planejados)
-Dieta, Estudos e Inventário. A ideia é que cada um entre como uma nova aba
-que dá XP para os atributos através de `Game.gainXp`.
+## Como adicionar um módulo novo
+1. Dados em `Models.kt` (e um campo novo em `GameData`, sempre com valor padrão).
+2. Regras em `Game.kt`, dando XP com `gainXp` dentro de `act { }` (assim a ação pode ser desfeita).
+3. Uma tela `ui/NomeScreen.kt` e uma entrada no enum `Module` em `AppRoot.kt`.
+
+## Sons
+Os efeitos ficam em `app/src/main/res/raw/sfx_*.wav` e foram sintetizados para o app.
+Para trocar um som, substitua o arquivo mantendo o mesmo nome.

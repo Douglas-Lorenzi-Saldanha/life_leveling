@@ -1,32 +1,22 @@
 package com.lorenziinfo.lifeleveling.timer
 
 import android.content.Context
-import android.media.AudioManager
-import android.media.ToneGenerator
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 
-/** Som e vibração curtos para eventos do Sistema. */
+/** Som e vibração para eventos importantes do Sistema. */
 object Feedback {
 
     fun phaseEnd(context: Context) {
-        beep(ToneGenerator.TONE_PROP_BEEP2, 500)
+        Sfx.play(Sfx.Sound.TIMER, 1f)
         vibrate(context, longArrayOf(0, 300, 150, 300))
     }
 
     fun levelUp(context: Context) {
-        beep(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 700)
+        Sfx.play(Sfx.Sound.LEVELUP, 1f)
         vibrate(context, longArrayOf(0, 120, 80, 120, 80, 400))
-    }
-
-    private fun beep(tone: Int, ms: Int) {
-        runCatching {
-            val tg = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 90)
-            tg.startTone(tone, ms)
-            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ tg.release() }, ms + 200L)
-        }
     }
 
     private fun vibrate(context: Context, pattern: LongArray) {

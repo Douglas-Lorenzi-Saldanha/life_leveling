@@ -1,0 +1,246 @@
+package com.lorenziinfo.lifeleveling.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.lorenziinfo.lifeleveling.data.Game
+import com.lorenziinfo.lifeleveling.data.Item
+import com.lorenziinfo.lifeleveling.data.ItemCategory
+
+/** Raridade pelo valor estimado, como num RPG. */
+enum class Rarity(val label: String, val color: Color) {
+    COMUM("Comum", Color(0xFF9AA4B2)),
+    INCOMUM("Incomum", Color(0xFF4ADE80)),
+    RARO("Raro", Color(0xFF3DA9FC)),
+    EPICO("Épico", Color(0xFFB57BFF)),
+    LENDARIO("Lendário", Color(0xFFFFC94D));
+
+    companion object {
+        fun of(item: Item): Rarity = when {
+            item.value >= 3000 -> LENDARIO
+            item.value >= 1000 -> EPICO
+            item.value >= 300 -> RARO
+            item.value >= 100 -> INCOMUM
+            else -> COMUM
+        }
+    }
+}
+
+@Composable
+fun InventoryScreen() {
+    val d = Game.data
+    var search by remember { mutableStateOf("") }
+    var filter by remember { mutableStateOf<ItemCategory?>(null) }
+    var editing by remember { mutableStateOf<Item?>(null) }
+
+    val shown = d.items
+        .filter { filter == null || it.category == filter }
+        .filter {
+            search.isBlank() || it.name.contains(search, ignoreCase = true) ||
+                it.location.contains(search, ignoreCase = true) || it.notes.contains(search, ignoreCase = true)
+        }
+        .sortedWith(compareByDescending<Item> { Rarity.of(it).ordinal }.thenBy { it.name.lowercase() })
+
+    Column(
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp)
+    ) {
+        SystemPanel(title = "INVENTÁRIO") {
+            val totalQty = d.items.sumOf { it.quantity }
+            val totalValue = d.items.sumOf { it.value * it.quantity }
+            Row {
+                Column(Modifier.weight(1f)) {
+                    Text("$totalQty", color = Sys.Blue, fontSize = 28.sp, fontWeight = FontWeight.Black)
+                    Text("itens", color = Sys.Muted, fontSize = 12.sp)
+                }
+                Column(Modifier.weight(1.4f)) {
+                    Text(Game.money(totalValue), color = Sys.Gold, fontSize = 20.sp, fontWeight = FontWeight.Black)
+                    Text("valor estimado", color = Sys.Muted, fontSize = 12.sp)
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row {
+                Rarity.entries.reversed().forEach { r ->
+                    val n = d.items.count { Rarity.of(it) == r }
+                    Text("● $n", color = r.color, fontSize = 12.sp, modifier = Modifier.padding(end = 10.dp))
+                }
+            }
+            SectionHint("Raridade pelo valor: Comum < R$ 100 · Incomum · Raro ≥ 300 · Épico ≥ 1.000 · Lendário ≥ 3.000")
+        }
+
+        OutlinedTextField(
+            value = search,
+            onValueChange = { search = it },
+            label = { Text("Buscar item ou local") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        FlowChips {
+            Chip("Todos", filter == null) { filter = null }
+            ItemCategory.entries.forEach { c -> Chip("${c.glyph} ${c.label}", filter == c) { filter = if (filter == c) null else c } }
+        }
+
+        SysButton("+ Novo item", Modifier.fillMaxWidth(), filled = true) {
+            editing = Item(id = 0, name = "", category = filter ?: ItemCategory.OUTROS)
+        }
+
+        if (shown.isEmpty()) {
+            SectionHint(if (d.items.isEmpty()) "Inventário vazio. Comece pelos itens mais valiosos ou pelos que você vive procurando." else "Nada encontrado.")
+        }
+        shown.forEach { item -> ItemSlot(item) { editing = item } }
+        Spacer(Modifier.height(8.dp))
+    }
+
+    editing?.let { item -> ItemDialog(item, onDismiss = { editing = null }) }
+}
+
+@Composable
+private fun ItemSlot(item: Item, onClick: () -> Unit) {
+    val r = Rarity.of(item)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(6.dp))
+            .background(Sys.Panel)
+            .border(1.dp, r.color.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
+            .clickableSfx(onClick)
+    ) {
+        Box(
+            Modifier
+                .width(5.dp)
+                .height(62.dp)
+                .background(r.color)
+        )
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .padding(8.dp)
+                .size(44.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(Sys.PanelDark)
+                .border(1.dp, r.color.copy(alpha = 0.4f), RoundedCornerShape(4.dp))
+        ) {
+            Text(item.category.glyph, fontSize = 20.sp)
+        }
+        Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+            Text(item.name, color = Sys.Text, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                listOf(r.label, item.location.takeIf { it.isNotBlank() }?.let { "📍 $it" } ?: "")
+                    .filter { it.isNotBlank() }.joinToString(" · "),
+                color = r.color, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+        }
+        Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(end = 12.dp)) {
+            if (item.quantity > 1) Text("x${item.quantity}", color = Sys.Text, fontWeight = FontWeight.Bold)
+            if (item.value > 0) Text(Game.money(item.value), color = Sys.Muted, fontSize = 11.sp)
+        }
+    }
+}
+
+@Composable
+private fun ItemDialog(item: Item, onDismiss: () -> Unit) {
+    val isNew = item.id == 0L
+    var name by remember { mutableStateOf(item.name) }
+    var category by remember { mutableStateOf(item.category) }
+    var quantity by remember { mutableStateOf(item.quantity) }
+    var valueText by remember { mutableStateOf(if (item.value > 0) "%.2f".format(item.value) else "") }
+    var location by remember { mutableStateOf(item.location) }
+    var notes by remember { mutableStateOf(item.notes) }
+    var confirmDelete by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Sys.PanelDark,
+        title = { Text(if (isNew) "Novo item" else "Editar item", color = Sys.Blue) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                OutlinedTextField(name, { name = it }, label = { Text("Nome") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(8.dp))
+                Text("Categoria", color = Sys.Muted, fontSize = 12.sp)
+                FlowChips {
+                    ItemCategory.entries.forEach { c -> Chip("${c.glyph} ${c.label}", category == c) { category = c } }
+                }
+                Stepper("Quantidade", quantity, "", min = 1, max = 999) { quantity = it }
+                Spacer(Modifier.height(6.dp))
+                OutlinedTextField(
+                    valueText,
+                    { v -> valueText = v.filter { it.isDigit() || it == ',' || it == '.' } },
+                    label = { Text("Valor estimado de 1 unidade (R$)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(location, { location = it }, label = { Text("Onde está guardado?") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(notes, { notes = it }, label = { Text("Observações") }, modifier = Modifier.fillMaxWidth())
+                if (!isNew) {
+                    Spacer(Modifier.height(10.dp))
+                    SysButton("Apagar item", Modifier.fillMaxWidth(), color = Sys.Red) { confirmDelete = true }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = name.isNotBlank(), onClick = {
+                Game.saveItem(
+                    item.copy(
+                        name = name.trim(),
+                        category = category,
+                        quantity = quantity,
+                        value = Game.parseMoney(valueText) ?: 0.0,
+                        location = location.trim(),
+                        notes = notes.trim()
+                    )
+                )
+                onDismiss()
+            }) { Text(if (isNew) "Adicionar" else "Salvar", color = Sys.Blue) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar", color = Sys.Muted) } }
+    )
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            containerColor = Sys.PanelDark,
+            title = { Text("Apagar ${item.name}?", color = Sys.Text) },
+            confirmButton = {
+                TextButton(onClick = { Game.deleteItem(item.id); confirmDelete = false; onDismiss() }) { Text("Apagar", color = Sys.Red) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancelar", color = Sys.Muted) } }
+        )
+    }
+}

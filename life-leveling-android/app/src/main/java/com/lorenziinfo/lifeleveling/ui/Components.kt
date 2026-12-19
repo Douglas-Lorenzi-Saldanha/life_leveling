@@ -32,40 +32,46 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lorenziinfo.lifeleveling.data.Game
+import com.lorenziinfo.lifeleveling.timer.Sfx
 
 // ------------------------------------------------------------------- cores
 
+/**
+ * Cores do app. As principais vêm do tema escolhido nas Configurações;
+ * vermelho, laranja e verde são fixos porque têm significado (perigo, atenção, ok).
+ */
 object Sys {
-    val Bg = Color(0xFF05070F)
-    val Panel = Color(0xFF0B1324)
-    val PanelDark = Color(0xFF070C18)
-    val Blue = Color(0xFF3DA9FC)
-    val BlueDim = Color(0xFF1C4E7A)
-    val Text = Color(0xFFE6F1FF)
-    val Muted = Color(0xFF7C8BA1)
-    val Gold = Color(0xFFFFD166)
+    private val t: AppTheme get() = AppTheme.from(Game.data.settings.theme)
+    val Bg: Color get() = t.bg
+    val Panel: Color get() = t.panel
+    val PanelDark: Color get() = t.panelDark
+    val Blue: Color get() = t.accent
+    val BlueDim: Color get() = t.accentDim
+    val Text: Color get() = t.text
+    val Muted: Color get() = t.muted
+    val Gold: Color get() = t.highlight
+    val Purple: Color get() = t.secondary
     val Red = Color(0xFFFF5C7A)
     val Orange = Color(0xFFFFA94D)
     val Green = Color(0xFF4ADE80)
-    val Purple = Color(0xFFA78BFA)
 }
-
-private val SystemColors: ColorScheme = darkColorScheme(
-    primary = Sys.Blue,
-    onPrimary = Sys.Bg,
-    secondary = Sys.Purple,
-    background = Sys.Bg,
-    onBackground = Sys.Text,
-    surface = Sys.Panel,
-    onSurface = Sys.Text,
-    surfaceVariant = Sys.PanelDark,
-    onSurfaceVariant = Sys.Muted,
-    error = Sys.Red
-)
 
 @Composable
 fun LifeLevelingTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = SystemColors, content = content)
+    val scheme: ColorScheme = darkColorScheme(
+        primary = Sys.Blue,
+        onPrimary = Sys.Bg,
+        secondary = Sys.Purple,
+        background = Sys.Bg,
+        onBackground = Sys.Text,
+        surface = Sys.Panel,
+        onSurface = Sys.Text,
+        surfaceVariant = Sys.PanelDark,
+        onSurfaceVariant = Sys.Muted,
+        error = Sys.Red
+    )
+    MaterialTheme(colorScheme = scheme, content = content)
 }
 
 // ------------------------------------------------------------- componentes
@@ -134,7 +140,7 @@ fun SysButton(
         modifier = modifier
             .alpha(if (enabled) 1f else 0.35f)
             .clip(RoundedCornerShape(4.dp))
-            .clickable(enabled = enabled, onClick = onClick),
+            .clickable(enabled = enabled) { Sfx.play(Sfx.Sound.CLICK); onClick() },
         color = if (filled) color.copy(alpha = 0.22f) else Color.Transparent,
         border = BorderStroke(1.dp, color),
         shape = RoundedCornerShape(4.dp)
@@ -157,7 +163,7 @@ fun Chip(text: String, selected: Boolean, color: Color = Sys.Blue, onClick: () -
         modifier = Modifier
             .padding(end = 6.dp, bottom = 6.dp)
             .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick),
+            .clickable { Sfx.play(if (selected) Sfx.Sound.UNCHECK else Sfx.Sound.CHECK, 0.6f); onClick() },
         color = if (selected) color.copy(alpha = 0.25f) else Sys.PanelDark,
         border = BorderStroke(1.dp, if (selected) color else Sys.BlueDim),
         shape = RoundedCornerShape(14.dp)
@@ -197,7 +203,7 @@ fun SmallSquareButton(text: String, enabled: Boolean = true, color: Color = Sys.
             .alpha(if (enabled) 1f else 0.3f)
             .clip(RoundedCornerShape(4.dp))
             .border(1.dp, color, RoundedCornerShape(4.dp))
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(enabled = enabled) { Sfx.play(Sfx.Sound.CLICK); onClick() }
     ) {
         Text(text, color = color, fontSize = 18.sp, fontWeight = FontWeight.Bold)
     }
@@ -262,7 +268,7 @@ fun TaskRow(
                 modifier = Modifier
                     .padding(start = 8.dp)
                     .clip(RoundedCornerShape(4.dp))
-                    .clickable(onClick = onDelete)
+                    .clickable { Sfx.play(Sfx.Sound.UNCHECK, 0.6f); onDelete() }
                     .padding(8.dp)
             )
         }
@@ -282,3 +288,29 @@ fun FlowChips(content: @Composable () -> Unit) {
         modifier = Modifier.fillMaxWidth()
     ) { content() }
 }
+
+/** Interruptor com som de marcar/desmarcar. */
+@Composable
+fun SysSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    androidx.compose.material3.Switch(
+        checked = checked,
+        onCheckedChange = {
+            Sfx.play(if (it) Sfx.Sound.CHECK else Sfx.Sound.UNCHECK, 0.7f)
+            onCheckedChange(it)
+        },
+        colors = androidx.compose.material3.SwitchDefaults.colors(
+            checkedThumbColor = Sys.Bg,
+            checkedTrackColor = Sys.Blue,
+            uncheckedThumbColor = Sys.Muted,
+            uncheckedTrackColor = Sys.PanelDark,
+            uncheckedBorderColor = Sys.BlueDim
+        )
+    )
+}
+
+/** Clique com o som padrão do Sistema. */
+fun Modifier.clickableSfx(onClick: () -> Unit): Modifier =
+    this.clickable { Sfx.play(Sfx.Sound.CLICK); onClick() }
+
+/** Clique sem som (quando a própria ação já toca um som). */
+fun Modifier.clickableSilent(onClick: () -> Unit): Modifier = this.clickable(onClick = onClick)

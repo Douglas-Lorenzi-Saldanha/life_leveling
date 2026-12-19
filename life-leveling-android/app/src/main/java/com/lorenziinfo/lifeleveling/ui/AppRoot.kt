@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -53,13 +56,24 @@ enum class Tab(val label: String, val glyph: String) {
     QUESTS("Quests", "!"),
     LIMPEZA("Limpeza", "✦"),
     TREINO("Treino", "⚔"),
-    FINANCAS("Finanças", "$")
+    MAIS("Mais", "☰")
+}
+
+/** Módulos que ficam dentro da aba "Mais". */
+enum class Module(val label: String, val glyph: String, val description: String) {
+    FINANCAS("Finanças", "$", "Gastos, dia sem supérfluo e dívidas-chefe"),
+    DIETA("Dieta", "♨", "Peso, água, refeições e marmita da semana"),
+    ESTUDOS("Estudos", "✎", "Matérias, sessões de estudo, provas e questões"),
+    INVENTARIO("Inventário", "▣", "Seus itens, estilo inventário de RPG"),
+    CONFIG("Configurações", "⚙", "Tema, sons, lembrete e backup")
 }
 
 @Composable
 fun AppRoot() {
     var tab by rememberSaveable { mutableStateOf(Tab.STATUS) }
     var showTimer by rememberSaveable { mutableStateOf(false) }
+    var module by rememberSaveable { mutableStateOf<Module?>(null) }
+    var splashDone by rememberSaveable { mutableStateOf(false) }
 
     // Relógio do Sistema: confere timer e virada de dia a cada segundo.
     LaunchedEffect(Unit) {
@@ -70,6 +84,7 @@ fun AppRoot() {
     }
 
     BackHandler(enabled = showTimer) { showTimer = false }
+    BackHandler(enabled = !showTimer && tab == Tab.MAIS && module != null) { module = null }
 
     // Pede permissão de notificação (Android 13+) para o lembrete e o timer.
     val context = LocalContext.current
@@ -89,7 +104,11 @@ fun AppRoot() {
                         Tab.entries.forEach { t ->
                             NavigationBarItem(
                                 selected = tab == t,
-                                onClick = { tab = t },
+                                onClick = {
+                                    if (tab != t) com.lorenziinfo.lifeleveling.timer.Sfx.play(com.lorenziinfo.lifeleveling.timer.Sfx.Sound.CLICK, 0.6f)
+                                    if (t == Tab.MAIS && tab == Tab.MAIS) module = null
+                                    tab = t
+                                },
                                 icon = { Text(t.glyph, fontSize = 20.sp, fontWeight = FontWeight.Bold) },
                                 label = { Text(t.label) },
                                 colors = NavigationBarItemDefaults.colors(
@@ -116,7 +135,12 @@ fun AppRoot() {
                             Tab.QUESTS -> QuestsScreen(onOpenTimer = { showTimer = true })
                             Tab.LIMPEZA -> CleaningScreen(onOpenTimer = { showTimer = true })
                             Tab.TREINO -> TrainingScreen()
-                            Tab.FINANCAS -> FinanceScreen()
+                            Tab.MAIS -> MoreTab(
+                                module = module,
+                                onOpen = { module = it },
+                                onBack = { module = null },
+                                onOpenTimer = { showTimer = true }
+                            )
                         }
                     }
                 }
@@ -126,6 +150,63 @@ fun AppRoot() {
         NoticeHost(Modifier.align(Alignment.TopCenter))
         UndoBar(Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp))
         LevelUpDialog()
+
+        if (!splashDone) SplashScreen(onDone = { splashDone = true })
+    }
+}
+
+@Composable
+private fun MoreTab(module: Module?, onOpen: (Module) -> Unit, onBack: () -> Unit, onOpenTimer: () -> Unit) {
+    if (module == null) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp)
+        ) {
+            Text("[ MÓDULOS ]", color = Sys.Blue, fontFamily = FontFamily.Monospace, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(12.dp))
+            Module.entries.forEach { m ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Sys.Panel)
+                        .border(1.dp, Sys.BlueDim, RoundedCornerShape(6.dp))
+                        .clickableSfx { onOpen(m) }
+                        .padding(16.dp)
+                ) {
+                    Text(m.glyph, color = Sys.Blue, fontSize = 24.sp, modifier = Modifier.width(40.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(m.label, color = Sys.Text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text(m.description, color = Sys.Muted, fontSize = 12.sp)
+                    }
+                    Text("›", color = Sys.Blue, fontSize = 22.sp)
+                }
+            }
+        }
+    } else {
+        Column(Modifier.fillMaxSize()) {
+            Text(
+                "← ${module.label}",
+                color = Sys.Blue,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .clickableSfx(onBack)
+                    .padding(start = 16.dp, top = 12.dp, end = 16.dp)
+            )
+            Box(Modifier.weight(1f)) {
+                when (module) {
+                    Module.FINANCAS -> FinanceScreen()
+                    Module.DIETA -> DietScreen()
+                    Module.ESTUDOS -> StudyScreen(onOpenTimer = onOpenTimer)
+                    Module.INVENTARIO -> InventoryScreen()
+                    Module.CONFIG -> SettingsScreen()
+                }
+            }
+        }
     }
 }
 

@@ -53,7 +53,11 @@ data class Settings(
     val reminderHour: Int = 19,
     val reminderMinute: Int = 30,
     /** Limite mensal para gastos supérfluos (0 = sem limite). */
-    val monthlyNonEssentialLimit: Int = 0
+    val monthlyNonEssentialLimit: Int = 0,
+    val theme: String = "SISTEMA",
+    val soundEnabled: Boolean = true,
+    /** Muda quando a foto de perfil é trocada (força recarregar a imagem). */
+    val avatarVersion: Long = 0
 )
 
 @Serializable
@@ -128,6 +132,75 @@ data class TimerState(
 @Serializable
 data class LogEntry(val date: String, val text: String)
 
+// --------------------------------------------------------------------- dieta
+
+@Serializable
+data class WeightEntry(val date: String, val kg: Double)
+
+@Serializable
+enum class MealType(val label: String) {
+    CAFE("Café da manhã"), ALMOCO("Almoço"), LANCHE("Lanche"), JANTA("Janta")
+}
+
+@Serializable
+data class Meal(
+    val id: Long,
+    val date: String,
+    val type: MealType,
+    val description: String = "",
+    /** true = comida de verdade; false = besteira. */
+    val healthy: Boolean
+)
+
+// ------------------------------------------------------------------- estudos
+
+@Serializable
+data class StudySession(
+    val id: Long,
+    val date: String,
+    val subject: String,
+    val minutes: Int,
+    val questions: Int = 0
+)
+
+@Serializable
+data class Exam(
+    val id: Long,
+    val subject: String,
+    val title: String,
+    /** yyyy-MM-dd */
+    val date: String,
+    val done: Boolean = false
+)
+
+// ---------------------------------------------------------------- inventário
+
+@Serializable
+enum class ItemCategory(val label: String, val glyph: String) {
+    ELETRONICOS("Eletrônicos", "⚡"),
+    FERRAMENTAS("Ferramentas", "⚒"),
+    ROUPAS("Roupas", "👕"),
+    TREINO("Equip. de treino", "🥊"),
+    MOTO("Moto", "🏍"),
+    CASA("Casa", "🏠"),
+    COLECAO("Games / coleção", "🎮"),
+    DOCUMENTOS("Documentos", "📄"),
+    OUTROS("Outros", "✦")
+}
+
+@Serializable
+data class Item(
+    val id: Long,
+    val name: String,
+    val category: ItemCategory,
+    val quantity: Int = 1,
+    /** Valor estimado de uma unidade, em R$ (0 = não informado). */
+    val value: Double = 0.0,
+    val location: String = "",
+    val notes: String = "",
+    val addedAt: String = ""
+)
+
 // ------------------------------------------------------------------ finanças
 
 @Serializable
@@ -185,5 +258,21 @@ data class GameData(
     val debts: List<Debt> = emptyList(),
     /** Último dia fechado sem gasto supérfluo. */
     val lastNoSpendDay: String = "",
-    val noSpendStreak: Int = 0
+    val noSpendStreak: Int = 0,
+    // dieta
+    val weights: List<WeightEntry> = emptyList(),
+    val weightGoal: Double = 0.0,
+    val waterDate: String = "",
+    val waterCups: Int = 0,
+    val waterGoal: Int = 8,
+    val waterRewardDate: String = "",
+    val meals: List<Meal> = emptyList(),
+    /** Semana (ex.: 2026-W51) em que a marmita da semana foi preparada. */
+    val mealPrepWeek: String = "",
+    // estudos
+    val subjects: List<String> = listOf("Faculdade", "Inglês", "Programação"),
+    val studySessions: List<StudySession> = emptyList(),
+    val exams: List<Exam> = emptyList(),
+    // inventário
+    val items: List<Item> = emptyList()
 )

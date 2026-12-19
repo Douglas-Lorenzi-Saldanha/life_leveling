@@ -14,7 +14,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -136,7 +135,7 @@ fun FinanceScreen() {
                         Text(if (essential) "Essencial" else "Supérfluo", color = if (essential) Sys.Text else Sys.Orange)
                         Text("Supérfluo = dava pra evitar", color = Sys.Muted, fontSize = 12.sp)
                     }
-                    Switch(checked = essential, onCheckedChange = { essential = it })
+                    SysSwitch(checked = essential, onCheckedChange = { essential = it })
                 }
             }
             OutlinedTextField(

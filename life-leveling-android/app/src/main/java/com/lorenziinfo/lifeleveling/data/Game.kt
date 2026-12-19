@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.lorenziinfo.lifeleveling.timer.Feedback
 import com.lorenziinfo.lifeleveling.timer.Reminder
+import com.lorenziinfo.lifeleveling.timer.Sfx
 import com.lorenziinfo.lifeleveling.timer.TimerAlarm
 import com.lorenziinfo.lifeleveling.timer.TimerService
 import kotlinx.serialization.decodeFromString
@@ -61,6 +62,8 @@ object Game {
         val raw = prefs.getString(KEY, null)
         data = raw?.let { runCatching { json.decodeFromString<GameData>(it) }.getOrNull() } ?: GameData()
         initialized = true
+        Sfx.init(appContext)
+        Sfx.enabled = data.settings.soundEnabled
         tick()
         Reminder.schedule(appContext, data.settings)
     }
@@ -107,6 +110,7 @@ object Game {
         undoUntil = 0
         levelUp = null
         notices.clear()
+        Sfx.play(Sfx.Sound.UNCHECK)
         notify("Ação desfeita.")
     }
 
@@ -182,6 +186,8 @@ object Game {
         if (leveled) {
             levelUp = level
             Feedback.levelUp(appContext)
+        } else {
+            Sfx.play(Sfx.Sound.COMPLETE)
         }
 
         return d.copy(
@@ -220,6 +226,7 @@ object Game {
                 if (!clearedYesterday) {
                     val title = Defaults.penalties[LocalDate.now().dayOfYear % Defaults.penalties.size]
                     notify("[PENALIDADE] A Missão Diária não foi concluída. Sequência zerada e quest de penalidade recebida.")
+                    Sfx.play(Sfx.Sound.PENALTY, 1f)
                     d = addLog(d, "Penalidade: Missão Diária não concluída (sequência de ${d.player.streak} perdida)")
                     val alreadyPending = d.quests.any { it.penalty && it.lastDone == null }
                     d = d.copy(
@@ -510,6 +517,129 @@ object Game {
 
     fun setNonEssentialLimit(value: Int) = update { d ->
         d.copy(settings = d.settings.copy(monthlyNonEssentialLimit = value.coerceAtLeast(0)))
+    }
+
+    // ------------------------------------------------------------------ dieta
+
+    fun weekId(date: LocalDate = LocalDate.now()): String {
+        val wf = java.time.temporal.WeekFields.ISO
+        return "%d-W%02d".format(date.get(wf.weekBasedYear()), date.get(wf.weekOfWeekBasedYear()))
+    }
+
+    fun logWeight(kg: Double) = act("peso") { d0 ->
+        if (kg <= 20 || kg > 400) return@act d0
+        val t = today()
+        val first = d0.weights.none { it.date == t }
+        val d = d0.copy(weights = (d0.weights.filterNot { it.date == t } + WeightEntry(t, kg)).sortedBy { it.date })
+        if (first) gainXp(d, 10, Stat.VITALIDADE, "Pesagem registrada: ${fmtKg(kg)}")
+        else addLog(d, "Pesagem corrigida: ${fmtKg(kg)}")
+    }
+
+    fun setWeightGoal(kg: Double) = update { d -> d.copy(weightGoal = kg.coerceAtLeast(0.0)) }
+
+    fun waterToday(): Int = if (data.waterDate == today()) data.waterCups else 0
+
+    fun addWater(delta: Int) = update { d0 ->
+        val t = today()
+        val cups = ((if (d0.waterDate == t) d0.waterCups else 0) + delta).coerceIn(0, 30)
+        var d = d0.copy(waterDate = t, waterCups = cups)
+        if (cups >= d.waterGoal && d.waterRewardDate != t) {
+            d = d.copy(waterRewardDate = t)
+            d = gainXp(d, 15, Stat.VITALIDADE, "Meta de água do dia")
+        } else if (delta > 0) {
+            Sfx.play(Sfx.Sound.CHECK, 0.6f)
+        }
+        d
+    }
+
+    fun setWaterGoal(goal: Int) = update { d -> d.copy(waterGoal = goal.coerceIn(1, 20)) }
+
+    fun addMeal(type: MealType, description: String, healthy: Boolean) = act("refeição") { d0 ->
+        val m = Meal(nextId(), today(), type, description.trim(), healthy)
+        val d = d0.copy(meals = listOf(m) + d0.meals)
+        if (healthy) gainXp(d, 10, Stat.VITALIDADE, "Refeição de verdade: ${type.label}")
+        else gainXp(d, 2, Stat.DISCIPLINA, "Registro honesto: ${type.label}")
+    }
+
+    fun deleteMeal(id: Long) = update { d -> d.copy(meals = d.meals.filterNot { it.id == id }) }
+
+    fun mealPrepDone() = act("marmita") { d0 ->
+        val w = weekId()
+        if (d0.mealPrepWeek == w) return@act d0
+        gainXp(d0.copy(mealPrepWeek = w), 50, Stat.DISCIPLINA, "Comida da semana preparada")
+    }
+
+    // ---------------------------------------------------------------- estudos
+
+    fun studyXp(minutes: Int, questions: Int): Int = minutes.coerceIn(5, 120) + questions.coerceIn(0, 100) * 2
+
+    fun addSubject(name: String) = update { d ->
+        val n = name.trim()
+        if (n.isEmpty() || d.subjects.any { it.equals(n, ignoreCase = true) }) d else d.copy(subjects = d.subjects + n)
+    }
+
+    fun deleteSubject(name: String) = update { d -> d.copy(subjects = d.subjects - name) }
+
+    fun logStudy(subject: String, minutes: Int, questions: Int) = act("estudo") { d0 ->
+        val s = StudySession(nextId(), today(), subject, minutes, questions)
+        val d = d0.copy(studySessions = listOf(s) + d0.studySessions)
+        val extra = if (questions > 0) ", $questions questões" else ""
+        gainXp(d, studyXp(minutes, questions), Stat.INTELIGENCIA, "Estudo: $subject ($minutes min$extra)")
+    }
+
+    fun deleteStudy(id: Long) = update { d -> d.copy(studySessions = d.studySessions.filterNot { it.id == id }) }
+
+    fun addExam(subject: String, title: String, date: String) = update { d ->
+        if (title.isBlank()) d else d.copy(exams = (d.exams + Exam(nextId(), subject, title.trim(), date)).sortedBy { it.date })
+    }
+
+    fun completeExam(id: Long) = act("prova") { d0 ->
+        val e = d0.exams.find { it.id == id } ?: return@act d0
+        if (e.done) return@act d0
+        val d = d0.copy(exams = d0.exams.map { if (it.id == id) it.copy(done = true) else it })
+        gainXp(d, 50, Stat.INTELIGENCIA, "Prova/entrega concluída: ${e.title}")
+    }
+
+    fun deleteExam(id: Long) = update { d -> d.copy(exams = d.exams.filterNot { it.id == id }) }
+
+    fun daysUntil(iso: String): Long =
+        runCatching { ChronoUnit.DAYS.between(LocalDate.now(), LocalDate.parse(iso)) }.getOrDefault(0)
+
+    // ------------------------------------------------------------- inventário
+
+    fun saveItem(item: Item) = act("item") { d0 ->
+        if (item.name.isBlank()) return@act d0
+        val exists = d0.items.any { it.id == item.id }
+        if (exists) {
+            d0.copy(items = d0.items.map { if (it.id == item.id) item else it })
+        } else {
+            val newItem = item.copy(id = nextId(), addedAt = today())
+            val d = d0.copy(items = listOf(newItem) + d0.items)
+            val addedToday = d0.items.count { it.addedAt == today() }
+            if (addedToday < 10) gainXp(d, 3, Stat.DISCIPLINA, "Item catalogado: ${item.name.trim()}")
+            else addLog(d, "Item catalogado: ${item.name.trim()}")
+        }
+    }
+
+    fun deleteItem(id: Long) = update { d -> d.copy(items = d.items.filterNot { it.id == id }) }
+
+    // -------------------------------------------------------- aparência
+
+    fun setTheme(name: String) = update { d -> d.copy(settings = d.settings.copy(theme = name)) }
+
+    fun setSound(enabled: Boolean) {
+        Sfx.enabled = enabled
+        update { d -> d.copy(settings = d.settings.copy(soundEnabled = enabled)) }
+    }
+
+    /** Arquivo da foto de perfil (fica só no celular). */
+    fun avatarFile(): java.io.File = java.io.File(appContext.filesDir, "avatar.jpg")
+
+    fun avatarChanged() = update { d -> d.copy(settings = d.settings.copy(avatarVersion = System.currentTimeMillis())) }
+
+    fun removeAvatar() {
+        avatarFile().delete()
+        avatarChanged()
     }
 
     // ------------------------------------------------------------ lembrete
