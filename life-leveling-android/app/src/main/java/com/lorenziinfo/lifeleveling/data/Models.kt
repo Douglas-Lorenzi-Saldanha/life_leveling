@@ -450,5 +450,9 @@ data class GameData(
     // inventário
     val items: List<Item> = emptyList(),
     // treinos personalizados
-    val plans: List<WorkoutPlan> = Defaults.plans()
+    val plans: List<WorkoutPlan> = Defaults.plans(),
+    /** XP ganho por dia (últimos 90 dias), para o relatório semanal. */
+    val xpByDate: Map<String, Int> = emptyMap(),
+    /** Dias em que a Missão Diária foi completada. */
+    val dailyClears: List<String> = emptyList()
 )

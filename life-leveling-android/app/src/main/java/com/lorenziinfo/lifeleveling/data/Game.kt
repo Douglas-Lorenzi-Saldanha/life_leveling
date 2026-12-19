@@ -96,6 +96,8 @@ object Game {
         Sfx.volume = data.settings.sfxVolume
         tick()
         Reminder.schedule(appContext, data.settings)
+        com.lorenziinfo.lifeleveling.timer.Daily.schedule(appContext)
+        com.lorenziinfo.lifeleveling.backup.Backup.init(appContext)
     }
 
     /** Só carrega os dados (usado pelos avisos em segundo plano). */
@@ -144,6 +146,11 @@ object Game {
         notices.clear()
         Sfx.play(Sfx.Sound.UNCHECK)
         notify("Ação desfeita.")
+    }
+
+    /** Mostra uma mensagem a partir de outra thread (ex.: backup). */
+    fun notifyAsync(text: String) {
+        android.os.Handler(android.os.Looper.getMainLooper()).post { notify(text) }
     }
 
     fun notify(text: String) {
@@ -268,7 +275,11 @@ object Game {
             Sfx.play(Sfx.Sound.COMPLETE)
         }
 
+        val day = today()
+        val cutoff = LocalDate.now().minusDays(90).toString()
+        val xpByDate = (d.xpByDate + (day to ((d.xpByDate[day] ?: 0) + amount))).filterKeys { it >= cutoff }
         return d.copy(
+            xpByDate = xpByDate,
             player = p.copy(
                 level = level, xp = xp, totalXp = p.totalXp + amount,
                 freePoints = free, stats = stats, statXp = statXp
@@ -333,6 +344,7 @@ object Game {
             val streak = d.player.streak + 1
             d = d.copy(
                 lastDailyClear = t,
+                dailyClears = (d.dailyClears + t).distinct().takeLast(400),
                 player = d.player.copy(streak = streak, bestStreak = maxOf(streak, d.player.bestStreak))
             )
             d = gainXp(d, 100, null, "MISSÃO DIÁRIA CONCLUÍDA")
@@ -1032,6 +1044,42 @@ object Game {
     fun removeAvatar() {
         avatarFile().delete()
         avatarChanged()
+    }
+
+    // ------------------------------------------------------ relatório semanal
+
+    data class WeekReport(
+        val xp: Int,
+        val dailyDone: Int,
+        val spent: Double,
+        val workouts: Int,
+        val workoutMinutes: Int,
+        val studyMinutes: Int,
+        val weightDelta: Double?
+    )
+
+    fun weekReport(): WeekReport {
+        val d = data
+        val start = LocalDate.now().minusDays(6).toString()
+        val days = (0..6).map { LocalDate.now().minusDays(it.toLong()).toString() }.toSet()
+        val weights = d.weights.filter { it.date >= LocalDate.now().minusDays(7).toString() }
+        return WeekReport(
+            xp = d.xpByDate.filterKeys { it in days }.values.sum(),
+            dailyDone = (d.dailyClears + d.lastDailyClear).distinct().count { it in days },
+            spent = d.transactions.filter { it.date >= start && !it.income && it.transferTo == null }.sumOf { it.amount },
+            workouts = d.workouts.count { it.date >= start },
+            workoutMinutes = d.workouts.filter { it.date >= start }.sumOf { it.minutes },
+            studyMinutes = d.studySessions.filter { it.date >= start }.sumOf { it.minutes },
+            weightDelta = if (weights.size >= 2) weights.last().kg - weights.first().kg else null
+        )
+    }
+
+    /** Pagamentos que vencem hoje ou amanhã e ainda não foram pagos. */
+    fun billsDueSoon(): List<BillDue> {
+        val today = LocalDate.now()
+        val ym = YearMonth.now()
+        return (duesForMonth(ym) + duesForMonth(ym.plusMonths(1)))
+            .filter { !it.paid && !it.dueDate.isBefore(today) && !it.dueDate.isAfter(today.plusDays(1)) }
     }
 
     // ------------------------------------------------------------ lembrete

@@ -128,4 +128,15 @@ class GameRulesTest {
         // Migrar de novo não duplica nada
         assertEquals(d, Game.migrate(d))
     }
+
+    // ------------------------------------------------------------------ backup
+
+    @Test
+    fun backupComSenhaVoltaIgual() {
+        val original = Game.json.encodeToString(GameData())
+        val enc = com.lorenziinfo.lifeleveling.backup.Backup.encrypt(original, "minhaSenha")
+        assertTrue(com.lorenziinfo.lifeleveling.backup.Backup.isEncrypted(enc))
+        assertEquals(original, com.lorenziinfo.lifeleveling.backup.Backup.decrypt(enc, "minhaSenha"))
+        assertNull(com.lorenziinfo.lifeleveling.backup.Backup.decrypt(enc, "senhaErrada"))
+    }
 }

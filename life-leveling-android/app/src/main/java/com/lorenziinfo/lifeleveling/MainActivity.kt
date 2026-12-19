@@ -15,6 +15,7 @@ class MainActivity : ComponentActivity() {
         Game.init(this)
         TimerAlarm.createChannel(this)
         Reminder.createChannel(this)
+        com.lorenziinfo.lifeleveling.timer.Daily.createChannel(this)
         setContent {
             LifeLevelingTheme {
                 AppRoot()
@@ -25,6 +26,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         Game.tick()
+        // Backup automático também ao abrir o app (caso o MIUI tenha bloqueado o aviso das 9h)
+        Thread { com.lorenziinfo.lifeleveling.backup.Backup.autoIfDue(applicationContext) }.start()
     }
 
     override fun onStop() {

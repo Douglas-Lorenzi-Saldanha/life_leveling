@@ -305,7 +305,7 @@ fun DietScreen() {
                 !hcGranted -> {
                     Text("Conecte para trazer passos, calorias gastas e peso do relógio.", color = Sys.Text)
                     SectionHint("Antes, no Samsung Health: Configurações → Health Connect → permita compartilhar Passos, Calorias ativas e Peso.")
-                    SysButton("Conectar ao Health Connect", Modifier.fillMaxWidth(), filled = true) { askHealth.launch(HealthSync.PERMISSIONS) }
+                    SysButton("Conectar ao Health Connect", Modifier.fillMaxWidth(), filled = true) { askHealth.launch(HealthSync.REQUEST) }
                 }
                 else -> {
                     val fresh = d.hcDate == today

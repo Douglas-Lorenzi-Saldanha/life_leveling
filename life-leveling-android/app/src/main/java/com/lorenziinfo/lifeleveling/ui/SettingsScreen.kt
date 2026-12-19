@@ -31,9 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -45,16 +43,17 @@ import kotlinx.coroutines.launch
 fun SettingsScreen() {
     val d = Game.data
     val st = d.settings
-    var restoring by remember { mutableStateOf(false) }
     var confirmReset by remember { mutableStateOf(false) }
-    val clipboard = LocalClipboardManager.current
+    var passwordDialog by remember { mutableStateOf(false) }
+    var pendingEncrypted by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
+    val backup = com.lorenziinfo.lifeleveling.backup.Backup
 
-    // Backup em arquivo (.json), salvo onde você escolher (ex.: Downloads).
+    // Backup em arquivo (.json), salvo onde você escolher. Com senha, sai criptografado.
     val saveBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) {
             val ok = runCatching {
-                context.contentResolver.openOutputStream(uri)?.use { it.write(Game.exportJson().toByteArray()) }
+                context.contentResolver.openOutputStream(uri)?.use { it.write(backup.content().toByteArray()) }
             }.isSuccess
             Game.notify(if (ok) "Backup salvo." else "Não consegui salvar o backup.")
         }
@@ -64,7 +63,20 @@ fun SettingsScreen() {
             val text = runCatching {
                 context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
             }.getOrNull()
-            if (text == null || !Game.importJson(text)) Game.notify("Arquivo de backup inválido.")
+            when {
+                text == null -> Game.notify("Não consegui ler o arquivo.")
+                backup.isEncrypted(text) -> pendingEncrypted = text
+                !Game.importJson(text) -> Game.notify("Arquivo de backup inválido.")
+            }
+        }
+    }
+    val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            backup.setFolder(context, uri)
+            Thread {
+                val ok = backup.autoNow(context)
+                Game.notifyAsync(if (ok) "Backup automático ligado. Primeiro backup feito." else "Não consegui gravar nessa pasta. Escolha outra.")
+            }.start()
         }
     }
 
@@ -236,40 +248,85 @@ fun SettingsScreen() {
         }
 
         // ------------------------------------------------------ backup
-        SystemPanel(title = "BACKUP", accent = Sys.Muted) {
-            SectionHint("O progresso fica salvo só neste celular. Faça backup de vez em quando. A foto de perfil não entra no backup.")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SysButton("Salvar backup", Modifier.weight(1f), filled = true) {
-                    saveBackup.launch("life-leveling-backup-${Game.today()}.json")
+        SystemPanel(title = "BACKUP", accent = Sys.Gold) {
+            SectionHint("Seu progresso fica neste celular. O backup protege contra perda, roubo ou troca de aparelho.")
+
+            // Senha
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Senha do backup", color = Sys.Text, fontWeight = FontWeight.Bold)
+                    Text(
+                        if (backup.hasPassword) "🔒 Ativa: os arquivos saem criptografados" else "Sem senha: qualquer um que abrir o arquivo lê seus dados",
+                        color = if (backup.hasPassword) Sys.Green else Sys.Orange, fontSize = 12.sp
+                    )
                 }
-                SysButton("Abrir backup", Modifier.weight(1f)) {
-                    loadBackup.launch(arrayOf("application/json", "application/octet-stream", "text/plain", "*/*"))
+                SysButton(if (backup.hasPassword) "Trocar" else "Definir", color = Sys.Gold) { passwordDialog = true }
+            }
+            Spacer(Modifier.height(12.dp))
+
+            // Automático
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Backup automático diário", color = Sys.Text, fontWeight = FontWeight.Bold)
+                    Text(
+                        when {
+                            backup.folderName == null -> "Escolha uma pasta para ligar"
+                            backup.lastAuto > 0 -> "Pasta: ${backup.folderName} · último: " +
+                                java.time.Instant.ofEpochMilli(backup.lastAuto).atZone(java.time.ZoneId.systemDefault())
+                                    .format(java.time.format.DateTimeFormatter.ofPattern("dd/MM HH:mm"))
+                            else -> "Pasta: ${backup.folderName}"
+                        },
+                        color = Sys.Muted, fontSize = 12.sp
+                    )
+                }
+                if (backup.folderName != null) SysSwitch(checked = backup.autoEnabled, onCheckedChange = { backup.setAuto(it) })
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SysButton(if (backup.folderName == null) "Escolher pasta" else "Trocar pasta", Modifier.weight(1f)) { pickFolder.launch(null) }
+                if (backup.folderName != null) {
+                    SysButton("Fazer agora", Modifier.weight(1f)) {
+                        Thread { Game.notifyAsync(if (backup.autoNow(context)) "Backup feito." else "Falhou. Escolha a pasta de novo.") }.start()
+                    }
                 }
             }
-            Spacer(Modifier.height(8.dp))
+            SectionHint("Guarda os 7 últimos dias. Dica: escolha uma pasta como Documents/LifeLeveling.")
+            Spacer(Modifier.height(12.dp))
+
+            // Manual
+            Text("Backup manual", color = Sys.Text, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SysButton("Copiar como texto", Modifier.weight(1f), color = Sys.Muted) {
-                    clipboard.setText(AnnotatedString(Game.exportJson()))
-                    Game.notify("Backup copiado como texto.")
-                }
-                SysButton("Colar texto", Modifier.weight(1f), color = Sys.Muted) { restoring = true }
+                SysButton("Salvar arquivo", Modifier.weight(1f), filled = true) { saveBackup.launch(backup.fileName()) }
+                SysButton("Enviar para...", Modifier.weight(1f), filled = true) { backup.share(context) }
             }
             Spacer(Modifier.height(8.dp))
+            SysButton("Restaurar de um arquivo", Modifier.fillMaxWidth()) {
+                loadBackup.launch(arrayOf("application/json", "application/octet-stream", "text/plain", "*/*"))
+            }
+            SectionHint("\"Enviar para...\" abre o compartilhar: escolha \"Salvar no Drive\" para guardar fora do celular.")
+            SectionHint("O app também entra no backup do Google do celular (Configurações → Google → Backup), se estiver ligado.")
+            Spacer(Modifier.height(10.dp))
             SysButton("Zerar progresso", Modifier.fillMaxWidth(), color = Sys.Red) { confirmReset = true }
         }
         Spacer(Modifier.height(8.dp))
     }
 
-    if (restoring) {
+    if (passwordDialog) PasswordDialog(onDismiss = { passwordDialog = false })
+    pendingEncrypted?.let { text ->
         TextInputDialog(
-            title = "Cole o backup aqui",
+            title = "Senha do backup",
             initial = "",
             confirm = "Restaurar",
-            singleLine = false,
-            onDismiss = { restoring = false },
-            onConfirm = {
-                if (Game.importJson(it)) restoring = false
-                else Game.notify("Backup inválido. Confira se colou o texto inteiro.")
+            password = true,
+            onDismiss = { pendingEncrypted = null },
+            onConfirm = { pw ->
+                val plain = backup.decrypt(text, pw)
+                when {
+                    plain == null -> Game.notify("Senha incorreta.")
+                    Game.importJson(plain) -> pendingEncrypted = null
+                    else -> Game.notify("Backup inválido.")
+                }
             }
         )
     }
@@ -310,6 +367,7 @@ fun TextInputDialog(
     initial: String,
     confirm: String,
     singleLine: Boolean = true,
+    password: Boolean = false,
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit
 ) {
@@ -324,10 +382,65 @@ fun TextInputDialog(
                 onValueChange = { text = it },
                 singleLine = singleLine,
                 maxLines = if (singleLine) 1 else 6,
+                visualTransformation = if (password) androidx.compose.ui.text.input.PasswordVisualTransformation()
+                else androidx.compose.ui.text.input.VisualTransformation.None,
+                keyboardOptions = if (password) androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password)
+                else androidx.compose.foundation.text.KeyboardOptions.Default,
                 modifier = Modifier.fillMaxWidth()
             )
         },
         confirmButton = { TextButton(onClick = { onConfirm(text) }) { Text(confirm, color = Sys.Blue) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar", color = Sys.Muted) } }
+    )
+}
+
+@Composable
+private fun PasswordDialog(onDismiss: () -> Unit) {
+    var p1 by remember { mutableStateOf("") }
+    var p2 by remember { mutableStateOf("") }
+    val backup = com.lorenziinfo.lifeleveling.backup.Backup
+    val ok = p1.length >= 4 && p1 == p2
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Sys.PanelDark,
+        title = { Text("Senha do backup", color = Sys.Gold) },
+        text = {
+            Column {
+                Text(
+                    "Anote essa senha num lugar seguro. Sem ela não dá para restaurar os backups protegidos.",
+                    color = Sys.Orange, fontSize = 12.sp
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    p1, { p1 = it }, label = { Text("Nova senha (mín. 4)") }, singleLine = true,
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    p2, { p2 = it }, label = { Text("Repita a senha") }, singleLine = true,
+                    isError = p2.isNotEmpty() && p1 != p2,
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (backup.hasPassword) {
+                    Spacer(Modifier.height(8.dp))
+                    SysButton("Remover senha", Modifier.fillMaxWidth(), color = Sys.Red) {
+                        backup.setPassword(null)
+                        Game.notify("Senha removida. Os próximos backups saem sem criptografia.")
+                        onDismiss()
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = ok, onClick = {
+                backup.setPassword(p1)
+                Game.notify("Senha definida. Os próximos backups saem criptografados.")
+                onDismiss()
+            }) { Text("Salvar", color = Sys.Gold) }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar", color = Sys.Muted) } }
     )
 }

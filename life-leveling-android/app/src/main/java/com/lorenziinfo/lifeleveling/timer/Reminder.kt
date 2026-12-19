@@ -92,6 +92,7 @@ class BootReceiver : BroadcastReceiver() {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
             Game.ensureLoaded(context)
             Reminder.schedule(context, Game.data.settings)
+            Daily.schedule(context)
             Game.flush()
         }
     }

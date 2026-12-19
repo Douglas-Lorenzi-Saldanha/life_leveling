@@ -28,6 +28,10 @@ object HealthSync {
         HealthPermission.getReadPermission(WeightRecord::class)
     )
 
+    /** Leitura em segundo plano (pedida junto; se o Health Connect não suportar, é ignorada). */
+    const val BACKGROUND = "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND"
+    val REQUEST = PERMISSIONS + BACKGROUND
+
     enum class Status { DISPONIVEL, PRECISA_INSTALAR, INDISPONIVEL }
 
     fun status(context: Context): Status = when (HealthConnectClient.getSdkStatus(context, PROVIDER)) {
