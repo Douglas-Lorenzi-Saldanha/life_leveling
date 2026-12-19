@@ -59,7 +59,13 @@ data class Settings(
     val theme: String = "SISTEMA",
     val soundEnabled: Boolean = true,
     /** Muda quando a foto de perfil é trocada (força recarregar a imagem). */
-    val avatarVersion: Long = 0
+    val avatarVersion: Long = 0,
+    /** Já passou pela tela de boas-vindas (primeira abertura). */
+    val onboarded: Boolean = false,
+    /** Volume dos efeitos sonoros, de 0 a 1. */
+    val sfxVolume: Float = 0.8f,
+    /** O tema muda sozinho conforme o nível (evolução do personagem). */
+    val careerTheme: Boolean = true
 )
 
 @Serializable

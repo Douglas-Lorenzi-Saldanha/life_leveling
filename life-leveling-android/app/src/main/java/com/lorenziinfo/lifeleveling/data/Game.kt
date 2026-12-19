@@ -71,6 +71,7 @@ object Game {
         initialized = true
         Sfx.init(appContext)
         Sfx.enabled = data.settings.soundEnabled
+        Sfx.volume = data.settings.sfxVolume
         tick()
         Reminder.schedule(appContext, data.settings)
     }
@@ -226,6 +227,11 @@ object Game {
                 stats = stats + (stat to sv)
                 if (ups > 0) notify("${stat.label} aumentou! +$ups")
             }
+        }
+
+        if (leveled && d.settings.careerTheme && careerTheme(p) != careerTheme(p.copy(level = level))) {
+            val t = com.lorenziinfo.lifeleveling.ui.AppTheme.from(careerTheme(p.copy(level = level)))
+            notify("EVOLUÇÃO! Seu Sistema agora usa o tema ${t.label}.")
         }
 
         val bonus = if (p.prestige > 0) " (bônus ★${p.prestige})" else ""
@@ -947,6 +953,45 @@ object Game {
     fun deleteItem(id: Long) = update { d -> d.copy(items = d.items.filterNot { it.id == id }) }
 
     // -------------------------------------------------------- aparência
+
+    /** Tema por carreira: evolui com o nível. Depois do Prestígio, fica no tema Rank S. */
+    fun careerTheme(p: Player = data.player): String = when {
+        p.prestige > 0 || p.level >= 70 -> "RANK_S"
+        p.level >= 50 -> "MONARCA"
+        p.level >= 35 -> "PORTAL_VERMELHO"
+        p.level >= 20 -> "MANHWA"
+        p.level >= 10 -> "SISTEMA"
+        else -> "RANK_E"
+    }
+
+    /** Faixas de nível de cada tema da carreira (para mostrar nas Configurações). */
+    val careerSteps = listOf(
+        1 to "RANK_E", 10 to "SISTEMA", 20 to "MANHWA", 35 to "PORTAL_VERMELHO", 50 to "MONARCA", 70 to "RANK_S"
+    )
+
+    fun effectiveTheme(): String = if (data.settings.careerTheme) careerTheme() else data.settings.theme
+
+    fun setCareerTheme(on: Boolean) = update { d -> d.copy(settings = d.settings.copy(careerTheme = on)) }
+
+    fun setVolume(v: Float) {
+        Sfx.volume = v
+        update { d -> d.copy(settings = d.settings.copy(sfxVolume = v.coerceIn(0f, 1f))) }
+    }
+
+    /** Conclui a tela de boas-vindas com os dados informados. */
+    fun completeOnboarding(name: String, profile: DietProfile, weightKg: Double?, careerTheme: Boolean, theme: String) {
+        update { d ->
+            var nd = d.copy(
+                player = d.player.copy(name = name.trim().ifEmpty { "Caçador" }),
+                dietProfile = profile,
+                settings = d.settings.copy(onboarded = true, careerTheme = careerTheme, theme = theme)
+            )
+            if (weightKg != null && weightKg in 20.0..400.0 && nd.weights.none { it.date == today() }) {
+                nd = nd.copy(weights = (nd.weights + WeightEntry(today(), weightKg)).sortedBy { it.date })
+            }
+            gainXp(nd, 50, Stat.DISCIPLINA, "Despertar concluído")
+        }
+    }
 
     fun setTheme(name: String) = update { d -> d.copy(settings = d.settings.copy(theme = name)) }
 

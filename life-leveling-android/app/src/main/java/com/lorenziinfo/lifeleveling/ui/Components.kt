@@ -42,7 +42,7 @@ import com.lorenziinfo.lifeleveling.timer.Sfx
  * vermelho, laranja e verde são fixos porque têm significado (perigo, atenção, ok).
  */
 object Sys {
-    private val t: AppTheme get() = AppTheme.from(Game.data.settings.theme)
+    private val t: AppTheme get() = AppTheme.from(Game.effectiveTheme())
     val Bg: Color get() = t.bg
     val Panel: Color get() = t.panel
     val PanelDark: Color get() = t.panelDark

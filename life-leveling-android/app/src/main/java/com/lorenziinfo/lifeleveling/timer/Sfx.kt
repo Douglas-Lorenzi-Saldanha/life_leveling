@@ -22,11 +22,13 @@ object Sfx {
     private var pool: SoundPool? = null
     private val ids = mutableMapOf<Sound, Int>()
     var enabled = true
+    /** Volume geral dos efeitos (0 a 1). */
+    var volume = 0.8f
 
     fun init(context: Context) {
         if (pool != null) return
         val attrs = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+            .setUsage(AudioAttributes.USAGE_GAME)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
         val p = SoundPool.Builder().setMaxStreams(4).setAudioAttributes(attrs).build()
@@ -37,6 +39,8 @@ object Sfx {
     fun play(sound: Sound, volume: Float = 0.9f) {
         if (!enabled) return
         val id = ids[sound] ?: return
-        pool?.play(id, volume, volume, 1, 0, 1f)
+        val v = (volume * this.volume).coerceIn(0f, 1f)
+        if (v <= 0f) return
+        pool?.play(id, v, v, 1, 0, 1f)
     }
 }

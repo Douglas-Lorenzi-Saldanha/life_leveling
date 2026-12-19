@@ -78,7 +78,7 @@ fun SplashScreen(onDone: () -> Unit) {
     val gold = Sys.Gold
     val title = "[ SISTEMA ]"
     val p = Game.data.player
-    val welcome = "Bem-vindo de volta, ${p.name}."
+    val welcome = if (Game.data.settings.onboarded) "Bem-vindo de volta, ${p.name}." else "Um novo Jogador foi detectado."
 
     Box(
         contentAlignment = Alignment.Center,

@@ -94,8 +94,38 @@ fun SettingsScreen() {
 
         // ------------------------------------------------------- temas
         SystemPanel(title = "TEMA") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Tema por carreira", color = Sys.Text, fontWeight = FontWeight.Bold)
+                    Text("O visual evolui sozinho conforme você sobe de nível", color = Sys.Muted, fontSize = 12.sp)
+                }
+                SysSwitch(checked = st.careerTheme, onCheckedChange = { Game.setCareerTheme(it) })
+            }
+            if (st.careerTheme) {
+                Spacer(Modifier.height(8.dp))
+                val current = Game.careerTheme()
+                Game.careerSteps.forEachIndexed { i, (lvl, name) ->
+                    val t = AppTheme.from(name)
+                    val next = Game.careerSteps.getOrNull(i + 1)?.first
+                    val range = if (next != null) "Nível $lvl–${next - 1}" else "Nível $lvl+ e Prestígio"
+                    val isCurrent = name == current
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 3.dp)) {
+                        Box(Modifier.size(12.dp).clip(CircleShape).background(t.accent))
+                        Spacer(Modifier.width(10.dp))
+                        Text(range, color = if (isCurrent) t.accent else Sys.Muted, fontSize = 13.sp, modifier = Modifier.width(150.dp))
+                        Text(
+                            t.label + if (isCurrent) "  ◀ você" else "",
+                            color = if (isCurrent) t.accent else Sys.Muted,
+                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                            fontSize = 13.sp
+                        )
+                    }
+                }
+                SectionHint("Escolher um tema abaixo desliga o tema por carreira.")
+            }
+            Spacer(Modifier.height(8.dp))
             AppTheme.entries.forEach { t ->
-                val selected = st.theme == t.name
+                val selected = !st.careerTheme && st.theme == t.name
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
@@ -104,7 +134,10 @@ fun SettingsScreen() {
                         .clip(RoundedCornerShape(6.dp))
                         .background(t.panel)
                         .border(if (selected) 2.dp else 1.dp, if (selected) t.accent else t.accentDim, RoundedCornerShape(6.dp))
-                        .clickableSfx { Game.setTheme(t.name) }
+                        .clickableSfx {
+                            Game.setTheme(t.name)
+                            if (st.careerTheme) Game.setCareerTheme(false)
+                        }
                         .padding(12.dp)
                 ) {
                     Row {
@@ -139,6 +172,25 @@ fun SettingsScreen() {
             }
             if (st.soundEnabled) {
                 Spacer(Modifier.height(8.dp))
+                var vol by remember { mutableStateOf(st.sfxVolume) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Volume", color = Sys.Text, modifier = Modifier.width(70.dp))
+                    androidx.compose.material3.Slider(
+                        value = vol,
+                        onValueChange = { vol = it; Sfx.volume = it },
+                        onValueChangeFinished = {
+                            Game.setVolume(vol)
+                            Sfx.play(Sfx.Sound.CHECK, 1f)
+                        },
+                        colors = androidx.compose.material3.SliderDefaults.colors(
+                            thumbColor = Sys.Blue, activeTrackColor = Sys.Blue, inactiveTrackColor = Sys.BlueDim
+                        ),
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text("${(vol * 100).toInt()}%", color = Sys.Blue, fontWeight = FontWeight.Bold, modifier = Modifier.width(48.dp).padding(start = 6.dp))
+                }
+                SectionHint("O volume é relativo ao volume de mídia do celular (o mesmo de músicas e vídeos).")
+                Spacer(Modifier.height(4.dp))
                 Text("Testar:", color = Sys.Muted, fontSize = 12.sp)
                 FlowChips {
                     listOf(

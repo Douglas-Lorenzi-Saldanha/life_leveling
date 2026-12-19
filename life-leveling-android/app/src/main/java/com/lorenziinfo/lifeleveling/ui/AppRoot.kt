@@ -159,6 +159,7 @@ fun AppRoot() {
         UndoBar(Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp))
         LevelUpDialog()
 
+        if (splashDone && !Game.data.settings.onboarded) OnboardingScreen()
         if (!splashDone) SplashScreen(onDone = { splashDone = true })
     }
 }
