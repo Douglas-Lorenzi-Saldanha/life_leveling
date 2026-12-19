@@ -39,7 +39,8 @@ fun QuestsScreen(onOpenTimer: () -> Unit) {
     var showDone by remember { mutableStateOf(false) }
 
     val daily = d.quests.filter { it.daily }
-    val pending = d.quests.filter { !it.daily && !Game.isDone(it) }
+    val penalties = d.quests.filter { it.penalty && !Game.isDone(it) }
+    val pending = d.quests.filter { !it.daily && !it.penalty && !Game.isDone(it) }
     val finished = d.quests.filter { !it.daily && Game.isDone(it) }
     val dailyDone = daily.count { Game.isDone(it) }
     val clearedToday = d.lastDailyClear == Game.today()
@@ -51,6 +52,21 @@ fun QuestsScreen(onOpenTimer: () -> Unit) {
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
+        if (penalties.isNotEmpty()) {
+            SystemPanel(title = "PENALIDADE", accent = Sys.Red) {
+                Text("Você falhou a Missão Diária. Cumpra a penalidade.", color = Sys.Red, fontSize = 13.sp)
+                penalties.forEach { q ->
+                    TaskRow(
+                        title = q.title.removePrefix("PENALIDADE: "),
+                        subtitle = "Disciplina",
+                        done = false,
+                        badge = "+${q.difficulty.xp} XP",
+                        onCheck = { Game.completeQuest(q.id) }
+                    )
+                }
+            }
+        }
+
         SystemPanel(title = "MISSÃO DIÁRIA", accent = if (clearedToday) Sys.Green else Sys.Blue) {
             Text("Preparação para se tornar forte", color = Sys.Text, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(4.dp))
@@ -112,6 +128,7 @@ fun QuestsScreen(onOpenTimer: () -> Unit) {
             SysButton("⏱ Timer", Modifier.weight(1f)) { onOpenTimer() }
         }
         SectionHint("Dica: quests grandes travam. Quebre em pedaços que caibam num bloco de 25 minutos.")
+        SectionHint("Mantenha a Missão Diária curta: 3 itens que você cumpre valem mais que 5 que você abandona.")
     }
 
     if (creating) NewQuestDialog(onDismiss = { creating = false })

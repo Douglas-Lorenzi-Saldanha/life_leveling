@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import com.lorenziinfo.lifeleveling.data.Game
+import com.lorenziinfo.lifeleveling.timer.Reminder
 import com.lorenziinfo.lifeleveling.timer.TimerAlarm
 import com.lorenziinfo.lifeleveling.ui.AppRoot
 import com.lorenziinfo.lifeleveling.ui.LifeLevelingTheme
@@ -13,6 +14,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Game.init(this)
         TimerAlarm.createChannel(this)
+        Reminder.createChannel(this)
         setContent {
             LifeLevelingTheme {
                 AppRoot()

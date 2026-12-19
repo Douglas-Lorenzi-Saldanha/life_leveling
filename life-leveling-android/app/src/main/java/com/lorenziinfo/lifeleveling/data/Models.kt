@@ -42,7 +42,16 @@ data class Quest(
     /** true = faz parte da Missão Diária (reinicia todo dia). */
     val daily: Boolean,
     /** Data (yyyy-MM-dd) em que foi concluída pela última vez. */
-    val lastDone: String? = null
+    val lastDone: String? = null,
+    /** Quest gerada por falhar a Missão Diária. */
+    val penalty: Boolean = false
+)
+
+@Serializable
+data class Settings(
+    val reminderEnabled: Boolean = true,
+    val reminderHour: Int = 19,
+    val reminderMinute: Int = 30
 )
 
 @Serializable
@@ -132,5 +141,6 @@ data class GameData(
     val lastDayChecked: String = "",
     /** Último dia em que a Missão Diária foi completada inteira. */
     val lastDailyClear: String = "",
-    val log: List<LogEntry> = emptyList()
+    val log: List<LogEntry> = emptyList(),
+    val settings: Settings = Settings()
 )

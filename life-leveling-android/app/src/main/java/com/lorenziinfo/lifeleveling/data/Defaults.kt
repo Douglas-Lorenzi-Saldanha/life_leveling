@@ -4,11 +4,17 @@ package com.lorenziinfo.lifeleveling.data
 object Defaults {
 
     fun quests(): List<Quest> = listOf(
-        Quest(1, "Lavar a louça do dia", Stat.DISCIPLINA, Difficulty.E, daily = true),
-        Quest(2, "10 min recolhendo o que está fora do lugar", Stat.DISCIPLINA, Difficulty.E, daily = true),
-        Quest(3, "30 min de estudo", Stat.INTELIGENCIA, Difficulty.D, daily = true),
-        Quest(4, "Treino ou 20 min de exercício", Stat.VITALIDADE, Difficulty.D, daily = true),
-        Quest(5, "Dormir antes da meia-noite", Stat.VITALIDADE, Difficulty.E, daily = true)
+        Quest(1, "Lavar a louça do dia", Stat.DISCIPLINA, Difficulty.D, daily = true),
+        Quest(2, "30 min de estudo", Stat.INTELIGENCIA, Difficulty.D, daily = true),
+        Quest(3, "Treino ou 20 min de exercício", Stat.VITALIDADE, Difficulty.D, daily = true)
+    )
+
+    /** Quests de penalidade, sorteadas quando a Missão Diária falha. */
+    val penalties = listOf(
+        "PENALIDADE: 2 blocos de limpeza (50 min)",
+        "PENALIDADE: lavar toda a louça e tirar todo o lixo da casa",
+        "PENALIDADE: 100 flexões ao longo do dia",
+        "PENALIDADE: 1 bloco de limpeza + 1 bloco de estudo"
     )
 
     val rooms = listOf("Cozinha", "Banheiro", "Quarto", "Sala", "Área de serviço")

@@ -148,7 +148,7 @@ fun TimerScreen(onBack: () -> Unit) {
                         Game.setTimerDurations(t.focusMin, it)
                     }
                     Spacer(Modifier.height(6.dp))
-                    SectionHint("Recompensa: +${t.focusMin.coerceAtLeast(5)} XP em ${t.stat.label} por bloco completo.")
+                    SectionHint("Recompensa: +${Game.blockXp(t)} XP em ${t.stat.label} por bloco completo.")
                 }
                 Spacer(Modifier.height(14.dp))
                 SysButton("INICIAR BLOCO", Modifier.fillMaxWidth(), filled = true) { start() }

@@ -65,7 +65,7 @@ fun CleaningScreen(onOpenTimer: () -> Unit) {
                     subtitle = if (isNext || s.done) s.tip else "~${s.blocks} bloco(s)",
                     done = s.done,
                     locked = !s.done && !isNext,
-                    badge = "+${30 * s.blocks} XP",
+                    badge = "+${Game.dungeonStepXp(s)} XP",
                     onCheck = { Game.completeDungeonStep(s.id) }
                 )
             }

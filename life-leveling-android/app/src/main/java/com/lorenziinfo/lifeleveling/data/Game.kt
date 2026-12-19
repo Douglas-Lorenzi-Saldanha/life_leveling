@@ -8,7 +8,9 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.lorenziinfo.lifeleveling.timer.Feedback
+import com.lorenziinfo.lifeleveling.timer.Reminder
 import com.lorenziinfo.lifeleveling.timer.TimerAlarm
+import com.lorenziinfo.lifeleveling.timer.TimerService
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -41,6 +43,13 @@ object Game {
     /** Quando não é nulo, mostra a janela de LEVEL UP com o novo nível. */
     var levelUp by mutableStateOf<Int?>(null)
 
+    /** Estado anterior à última ação, para o botão Desfazer. */
+    private var undoSnapshot: GameData? = null
+    var undoLabel by mutableStateOf<String?>(null)
+        private set
+    var undoUntil by mutableLongStateOf(0L)
+        private set
+
     private var initialized = false
 
     // ------------------------------------------------------------------ básico
@@ -53,6 +62,12 @@ object Game {
         data = raw?.let { runCatching { json.decodeFromString<GameData>(it) }.getOrNull() } ?: GameData()
         initialized = true
         tick()
+        Reminder.schedule(appContext, data.settings)
+    }
+
+    /** Só carrega os dados (usado pelos avisos em segundo plano). */
+    fun ensureLoaded(context: Context) {
+        if (!initialized) init(context)
     }
 
     /** Chamado a cada segundo: confere virada de dia e fim de fase do timer. */
@@ -66,6 +81,33 @@ object Game {
     private fun update(block: (GameData) -> GameData) {
         data = block(data)
         prefs.edit().putString(KEY, json.encodeToString(data)).apply()
+    }
+
+    /**
+     * Executa uma ação do jogador guardando o estado anterior,
+     * para que ela possa ser desfeita por alguns segundos.
+     */
+    private fun act(label: String, block: (GameData) -> GameData) {
+        val before = data
+        update(block)
+        if (data !== before) {
+            undoSnapshot = before
+            undoLabel = label
+            undoUntil = System.currentTimeMillis() + 7000
+        }
+    }
+
+    fun undo() {
+        val snap = undoSnapshot ?: return
+        if (System.currentTimeMillis() > undoUntil) return
+        // O timer não volta atrás: mantém o estado atual dele.
+        update { snap.copy(timer = it.timer) }
+        undoSnapshot = null
+        undoLabel = null
+        undoUntil = 0
+        levelUp = null
+        notices.clear()
+        notify("Ação desfeita.")
     }
 
     fun notify(text: String) {
@@ -154,9 +196,9 @@ object Game {
     private fun addLog(d: GameData, text: String): GameData =
         d.copy(log = (listOf(LogEntry(stamp(), text)) + d.log).take(100))
 
-    fun allocatePoint(stat: Stat) = update { d ->
+    fun allocatePoint(stat: Stat) = act("ponto") { d ->
         val p = d.player
-        if (p.freePoints <= 0) return@update d
+        if (p.freePoints <= 0) return@act d
         d.copy(player = p.copy(freePoints = p.freePoints - 1, stats = p.stats + (stat to ((p.stats[stat] ?: 1) + 1))))
     }
 
@@ -176,9 +218,15 @@ object Game {
                 val yesterday = LocalDate.now().minusDays(1).toString()
                 val clearedYesterday = d.lastDailyClear == yesterday || d.lastDailyClear == t
                 if (!clearedYesterday) {
-                    notify("[PENALIDADE] A Missão Diária não foi concluída. Sequência zerada.")
+                    val title = Defaults.penalties[LocalDate.now().dayOfYear % Defaults.penalties.size]
+                    notify("[PENALIDADE] A Missão Diária não foi concluída. Sequência zerada e quest de penalidade recebida.")
                     d = addLog(d, "Penalidade: Missão Diária não concluída (sequência de ${d.player.streak} perdida)")
-                    d = d.copy(player = d.player.copy(streak = 0))
+                    val alreadyPending = d.quests.any { it.penalty && it.lastDone == null }
+                    d = d.copy(
+                        player = d.player.copy(streak = 0),
+                        quests = if (alreadyPending) d.quests else
+                            d.quests + Quest(nextId(), title, Stat.DISCIPLINA, Difficulty.C, daily = false, penalty = true)
+                    )
                 }
             }
             d.copy(lastDayChecked = t)
@@ -188,9 +236,9 @@ object Game {
     fun isDone(q: Quest): Boolean =
         if (q.daily) q.lastDone == today() else q.lastDone != null
 
-    fun completeQuest(id: Long) = update { d0 ->
-        val q = d0.quests.find { it.id == id } ?: return@update d0
-        if (isDone(q)) return@update d0
+    fun completeQuest(id: Long) = act("quest") { d0 ->
+        val q = d0.quests.find { it.id == id } ?: return@act d0
+        if (isDone(q)) return@act d0
         val t = today()
         var d = d0.copy(quests = d0.quests.map { if (it.id == id) it.copy(lastDone = t) else it })
         d = gainXp(d, q.difficulty.xp, q.stat, "Quest: ${q.title}")
@@ -227,16 +275,16 @@ object Game {
     fun isOverdue(task: CleanTask): Boolean = (dueIn(task) ?: 0) <= 0 && task.lastDone != today()
 
     private fun cleanXp(task: CleanTask): Int = when {
-        task.everyDays <= 1 -> 10
-        task.everyDays <= 7 -> 25
-        else -> 40
+        task.everyDays <= 1 -> 20
+        task.everyDays <= 7 -> 40
+        else -> 60
     }
 
     fun previewCleanXp(task: CleanTask): Int = cleanXp(task)
 
-    fun completeClean(id: Long) = update { d0 ->
-        val task = d0.cleanTasks.find { it.id == id } ?: return@update d0
-        if (task.lastDone == today()) return@update d0
+    fun completeClean(id: Long) = act("limpeza") { d0 ->
+        val task = d0.cleanTasks.find { it.id == id } ?: return@act d0
+        if (task.lastDone == today()) return@act d0
         val d = d0.copy(cleanTasks = d0.cleanTasks.map { if (it.id == id) it.copy(lastDone = today()) else it })
         gainXp(d, cleanXp(task), Stat.DISCIPLINA, "Limpeza: ${task.title}")
     }
@@ -251,17 +299,19 @@ object Game {
     /** Próxima etapa liberada da Dungeon (as etapas são feitas em ordem). */
     fun nextDungeonStep(): DungeonStep? = data.dungeon.firstOrNull { !it.done }
 
-    fun completeDungeonStep(id: Int) = update { d0 ->
-        val next = d0.dungeon.firstOrNull { !it.done } ?: return@update d0
-        if (next.id != id) return@update d0
+    fun completeDungeonStep(id: Int) = act("dungeon") { d0 ->
+        val next = d0.dungeon.firstOrNull { !it.done } ?: return@act d0
+        if (next.id != id) return@act d0
         var d = d0.copy(dungeon = d0.dungeon.map { if (it.id == id) it.copy(done = true) else it })
-        d = gainXp(d, 30 * next.blocks, Stat.DISCIPLINA, "Dungeon: ${next.title}")
+        d = gainXp(d, dungeonStepXp(next), Stat.DISCIPLINA, "Dungeon: ${next.title}")
         if (d.dungeon.all { it.done }) {
             d = d.copy(dungeonClears = d.dungeonClears + 1)
-            d = gainXp(d, 200, Stat.DISCIPLINA, "DUNGEON RESGATE CONCLUÍDA")
+            d = gainXp(d, 300, Stat.DISCIPLINA, "DUNGEON RESGATE CONCLUÍDA")
         }
         d
     }
+
+    fun dungeonStepXp(step: DungeonStep): Int = 50 * step.blocks
 
     fun resetDungeon() = update { d -> d.copy(dungeon = d.dungeon.map { it.copy(done = false) }) }
 
@@ -281,6 +331,7 @@ object Game {
         val t = d.timer
         val end = System.currentTimeMillis() + t.focusMin * 60_000L
         TimerAlarm.scheduleBlock(appContext, end, t.breakMin * 60_000L, t.label)
+        TimerService.start(appContext)
         d.copy(timer = t.copy(phase = TimerPhase.FOCO, endAt = end, paused = false, pausedRemainingMs = 0))
     }
 
@@ -301,12 +352,19 @@ object Game {
         } else {
             TimerAlarm.scheduleBreakEnd(appContext, end)
         }
+        TimerService.start(appContext)
         d.copy(timer = t.copy(paused = false, endAt = end, pausedRemainingMs = 0))
     }
 
     fun stopTimer() = update { d ->
         TimerAlarm.cancel(appContext)
         d.copy(timer = d.timer.copy(phase = TimerPhase.PARADO, endAt = 0, paused = false, pausedRemainingMs = 0))
+    }
+
+    /** XP de um bloco: 1 por minuto; blocos de Disciplina (limpeza) valem 50% a mais. */
+    fun blockXp(t: TimerState = data.timer): Int {
+        val base = t.focusMin.coerceAtLeast(5)
+        return if (t.stat == Stat.DISCIPLINA) base * 3 / 2 else base
     }
 
     /** Tempo restante da fase atual, em ms. */
@@ -340,7 +398,7 @@ object Game {
                 Feedback.phaseEnd(appContext)
                 notify("Bloco $blocks concluído! Pausa de ${t.breakMin} min: levante, beba água. Nada de deitar.")
                 val d = d0.copy(timer = newTimer)
-                gainXp(d, t.focusMin.coerceAtLeast(5), t.stat, "Bloco de foco: ${t.label}")
+                gainXp(d, blockXp(t), t.stat, "Bloco de foco: ${t.label}")
             }
             TimerPhase.PAUSA -> {
                 Feedback.phaseEnd(appContext)
@@ -353,9 +411,9 @@ object Game {
 
     // ----------------------------------------------------------------- treino
 
-    fun workoutXp(minutes: Int): Int = minutes.coerceIn(10, 120)
+    fun workoutXp(minutes: Int): Int = (minutes / 2).coerceIn(10, 60)
 
-    fun logWorkout(type: WorkoutType, minutes: Int, notes: String) = update { d0 ->
+    fun logWorkout(type: WorkoutType, minutes: Int, notes: String) = act("treino") { d0 ->
         val w = Workout(nextId(), today(), type, minutes, notes.trim())
         val d = d0.copy(workouts = listOf(w) + d0.workouts)
         gainXp(d, workoutXp(minutes), type.stat, "Treino: ${type.label} ($minutes min)")
@@ -366,14 +424,14 @@ object Game {
     fun bestLift(exercise: String): LiftRecord? =
         data.lifts.filter { it.exercise == exercise }.maxByOrNull { it.oneRepMax }
 
-    fun logLift(exercise: String, weightKg: Double, reps: Int) = update { d0 ->
-        if (exercise.isBlank() || weightKg <= 0 || reps <= 0) return@update d0
+    fun logLift(exercise: String, weightKg: Double, reps: Int) = act("série") { d0 ->
+        if (exercise.isBlank() || weightKg <= 0 || reps <= 0) return@act d0
         val previous = d0.lifts.filter { it.exercise == exercise }.maxOfOrNull { it.oneRepMax }
         val rec = LiftRecord(nextId(), today(), exercise.trim(), weightKg, reps)
         var d = d0.copy(lifts = listOf(rec) + d0.lifts)
-        d = gainXp(d, 15, Stat.FORCA, "Série: $exercise ${fmtKg(weightKg)} x $reps")
+        d = gainXp(d, 10, Stat.FORCA, "Série: $exercise ${fmtKg(weightKg)} x $reps")
         if (previous != null && rec.oneRepMax > previous) {
-            d = gainXp(d, 50, Stat.FORCA, "NOVO RECORDE em $exercise")
+            d = gainXp(d, 40, Stat.FORCA, "NOVO RECORDE em $exercise")
         }
         d
     }
@@ -383,6 +441,26 @@ object Game {
     fun fmtKg(v: Double): String =
         if (v % 1.0 == 0.0) "${v.toInt()} kg" else "%.1f kg".format(v)
 
+    // ------------------------------------------------------------ lembrete
+
+    fun setReminder(enabled: Boolean, hour: Int, minute: Int) {
+        update { d -> d.copy(settings = d.settings.copy(reminderEnabled = enabled, reminderHour = hour, reminderMinute = minute)) }
+        Reminder.schedule(appContext, data.settings)
+    }
+
+    /** Texto do lembrete diário, ou null se não há nada pendente. */
+    fun reminderText(): String? {
+        checkNewDay()
+        val daily = data.quests.filter { it.daily }
+        val pending = daily.count { !isDone(it) }
+        val penalties = data.quests.count { it.penalty && it.lastDone == null }
+        if (pending == 0 && penalties == 0) return null
+        val parts = mutableListOf<String>()
+        if (pending > 0) parts += "Missão Diária: $pending de ${daily.size} pendente(s)"
+        if (penalties > 0) parts += "$penalties penalidade(s) ativa(s)"
+        return parts.joinToString(" · ") + ". Sequência atual: ${data.player.streak} dia(s)."
+    }
+
     // ----------------------------------------------------------------- backup
 
     fun exportJson(): String = json.encodeToString(data)
@@ -391,6 +469,7 @@ object Game {
         val parsed = runCatching { json.decodeFromString<GameData>(raw.trim()) }.getOrNull() ?: return false
         TimerAlarm.cancel(appContext)
         update { parsed.copy(timer = parsed.timer.copy(phase = TimerPhase.PARADO, endAt = 0, paused = false)) }
+        Reminder.schedule(appContext, data.settings)
         notify("Backup restaurado.")
         return true
     }

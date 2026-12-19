@@ -1,6 +1,12 @@
 package com.lorenziinfo.lifeleveling.ui
 
+import android.Manifest
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import com.lorenziinfo.lifeleveling.timer.canNotify
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -64,6 +70,15 @@ fun AppRoot() {
 
     BackHandler(enabled = showTimer) { showTimer = false }
 
+    // Pede permissão de notificação (Android 13+) para o lembrete e o timer.
+    val context = LocalContext.current
+    val askNotif = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !canNotify(context)) {
+            askNotif.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
     Box(Modifier.fillMaxSize().background(Sys.Bg)) {
         Scaffold(
             containerColor = Sys.Bg,
@@ -107,6 +122,7 @@ fun AppRoot() {
         }
 
         NoticeHost(Modifier.align(Alignment.TopCenter))
+        UndoBar(Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp))
         LevelUpDialog()
     }
 }
@@ -160,6 +176,26 @@ private fun NoticeHost(modifier: Modifier) {
                 Text("[ SISTEMA ]", color = Sys.Blue, fontFamily = FontFamily.Monospace, fontSize = 11.sp, letterSpacing = 2.sp)
                 Text(current?.second ?: "", color = Sys.Text, fontSize = 15.sp)
             }
+        }
+    }
+}
+
+/** Barra "Desfazer" que aparece por alguns segundos depois de cada ação. */
+@Composable
+private fun UndoBar(modifier: Modifier) {
+    val visible = Game.undoLabel != null && Game.now < Game.undoUntil
+    AnimatedVisibility(visible = visible, enter = fadeIn(), exit = fadeOut(), modifier = modifier) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .padding(horizontal = 16.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(Sys.PanelDark)
+                .border(1.dp, Sys.Gold, RoundedCornerShape(24.dp))
+                .clickable { Game.undo() }
+                .padding(horizontal = 20.dp, vertical = 10.dp)
+        ) {
+            Text("↶  Desfazer ${Game.undoLabel ?: ""}", color = Sys.Gold, fontWeight = FontWeight.Bold)
         }
     }
 }

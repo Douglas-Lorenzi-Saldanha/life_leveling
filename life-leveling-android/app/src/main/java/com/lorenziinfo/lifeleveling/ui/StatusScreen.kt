@@ -1,6 +1,10 @@
 package com.lorenziinfo.lifeleveling.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.material3.Switch
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -40,6 +44,26 @@ fun StatusScreen() {
     var restoring by remember { mutableStateOf(false) }
     var confirmReset by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
+
+    // Backup em arquivo (.json), salvo onde você escolher (ex.: Downloads).
+    val saveBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) {
+            val ok = runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { it.write(Game.exportJson().toByteArray()) }
+            }.isSuccess
+            Game.notify(if (ok) "Backup salvo." else "Não consegui salvar o backup.")
+        }
+    }
+    val loadBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val text = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+            }.getOrNull()
+            if (text == null || !Game.importJson(text)) Game.notify("Arquivo de backup inválido.")
+        }
+    }
+    val penalties = d.quests.count { it.penalty && it.lastDone == null }
 
     Column(
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -48,6 +72,15 @@ fun StatusScreen() {
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
+        if (penalties > 0) {
+            SystemPanel(title = "PENALIDADE ATIVA", accent = Sys.Red) {
+                Text(
+                    "Você tem $penalties quest(s) de penalidade. Veja na aba Quests.",
+                    color = Sys.Red, fontWeight = FontWeight.Bold
+                )
+            }
+        }
+
         // ------------------------------------------------------ status
         SystemPanel(title = "STATUS") {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -137,14 +170,50 @@ fun StatusScreen() {
         }
 
         // ------------------------------------------------------ ajustes
+        SystemPanel(title = "LEMBRETE DIÁRIO") {
+            val st = d.settings
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Avisar se a Missão Diária estiver pendente", color = Sys.Text)
+                    Text(
+                        "Todo dia às %02d:%02d".format(st.reminderHour, st.reminderMinute),
+                        color = Sys.Muted, fontSize = 12.sp
+                    )
+                }
+                Switch(
+                    checked = st.reminderEnabled,
+                    onCheckedChange = { Game.setReminder(it, st.reminderHour, st.reminderMinute) }
+                )
+            }
+            if (st.reminderEnabled) {
+                Spacer(Modifier.height(8.dp))
+                Stepper("Hora", st.reminderHour, "h", min = 0, max = 23) {
+                    Game.setReminder(true, it, st.reminderMinute)
+                }
+                Spacer(Modifier.height(6.dp))
+                Stepper("Minuto", st.reminderMinute, "min", min = 0, max = 45, step = 15) {
+                    Game.setReminder(true, st.reminderHour, it)
+                }
+            }
+        }
+
         SystemPanel(title = "AJUSTES", accent = Sys.Muted) {
             SectionHint("O progresso fica salvo só neste celular. Faça backup de vez em quando.")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SysButton("Copiar backup", Modifier.weight(1f)) {
-                    clipboard.setText(AnnotatedString(Game.exportJson()))
-                    Game.notify("Backup copiado. Cole num lugar seguro (ex.: Google Keep ou e-mail).")
+                SysButton("Salvar backup", Modifier.weight(1f), filled = true) {
+                    saveBackup.launch("life-leveling-backup-${Game.today()}.json")
                 }
-                SysButton("Restaurar", Modifier.weight(1f)) { restoring = true }
+                SysButton("Abrir backup", Modifier.weight(1f)) {
+                    loadBackup.launch(arrayOf("application/json", "application/octet-stream", "text/plain", "*/*"))
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SysButton("Copiar como texto", Modifier.weight(1f), color = Sys.Muted) {
+                    clipboard.setText(AnnotatedString(Game.exportJson()))
+                    Game.notify("Backup copiado como texto.")
+                }
+                SysButton("Colar texto", Modifier.weight(1f), color = Sys.Muted) { restoring = true }
             }
             Spacer(Modifier.height(8.dp))
             SysButton("Mudar nome", Modifier.fillMaxWidth()) { renaming = true }

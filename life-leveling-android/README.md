@@ -58,19 +58,21 @@ O MIUI costuma matar apps em segundo plano. Para o aviso do timer tocar com a te
 | Rank | E (1–9), D (10–19), C (20–34), B (35–49), A (50–69), S (70+) |
 | Quest | XP pela dificuldade: E 10, D 20, C 35, B 50, A 80, S 120 |
 | Missão Diária completa | +100 XP e +1 na sequência |
-| Penalidade | se um dia passar sem completar a Missão Diária, a sequência zera |
-| Limpeza | tarefa diária 10 XP, semanal 25 XP, mensal 40 XP (Disciplina) |
-| Dungeon Resgate | 30 XP por bloco da etapa; concluir tudo: +200 XP |
-| Timer | 1 XP por minuto de foco, por bloco completo |
-| Treino | 1 XP por minuto (10 a 120), no atributo do tipo de treino |
-| Recorde de carga | +15 XP por série; bater o 1RM estimado: +50 XP |
+| Penalidade | dia sem completar a Missão Diária: sequência zera e aparece uma quest de penalidade |
+| Limpeza | tarefa diária 20 XP, até semanal 40 XP, mensal 60 XP (Disciplina) |
+| Dungeon Resgate | 50 XP por bloco da etapa; concluir tudo: +300 XP |
+| Timer | 1 XP por minuto de foco; blocos de limpeza/organização valem 50% a mais |
+| Treino | 1 XP a cada 2 minutos (10 a 60), no atributo do tipo de treino |
+| Recorde de carga | +10 XP por série; bater o 1RM estimado: +40 XP |
+| Desfazer | toda ação pode ser desfeita por 7 segundos |
+| Lembrete | notificação diária (padrão 19:30) se a Missão Diária estiver pendente |
 
 Atributos: **Força** (musculação), **Agilidade** (muay thai), **Vitalidade** (cardio e saúde),
 **Inteligência** (estudo), **Disciplina** (limpeza, rotina e foco).
 
 ## Backup
-Na aba **Status > Ajustes > Copiar backup**, o app copia todo o progresso como texto.
-Cole num lugar seguro (Google Keep, e-mail). Para restaurar, use **Restaurar** e cole o texto.
+Na aba **Status > Ajustes > Salvar backup**, o app salva um arquivo `.json` com todo o progresso
+(ex.: na pasta Downloads ou no Google Drive). Para restaurar, use **Abrir backup**.
 
 ---
 
