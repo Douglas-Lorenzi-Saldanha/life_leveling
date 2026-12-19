@@ -1,0 +1,405 @@
+package com.lorenziinfo.lifeleveling.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.lorenziinfo.lifeleveling.timer.Feedback
+import com.lorenziinfo.lifeleveling.timer.TimerAlarm
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+
+/**
+ * O "Sistema": guarda todo o estado do jogo, aplica as regras e salva no celular.
+ * As telas só leem [data] e chamam as funções daqui.
+ */
+object Game {
+
+    private lateinit var appContext: Context
+    private lateinit var prefs: SharedPreferences
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+    var data by mutableStateOf(GameData())
+        private set
+
+    /** Hora atual, atualizada a cada segundo (usada pelo timer). */
+    var now by mutableLongStateOf(System.currentTimeMillis())
+        private set
+
+    /** Mensagens curtas do Sistema que aparecem no topo da tela. */
+    val notices = mutableStateListOf<Pair<Long, String>>()
+    private var noticeCounter = 0L
+
+    /** Quando não é nulo, mostra a janela de LEVEL UP com o novo nível. */
+    var levelUp by mutableStateOf<Int?>(null)
+
+    private var initialized = false
+
+    // ------------------------------------------------------------------ básico
+
+    fun init(context: Context) {
+        if (initialized) return
+        appContext = context.applicationContext
+        prefs = appContext.getSharedPreferences("life_leveling", Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY, null)
+        data = raw?.let { runCatching { json.decodeFromString<GameData>(it) }.getOrNull() } ?: GameData()
+        initialized = true
+        tick()
+    }
+
+    /** Chamado a cada segundo: confere virada de dia e fim de fase do timer. */
+    fun tick() {
+        if (!initialized) return
+        now = System.currentTimeMillis()
+        checkNewDay()
+        checkTimer()
+    }
+
+    private fun update(block: (GameData) -> GameData) {
+        data = block(data)
+        prefs.edit().putString(KEY, json.encodeToString(data)).apply()
+    }
+
+    fun notify(text: String) {
+        notices.add(noticeCounter++ to text)
+    }
+
+    fun today(): String = LocalDate.now().toString()
+
+    private fun stamp(): String = LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM HH:mm"))
+
+    private fun nextId(): Long = System.currentTimeMillis()
+
+    // ------------------------------------------------------------- progressão
+
+    fun xpToNext(level: Int): Int = 100 + (level - 1) * 50
+
+    fun rank(level: Int): String = when {
+        level >= 70 -> "S"
+        level >= 50 -> "A"
+        level >= 35 -> "B"
+        level >= 20 -> "C"
+        level >= 10 -> "D"
+        else -> "E"
+    }
+
+    fun title(level: Int): String = when {
+        level >= 70 -> "Monarca"
+        level >= 50 -> "Monarca em formação"
+        level >= 35 -> "Elite"
+        level >= 20 -> "Disciplinado"
+        level >= 10 -> "Caçador em ascensão"
+        level >= 5 -> "Persistente"
+        else -> "Recém-despertado"
+    }
+
+    fun totalPower(p: Player): Int = p.stats.values.sum()
+
+    /**
+     * Dá XP ao jogador (e ao atributo, se houver). Cuida de level up,
+     * pontos livres, subida de atributo e registro no log.
+     */
+    private fun gainXp(d: GameData, amount: Int, stat: Stat?, reason: String): GameData {
+        val p = d.player
+        var xp = p.xp + amount
+        var level = p.level
+        var free = p.freePoints
+        var leveled = false
+        while (xp >= xpToNext(level)) {
+            xp -= xpToNext(level)
+            level++
+            free += 3
+            leveled = true
+        }
+
+        var stats = p.stats
+        var statXp = p.statXp
+        if (stat != null) {
+            var sx = (statXp[stat] ?: 0) + amount
+            var sv = stats[stat] ?: 1
+            var ups = 0
+            while (sx >= 100) {
+                sx -= 100
+                sv++
+                ups++
+            }
+            statXp = statXp + (stat to sx)
+            stats = stats + (stat to sv)
+            if (ups > 0) notify("${stat.label} aumentou! +$ups")
+        }
+
+        notify("$reason  +$amount XP")
+        if (leveled) {
+            levelUp = level
+            Feedback.levelUp(appContext)
+        }
+
+        return d.copy(
+            player = p.copy(
+                level = level, xp = xp, totalXp = p.totalXp + amount,
+                freePoints = free, stats = stats, statXp = statXp
+            ),
+            log = (listOf(LogEntry(stamp(), "$reason (+$amount XP)")) + d.log).take(100)
+        )
+    }
+
+    private fun addLog(d: GameData, text: String): GameData =
+        d.copy(log = (listOf(LogEntry(stamp(), text)) + d.log).take(100))
+
+    fun allocatePoint(stat: Stat) = update { d ->
+        val p = d.player
+        if (p.freePoints <= 0) return@update d
+        d.copy(player = p.copy(freePoints = p.freePoints - 1, stats = p.stats + (stat to ((p.stats[stat] ?: 1) + 1))))
+    }
+
+    fun rename(name: String) = update { d ->
+        d.copy(player = d.player.copy(name = name.trim().ifEmpty { "Caçador" }))
+    }
+
+    // --------------------------------------------------------- missão diária
+
+    private fun checkNewDay() {
+        val t = today()
+        if (data.lastDayChecked == t) return
+        update { d0 ->
+            var d = d0
+            val hasDaily = d.quests.any { it.daily }
+            if (d.lastDayChecked.isNotEmpty() && hasDaily) {
+                val yesterday = LocalDate.now().minusDays(1).toString()
+                val clearedYesterday = d.lastDailyClear == yesterday || d.lastDailyClear == t
+                if (!clearedYesterday) {
+                    notify("[PENALIDADE] A Missão Diária não foi concluída. Sequência zerada.")
+                    d = addLog(d, "Penalidade: Missão Diária não concluída (sequência de ${d.player.streak} perdida)")
+                    d = d.copy(player = d.player.copy(streak = 0))
+                }
+            }
+            d.copy(lastDayChecked = t)
+        }
+    }
+
+    fun isDone(q: Quest): Boolean =
+        if (q.daily) q.lastDone == today() else q.lastDone != null
+
+    fun completeQuest(id: Long) = update { d0 ->
+        val q = d0.quests.find { it.id == id } ?: return@update d0
+        if (isDone(q)) return@update d0
+        val t = today()
+        var d = d0.copy(quests = d0.quests.map { if (it.id == id) it.copy(lastDone = t) else it })
+        d = gainXp(d, q.difficulty.xp, q.stat, "Quest: ${q.title}")
+
+        val daily = d.quests.filter { it.daily }
+        if (q.daily && daily.isNotEmpty() && daily.all { it.lastDone == t } && d.lastDailyClear != t) {
+            val streak = d.player.streak + 1
+            d = d.copy(
+                lastDailyClear = t,
+                player = d.player.copy(streak = streak, bestStreak = maxOf(streak, d.player.bestStreak))
+            )
+            d = gainXp(d, 100, null, "MISSÃO DIÁRIA CONCLUÍDA")
+            notify("Sequência: $streak dia(s)")
+        }
+        d
+    }
+
+    fun addQuest(title: String, stat: Stat, difficulty: Difficulty, daily: Boolean) = update { d ->
+        if (title.isBlank()) return@update d
+        d.copy(quests = d.quests + Quest(nextId(), title.trim(), stat, difficulty, daily))
+    }
+
+    fun deleteQuest(id: Long) = update { d -> d.copy(quests = d.quests.filterNot { it.id == id }) }
+
+    // ---------------------------------------------------------------- limpeza
+
+    /** Dias desde a última vez que a tarefa foi feita (null = nunca feita). */
+    fun daysSince(task: CleanTask): Int? =
+        task.lastDone?.let { ChronoUnit.DAYS.between(LocalDate.parse(it), LocalDate.now()).toInt() }
+
+    /** Quantos dias faltam para vencer (negativo = vencida há X dias). null = nunca feita. */
+    fun dueIn(task: CleanTask): Int? = daysSince(task)?.let { task.everyDays - it }
+
+    fun isOverdue(task: CleanTask): Boolean = (dueIn(task) ?: 0) <= 0 && task.lastDone != today()
+
+    private fun cleanXp(task: CleanTask): Int = when {
+        task.everyDays <= 1 -> 10
+        task.everyDays <= 7 -> 25
+        else -> 40
+    }
+
+    fun previewCleanXp(task: CleanTask): Int = cleanXp(task)
+
+    fun completeClean(id: Long) = update { d0 ->
+        val task = d0.cleanTasks.find { it.id == id } ?: return@update d0
+        if (task.lastDone == today()) return@update d0
+        val d = d0.copy(cleanTasks = d0.cleanTasks.map { if (it.id == id) it.copy(lastDone = today()) else it })
+        gainXp(d, cleanXp(task), Stat.DISCIPLINA, "Limpeza: ${task.title}")
+    }
+
+    fun addCleanTask(room: String, title: String, everyDays: Int) = update { d ->
+        if (title.isBlank() || room.isBlank()) return@update d
+        d.copy(cleanTasks = d.cleanTasks + CleanTask(nextId(), room.trim(), title.trim(), everyDays.coerceAtLeast(1)))
+    }
+
+    fun deleteCleanTask(id: Long) = update { d -> d.copy(cleanTasks = d.cleanTasks.filterNot { it.id == id }) }
+
+    /** Próxima etapa liberada da Dungeon (as etapas são feitas em ordem). */
+    fun nextDungeonStep(): DungeonStep? = data.dungeon.firstOrNull { !it.done }
+
+    fun completeDungeonStep(id: Int) = update { d0 ->
+        val next = d0.dungeon.firstOrNull { !it.done } ?: return@update d0
+        if (next.id != id) return@update d0
+        var d = d0.copy(dungeon = d0.dungeon.map { if (it.id == id) it.copy(done = true) else it })
+        d = gainXp(d, 30 * next.blocks, Stat.DISCIPLINA, "Dungeon: ${next.title}")
+        if (d.dungeon.all { it.done }) {
+            d = d.copy(dungeonClears = d.dungeonClears + 1)
+            d = gainXp(d, 200, Stat.DISCIPLINA, "DUNGEON RESGATE CONCLUÍDA")
+        }
+        d
+    }
+
+    fun resetDungeon() = update { d -> d.copy(dungeon = d.dungeon.map { it.copy(done = false) }) }
+
+    // ------------------------------------------------------------------ timer
+
+    fun setTimerDurations(focusMin: Int, breakMin: Int) = update { d ->
+        if (d.timer.phase != TimerPhase.PARADO) return@update d
+        d.copy(timer = d.timer.copy(focusMin = focusMin.coerceIn(1, 120), breakMin = breakMin.coerceIn(1, 60)))
+    }
+
+    fun setTimerLabel(label: String, stat: Stat) = update { d ->
+        if (d.timer.phase != TimerPhase.PARADO) return@update d
+        d.copy(timer = d.timer.copy(label = label, stat = stat))
+    }
+
+    fun startFocus() = update { d ->
+        val t = d.timer
+        val end = System.currentTimeMillis() + t.focusMin * 60_000L
+        TimerAlarm.scheduleBlock(appContext, end, t.breakMin * 60_000L, t.label)
+        d.copy(timer = t.copy(phase = TimerPhase.FOCO, endAt = end, paused = false, pausedRemainingMs = 0))
+    }
+
+    fun pauseTimer() = update { d ->
+        val t = d.timer
+        if (t.phase == TimerPhase.PARADO || t.paused) return@update d
+        TimerAlarm.cancel(appContext)
+        val remaining = (t.endAt - System.currentTimeMillis()).coerceAtLeast(0)
+        d.copy(timer = t.copy(paused = true, pausedRemainingMs = remaining, endAt = 0))
+    }
+
+    fun resumeTimer() = update { d ->
+        val t = d.timer
+        if (!t.paused) return@update d
+        val end = System.currentTimeMillis() + t.pausedRemainingMs
+        if (t.phase == TimerPhase.FOCO) {
+            TimerAlarm.scheduleBlock(appContext, end, t.breakMin * 60_000L, t.label)
+        } else {
+            TimerAlarm.scheduleBreakEnd(appContext, end)
+        }
+        d.copy(timer = t.copy(paused = false, endAt = end, pausedRemainingMs = 0))
+    }
+
+    fun stopTimer() = update { d ->
+        TimerAlarm.cancel(appContext)
+        d.copy(timer = d.timer.copy(phase = TimerPhase.PARADO, endAt = 0, paused = false, pausedRemainingMs = 0))
+    }
+
+    /** Tempo restante da fase atual, em ms. */
+    fun remainingMs(t: TimerState = data.timer): Long = when {
+        t.phase == TimerPhase.PARADO -> t.focusMin * 60_000L
+        t.paused -> t.pausedRemainingMs
+        else -> (t.endAt - now).coerceAtLeast(0)
+    }
+
+    private fun checkTimer() {
+        val t = data.timer
+        if (t.phase == TimerPhase.PARADO || t.paused || t.endAt <= 0) return
+        if (System.currentTimeMillis() < t.endAt) return
+        finishPhase()
+    }
+
+    private fun finishPhase() = update { d0 ->
+        val t = d0.timer
+        val nowMs = System.currentTimeMillis()
+        when (t.phase) {
+            TimerPhase.FOCO -> {
+                val today = today()
+                val blocks = if (t.blocksDate == today) t.blocksToday + 1 else 1
+                // A pausa começa quando o foco terminou de verdade (mesmo se o app estava fechado).
+                val breakEnd = t.endAt + t.breakMin * 60_000L
+                val newTimer = if (breakEnd > nowMs) {
+                    t.copy(phase = TimerPhase.PAUSA, endAt = breakEnd, blocksToday = blocks, blocksDate = today)
+                } else {
+                    t.copy(phase = TimerPhase.PARADO, endAt = 0, blocksToday = blocks, blocksDate = today)
+                }
+                Feedback.phaseEnd(appContext)
+                notify("Bloco $blocks concluído! Pausa de ${t.breakMin} min: levante, beba água. Nada de deitar.")
+                val d = d0.copy(timer = newTimer)
+                gainXp(d, t.focusMin.coerceAtLeast(5), t.stat, "Bloco de foco: ${t.label}")
+            }
+            TimerPhase.PAUSA -> {
+                Feedback.phaseEnd(appContext)
+                notify("Pausa encerrada. Próximo bloco te espera.")
+                d0.copy(timer = t.copy(phase = TimerPhase.PARADO, endAt = 0))
+            }
+            TimerPhase.PARADO -> d0
+        }
+    }
+
+    // ----------------------------------------------------------------- treino
+
+    fun workoutXp(minutes: Int): Int = minutes.coerceIn(10, 120)
+
+    fun logWorkout(type: WorkoutType, minutes: Int, notes: String) = update { d0 ->
+        val w = Workout(nextId(), today(), type, minutes, notes.trim())
+        val d = d0.copy(workouts = listOf(w) + d0.workouts)
+        gainXp(d, workoutXp(minutes), type.stat, "Treino: ${type.label} ($minutes min)")
+    }
+
+    fun deleteWorkout(id: Long) = update { d -> d.copy(workouts = d.workouts.filterNot { it.id == id }) }
+
+    fun bestLift(exercise: String): LiftRecord? =
+        data.lifts.filter { it.exercise == exercise }.maxByOrNull { it.oneRepMax }
+
+    fun logLift(exercise: String, weightKg: Double, reps: Int) = update { d0 ->
+        if (exercise.isBlank() || weightKg <= 0 || reps <= 0) return@update d0
+        val previous = d0.lifts.filter { it.exercise == exercise }.maxOfOrNull { it.oneRepMax }
+        val rec = LiftRecord(nextId(), today(), exercise.trim(), weightKg, reps)
+        var d = d0.copy(lifts = listOf(rec) + d0.lifts)
+        d = gainXp(d, 15, Stat.FORCA, "Série: $exercise ${fmtKg(weightKg)} x $reps")
+        if (previous != null && rec.oneRepMax > previous) {
+            d = gainXp(d, 50, Stat.FORCA, "NOVO RECORDE em $exercise")
+        }
+        d
+    }
+
+    fun deleteLift(id: Long) = update { d -> d.copy(lifts = d.lifts.filterNot { it.id == id }) }
+
+    fun fmtKg(v: Double): String =
+        if (v % 1.0 == 0.0) "${v.toInt()} kg" else "%.1f kg".format(v)
+
+    // ----------------------------------------------------------------- backup
+
+    fun exportJson(): String = json.encodeToString(data)
+
+    fun importJson(raw: String): Boolean {
+        val parsed = runCatching { json.decodeFromString<GameData>(raw.trim()) }.getOrNull() ?: return false
+        TimerAlarm.cancel(appContext)
+        update { parsed.copy(timer = parsed.timer.copy(phase = TimerPhase.PARADO, endAt = 0, paused = false)) }
+        notify("Backup restaurado.")
+        return true
+    }
+
+    fun resetAll() {
+        TimerAlarm.cancel(appContext)
+        update { GameData(lastDayChecked = today()) }
+        notify("Progresso zerado. Um novo despertar.")
+    }
+
+    private const val KEY = "game_data"
+}

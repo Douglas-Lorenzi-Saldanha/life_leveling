@@ -1,0 +1,105 @@
+# Life Leveling (Android)
+
+App Android nativo (Kotlin + Jetpack Compose) que gamifica a vida no estilo do Sistema de Solo Leveling.
+Versão 1: **Status, Quests (Missão Diária), Limpeza (Dungeon + cômodos + timer) e Treino**.
+
+Funciona 100% offline. Os dados ficam salvos no próprio celular.
+
+---
+
+## Como instalar no celular (passo a passo)
+
+### 1. Coloque a pasta no seu repositório
+Extraia o zip e coloque a pasta `life-leveling-android` dentro do seu repositório `life_leveling`,
+ao lado de `life-leveling-frontend`. Depois:
+
+```bash
+git add life-leveling-android
+git commit -m "App Android: Status, Quests, Limpeza e Treino"
+git push
+```
+
+### 2. Abra no Android Studio
+1. Instale o **Android Studio** (https://developer.android.com/studio) se ainda não tiver.
+2. `File > Open` e escolha a pasta **`life-leveling-android`** (não a raiz do repositório).
+3. Espere o **Gradle Sync** terminar (barra no rodapé). Na primeira vez ele baixa bastante coisa, então pode demorar.
+4. Se o Android Studio sugerir atualizar o "Android Gradle Plugin", pode aceitar.
+
+### 3. Prepare o Redmi Note 9
+1. `Configurações > Sobre o telefone` e toque **7 vezes** em **Versão do MIUI** até liberar as opções de desenvolvedor.
+2. `Configurações > Configurações adicionais > Opções do desenvolvedor`:
+   - ative **Depuração USB**
+   - ative **Instalar via USB** (no MIUI isso pede login na conta Mi e às vezes um chip no celular)
+3. Ligue o celular no PC pelo cabo e aceite o aviso "Permitir depuração USB".
+
+### 4. Rode o app
+No topo do Android Studio, escolha o seu Redmi na lista de dispositivos e clique no **▶ Run**.
+O app instala e abre sozinho.
+
+**Alternativa sem cabo:** `Build > Build App Bundle(s) / APK(s) > Build APK(s)`.
+O arquivo sai em `app/build/outputs/apk/debug/app-debug.apk`. Mande para o celular e instale.
+
+### 5. Permissões no MIUI (importante para o timer)
+O MIUI costuma matar apps em segundo plano. Para o aviso do timer tocar com a tela apagada:
+- `Configurações > Apps > Gerenciar apps > Life Leveling`:
+  - **Notificações**: permitir
+  - **Economia de bateria**: **Sem restrições**
+  - **Início automático**: ativar
+
+---
+
+## Como o jogo funciona
+
+| Mecânica | Regra |
+|---|---|
+| XP para subir de nível | 100 no nível 1, +50 a cada nível |
+| Level up | +3 pontos livres para distribuir nos atributos |
+| Atributos | sobem sozinhos: a cada 100 XP ganhos num atributo, +1 |
+| Rank | E (1–9), D (10–19), C (20–34), B (35–49), A (50–69), S (70+) |
+| Quest | XP pela dificuldade: E 10, D 20, C 35, B 50, A 80, S 120 |
+| Missão Diária completa | +100 XP e +1 na sequência |
+| Penalidade | se um dia passar sem completar a Missão Diária, a sequência zera |
+| Limpeza | tarefa diária 10 XP, semanal 25 XP, mensal 40 XP (Disciplina) |
+| Dungeon Resgate | 30 XP por bloco da etapa; concluir tudo: +200 XP |
+| Timer | 1 XP por minuto de foco, por bloco completo |
+| Treino | 1 XP por minuto (10 a 120), no atributo do tipo de treino |
+| Recorde de carga | +15 XP por série; bater o 1RM estimado: +50 XP |
+
+Atributos: **Força** (musculação), **Agilidade** (muay thai), **Vitalidade** (cardio e saúde),
+**Inteligência** (estudo), **Disciplina** (limpeza, rotina e foco).
+
+## Backup
+Na aba **Status > Ajustes > Copiar backup**, o app copia todo o progresso como texto.
+Cole num lugar seguro (Google Keep, e-mail). Para restaurar, use **Restaurar** e cole o texto.
+
+---
+
+## Estrutura do código
+
+```
+app/src/main/java/com/lorenziinfo/lifeleveling/
+├── MainActivity.kt          ponto de entrada
+├── data/
+│   ├── Models.kt            classes de dados (Player, Quest, CleanTask, Workout...)
+│   ├── Defaults.kt          conteúdo inicial (tarefas, dungeon, exercícios)
+│   └── Game.kt              o "Sistema": regras de XP, nível, missão diária, timer, salvamento
+├── timer/
+│   ├── TimerAlarm.kt        alarmes e notificações do timer
+│   └── Feedback.kt          som e vibração
+└── ui/
+    ├── Components.kt        tema e componentes visuais (janela do Sistema, barras, botões)
+    ├── AppRoot.kt           navegação, avisos do Sistema e janela de LEVEL UP
+    ├── StatusScreen.kt
+    ├── QuestsScreen.kt
+    ├── CleaningScreen.kt
+    ├── TimerScreen.kt
+    └── TrainingScreen.kt
+```
+
+**Para mudar as regras do jogo**, mexa em `Game.kt` (`xpToNext`, `rank`, `title`, `gainXp`).
+**Para mudar as tarefas iniciais**, mexa em `Defaults.kt`. Atenção: o que já está salvo no celular não muda;
+para ver os novos padrões, use "Zerar progresso".
+
+## Próximos módulos (planejados)
+Finanças, Dieta, Estudos e Inventário. A ideia é que cada um entre como uma nova aba
+que dá XP para os atributos através de `Game.gainXp`.

@@ -1,0 +1,136 @@
+package com.lorenziinfo.lifeleveling.data
+
+import kotlinx.serialization.Serializable
+
+/** Os cinco atributos do jogador. */
+@Serializable
+enum class Stat(val label: String, val short: String, val description: String) {
+    FORCA("Força", "FOR", "Musculação e cargas"),
+    AGILIDADE("Agilidade", "AGI", "Muay thai e artes marciais"),
+    VITALIDADE("Vitalidade", "VIT", "Cardio, saúde e resistência"),
+    INTELIGENCIA("Inteligência", "INT", "Estudos e aprendizado"),
+    DISCIPLINA("Disciplina", "DIS", "Limpeza, rotina e foco")
+}
+
+/** Dificuldade de uma quest: define o XP. */
+@Serializable
+enum class Difficulty(val label: String, val xp: Int) {
+    E("E", 10), D("D", 20), C("C", 35), B("B", 50), A("A", 80), S("S", 120)
+}
+
+@Serializable
+data class Player(
+    val name: String = "Caçador",
+    val level: Int = 1,
+    val xp: Int = 0,
+    val totalXp: Int = 0,
+    val freePoints: Int = 0,
+    /** Pontos de atributo (sobem por uso e por pontos livres). */
+    val stats: Map<Stat, Int> = Stat.entries.associateWith { 1 },
+    /** XP acumulado em cada atributo; a cada 100 vira +1 ponto. */
+    val statXp: Map<Stat, Int> = Stat.entries.associateWith { 0 },
+    val streak: Int = 0,
+    val bestStreak: Int = 0
+)
+
+@Serializable
+data class Quest(
+    val id: Long,
+    val title: String,
+    val stat: Stat,
+    val difficulty: Difficulty,
+    /** true = faz parte da Missão Diária (reinicia todo dia). */
+    val daily: Boolean,
+    /** Data (yyyy-MM-dd) em que foi concluída pela última vez. */
+    val lastDone: String? = null
+)
+
+@Serializable
+data class CleanTask(
+    val id: Long,
+    val room: String,
+    val title: String,
+    /** A cada quantos dias a tarefa vence. */
+    val everyDays: Int,
+    val lastDone: String? = null
+)
+
+@Serializable
+data class DungeonStep(
+    val id: Int,
+    val title: String,
+    val tip: String,
+    val blocks: Int,
+    val done: Boolean = false
+)
+
+@Serializable
+enum class WorkoutType(val label: String, val stat: Stat) {
+    MUSCULACAO("Musculação", Stat.FORCA),
+    MUAY_THAI("Muay thai / luta", Stat.AGILIDADE),
+    CARDIO("Cardio / corrida", Stat.VITALIDADE),
+    CALISTENIA("Calistenia (flexão, barra...)", Stat.FORCA),
+    OUTRO("Outro", Stat.VITALIDADE)
+}
+
+@Serializable
+data class Workout(
+    val id: Long,
+    val date: String,
+    val type: WorkoutType,
+    val minutes: Int,
+    val notes: String = ""
+)
+
+@Serializable
+data class LiftRecord(
+    val id: Long,
+    val date: String,
+    val exercise: String,
+    val weightKg: Double,
+    val reps: Int
+) {
+    /** Carga máxima estimada para 1 repetição (fórmula de Epley). */
+    val oneRepMax: Double get() = if (reps <= 1) weightKg else weightKg * (1 + reps / 30.0)
+}
+
+@Serializable
+enum class TimerPhase { PARADO, FOCO, PAUSA }
+
+@Serializable
+data class TimerState(
+    val focusMin: Int = 25,
+    val breakMin: Int = 5,
+    val phase: TimerPhase = TimerPhase.PARADO,
+    /** Momento (ms) em que a fase atual termina; 0 se pausado/parado. */
+    val endAt: Long = 0,
+    /** Tempo restante guardado quando o timer está pausado. */
+    val pausedRemainingMs: Long = 0,
+    val paused: Boolean = false,
+    /** Para que atividade o bloco está sendo usado (ex.: "Limpeza"). */
+    val label: String = "Limpeza",
+    val stat: Stat = Stat.DISCIPLINA,
+    val blocksToday: Int = 0,
+    val blocksDate: String = ""
+)
+
+@Serializable
+data class LogEntry(val date: String, val text: String)
+
+@Serializable
+data class GameData(
+    val version: Int = 1,
+    val player: Player = Player(),
+    val quests: List<Quest> = Defaults.quests(),
+    val cleanTasks: List<CleanTask> = Defaults.cleanTasks(),
+    val dungeon: List<DungeonStep> = Defaults.dungeon(),
+    val dungeonClears: Int = 0,
+    val workouts: List<Workout> = emptyList(),
+    val lifts: List<LiftRecord> = emptyList(),
+    val timer: TimerState = TimerState(),
+    /** Último dia em que a Missão Diária foi verificada. */
+    val lastDayChecked: String = "",
+    /** Último dia em que a Missão Diária foi completada inteira. */
+    val lastDailyClear: String = "",
+    val log: List<LogEntry> = emptyList()
+)

@@ -1,0 +1,200 @@
+package com.lorenziinfo.lifeleveling.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import com.lorenziinfo.lifeleveling.data.Game
+import com.lorenziinfo.lifeleveling.data.TimerPhase
+import kotlinx.coroutines.delay
+
+enum class Tab(val label: String, val glyph: String) {
+    STATUS("Status", "◆"),
+    QUESTS("Quests", "!"),
+    LIMPEZA("Limpeza", "✦"),
+    TREINO("Treino", "⚔")
+}
+
+@Composable
+fun AppRoot() {
+    var tab by rememberSaveable { mutableStateOf(Tab.STATUS) }
+    var showTimer by rememberSaveable { mutableStateOf(false) }
+
+    // Relógio do Sistema: confere timer e virada de dia a cada segundo.
+    LaunchedEffect(Unit) {
+        while (true) {
+            Game.tick()
+            delay(1000)
+        }
+    }
+
+    BackHandler(enabled = showTimer) { showTimer = false }
+
+    Box(Modifier.fillMaxSize().background(Sys.Bg)) {
+        Scaffold(
+            containerColor = Sys.Bg,
+            bottomBar = {
+                if (!showTimer) {
+                    NavigationBar(containerColor = Sys.PanelDark) {
+                        Tab.entries.forEach { t ->
+                            NavigationBarItem(
+                                selected = tab == t,
+                                onClick = { tab = t },
+                                icon = { Text(t.glyph, fontSize = 20.sp, fontWeight = FontWeight.Bold) },
+                                label = { Text(t.label) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = Sys.Blue,
+                                    selectedTextColor = Sys.Blue,
+                                    unselectedIconColor = Sys.Muted,
+                                    unselectedTextColor = Sys.Muted,
+                                    indicatorColor = Sys.BlueDim.copy(alpha = 0.4f)
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+        ) { padding ->
+            Column(Modifier.padding(padding).fillMaxSize()) {
+                if (showTimer) {
+                    TimerScreen(onBack = { showTimer = false })
+                } else {
+                    TimerBanner(onOpen = { showTimer = true })
+                    Box(Modifier.weight(1f)) {
+                        when (tab) {
+                            Tab.STATUS -> StatusScreen()
+                            Tab.QUESTS -> QuestsScreen(onOpenTimer = { showTimer = true })
+                            Tab.LIMPEZA -> CleaningScreen(onOpenTimer = { showTimer = true })
+                            Tab.TREINO -> TrainingScreen()
+                        }
+                    }
+                }
+            }
+        }
+
+        NoticeHost(Modifier.align(Alignment.TopCenter))
+        LevelUpDialog()
+    }
+}
+
+/** Faixa no topo mostrando o timer quando ele está rodando em outra aba. */
+@Composable
+private fun TimerBanner(onOpen: () -> Unit) {
+    val t = Game.data.timer
+    if (t.phase == TimerPhase.PARADO) return
+    val phase = if (t.phase == TimerPhase.FOCO) "FOCO" else "PAUSA"
+    val state = if (t.paused) " (pausado)" else ""
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Sys.BlueDim.copy(alpha = 0.5f))
+            .clickable(onClick = onOpen)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+    ) {
+        Text("⏱ $phase$state · ${t.label}", color = Sys.Text, modifier = Modifier.weight(1f))
+        Text(formatMs(Game.remainingMs()), color = Sys.Blue, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+    }
+}
+
+/** Mostra as mensagens do Sistema, uma de cada vez. */
+@Composable
+private fun NoticeHost(modifier: Modifier) {
+    val current = Game.notices.firstOrNull()
+    LaunchedEffect(current?.first) {
+        if (current != null) {
+            delay(2300)
+            if (Game.notices.isNotEmpty()) Game.notices.removeAt(0)
+        }
+    }
+    AnimatedVisibility(
+        visible = current != null,
+        enter = fadeIn() + slideInVertically(),
+        exit = fadeOut() + slideOutVertically(),
+        modifier = modifier.padding(top = 16.dp, start = 16.dp, end = 16.dp)
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(6.dp))
+                .background(Sys.PanelDark.copy(alpha = 0.97f))
+                .border(1.dp, Sys.Blue, RoundedCornerShape(6.dp))
+                .clickable { if (Game.notices.isNotEmpty()) Game.notices.removeAt(0) }
+                .padding(14.dp)
+        ) {
+            Column {
+                Text("[ SISTEMA ]", color = Sys.Blue, fontFamily = FontFamily.Monospace, fontSize = 11.sp, letterSpacing = 2.sp)
+                Text(current?.second ?: "", color = Sys.Text, fontSize = 15.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun LevelUpDialog() {
+    val level = Game.levelUp ?: return
+    Dialog(onDismissRequest = { Game.levelUp = null }) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .background(Sys.PanelDark)
+                .border(2.dp, Sys.Gold, RoundedCornerShape(8.dp))
+                .padding(24.dp)
+        ) {
+            Text("[ SISTEMA ]", color = Sys.Blue, fontFamily = FontFamily.Monospace, letterSpacing = 2.sp)
+            Spacer(Modifier.height(8.dp))
+            Text("LEVEL UP!", color = Sys.Gold, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
+            Spacer(Modifier.height(8.dp))
+            Text("Você alcançou o nível $level", color = Sys.Text, fontSize = 18.sp)
+            Text(
+                "Rank ${Game.rank(level)} · ${Game.title(level)}",
+                color = Sys.Purple, fontSize = 14.sp, textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(12.dp))
+            Text("+3 pontos de atributo para distribuir na aba Status.", color = Sys.Muted, fontSize = 13.sp, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(18.dp))
+            SysButton("Continuar", color = Sys.Gold, filled = true) { Game.levelUp = null }
+        }
+    }
+}
+
+fun formatMs(ms: Long): String {
+    val totalSec = (ms + 999) / 1000
+    return "%02d:%02d".format(totalSec / 60, totalSec % 60)
+}
