@@ -140,7 +140,7 @@ fun SysButton(
         modifier = modifier
             .alpha(if (enabled) 1f else 0.35f)
             .clip(RoundedCornerShape(4.dp))
-            .clickable(enabled = enabled) { Sfx.play(Sfx.Sound.CLICK); onClick() },
+            .clickable(enabled = enabled) { Sfx.play(Sfx.Sound.CLICK, 0.5f); onClick() },
         color = if (filled) color.copy(alpha = 0.22f) else Color.Transparent,
         border = BorderStroke(1.dp, color),
         shape = RoundedCornerShape(4.dp)
@@ -203,7 +203,7 @@ fun SmallSquareButton(text: String, enabled: Boolean = true, color: Color = Sys.
             .alpha(if (enabled) 1f else 0.3f)
             .clip(RoundedCornerShape(4.dp))
             .border(1.dp, color, RoundedCornerShape(4.dp))
-            .clickable(enabled = enabled) { Sfx.play(Sfx.Sound.CLICK); onClick() }
+            .clickable(enabled = enabled) { Sfx.play(Sfx.Sound.CLICK, 0.5f); onClick() }
     ) {
         Text(text, color = color, fontSize = 18.sp, fontWeight = FontWeight.Bold)
     }
@@ -310,7 +310,7 @@ fun SysSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
 
 /** Clique com o som padrão do Sistema. */
 fun Modifier.clickableSfx(onClick: () -> Unit): Modifier =
-    this.clickable { Sfx.play(Sfx.Sound.CLICK); onClick() }
+    this.clickable { Sfx.play(Sfx.Sound.CLICK, 0.5f); onClick() }
 
 /** Clique sem som (quando a própria ação já toca um som). */
 fun Modifier.clickableSilent(onClick: () -> Unit): Modifier = this.clickable(onClick = onClick)

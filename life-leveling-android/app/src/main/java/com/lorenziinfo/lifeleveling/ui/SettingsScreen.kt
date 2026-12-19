@@ -127,6 +127,8 @@ fun SettingsScreen() {
                         "Concluir" to Sfx.Sound.COMPLETE,
                         "Level up" to Sfx.Sound.LEVELUP,
                         "Timer" to Sfx.Sound.TIMER,
+                        "Marcar" to Sfx.Sound.CHECK,
+                        "Aviso" to Sfx.Sound.NOTICE,
                         "Penalidade" to Sfx.Sound.PENALTY,
                         "Abertura" to Sfx.Sound.BOOT
                     ).forEach { (label, sound) ->
