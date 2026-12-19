@@ -314,3 +314,37 @@ fun Modifier.clickableSfx(onClick: () -> Unit): Modifier =
 
 /** Clique sem som (quando a própria ação já toca um som). */
 fun Modifier.clickableSilent(onClick: () -> Unit): Modifier = this.clickable(onClick = onClick)
+
+/**
+ * Máscara de data: o campo guarda só os números (ddmmaaaa) e mostra dd/mm/aaaa,
+ * colocando as barras sozinho enquanto você digita.
+ */
+class DateMask : androidx.compose.ui.text.input.VisualTransformation {
+    override fun filter(text: androidx.compose.ui.text.AnnotatedString): androidx.compose.ui.text.input.TransformedText {
+        val digits = text.text.take(8)
+        val out = buildString {
+            digits.forEachIndexed { i, c ->
+                append(c)
+                if ((i == 1 || i == 3) && i != digits.lastIndex) append('/')
+            }
+        }
+        val mapping = object : androidx.compose.ui.text.input.OffsetMapping {
+            override fun originalToTransformed(offset: Int): Int =
+                (if (offset <= 1) offset else if (offset <= 3) offset + 1 else offset + 2).coerceIn(0, out.length)
+
+            override fun transformedToOriginal(offset: Int): Int =
+                (if (offset <= 2) offset else if (offset <= 5) offset - 1 else offset - 2).coerceIn(0, digits.length)
+        }
+        return androidx.compose.ui.text.input.TransformedText(androidx.compose.ui.text.AnnotatedString(out), mapping)
+    }
+}
+
+/** "1991-04-25" -> "25041991" (para o campo com máscara). */
+fun isoToDateDigits(iso: String): String =
+    runCatching { java.time.LocalDate.parse(iso).let { "%02d%02d%04d".format(it.dayOfMonth, it.monthValue, it.year) } }.getOrDefault("")
+
+/** "25041991" -> data, ou null se incompleta/inválida. */
+fun dateDigitsToDate(digits: String): java.time.LocalDate? = runCatching {
+    if (digits.length != 8) null
+    else java.time.LocalDate.of(digits.substring(4, 8).toInt(), digits.substring(2, 4).toInt(), digits.substring(0, 2).toInt())
+}.getOrNull()

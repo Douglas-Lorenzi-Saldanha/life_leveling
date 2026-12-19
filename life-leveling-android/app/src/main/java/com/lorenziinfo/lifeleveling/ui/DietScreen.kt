@@ -443,21 +443,14 @@ fun DietScreen() {
 @Composable
 private fun DietProfileDialog(profile: DietProfile, onDismiss: () -> Unit) {
     var sex by remember { mutableStateOf(profile.sex) }
-    var birth by remember {
-        mutableStateOf(
-            runCatching { LocalDate.parse(profile.birthDate).let { "%02d/%02d/%04d".format(it.dayOfMonth, it.monthValue, it.year) } }.getOrDefault("")
-        )
-    }
+    var birth by remember { mutableStateOf(isoToDateDigits(profile.birthDate)) }
     var height by remember { mutableStateOf(if (profile.heightCm > 0) profile.heightCm.toString() else "") }
     var activity by remember { mutableStateOf(profile.activity) }
     var goal by remember { mutableStateOf(profile.goal) }
     var addExercise by remember { mutableStateOf(profile.addExerciseKcal) }
     var stepGoal by remember { mutableStateOf(profile.stepGoal) }
 
-    val parsedBirth = runCatching {
-        val parts = birth.split("/")
-        LocalDate.of(parts[2].toInt(), parts[1].toInt(), parts[0].toInt())
-    }.getOrNull()
+    val parsedBirth = dateDigitsToDate(birth)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -469,10 +462,13 @@ private fun DietProfileDialog(profile: DietProfile, onDismiss: () -> Unit) {
                 FlowChips { Sex.entries.forEach { s -> Chip(s.label, sex == s) { sex = s } } }
                 OutlinedTextField(
                     birth,
-                    { v -> birth = v.filter { it.isDigit() || it == '/' }.take(10) },
-                    label = { Text("Data de nascimento (dd/mm/aaaa)") }, singleLine = true,
+                    { v -> birth = v.filter { it.isDigit() }.take(8) },
+                    label = { Text("Data de nascimento") },
+                    placeholder = { Text("dd/mm/aaaa") },
+                    singleLine = true,
+                    visualTransformation = DateMask(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    isError = birth.isNotEmpty() && parsedBirth == null,
+                    isError = birth.length == 8 && parsedBirth == null,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(

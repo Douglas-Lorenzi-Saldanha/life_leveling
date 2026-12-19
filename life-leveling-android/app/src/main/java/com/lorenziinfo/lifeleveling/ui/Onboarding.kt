@@ -62,11 +62,7 @@ fun OnboardingScreen() {
     // dados
     var name by remember { mutableStateOf(if (d.player.name == "Caçador") "" else d.player.name) }
     var sex by remember { mutableStateOf(prof.sex) }
-    var birth by remember {
-        mutableStateOf(
-            runCatching { LocalDate.parse(prof.birthDate).let { "%02d/%02d/%04d".format(it.dayOfMonth, it.monthValue, it.year) } }.getOrDefault("")
-        )
-    }
+    var birth by remember { mutableStateOf(isoToDateDigits(prof.birthDate)) }
     var height by remember { mutableStateOf(if (prof.heightCm > 0) prof.heightCm.toString() else "") }
     var weight by remember { mutableStateOf(d.weights.lastOrNull()?.kg?.let { "%.1f".format(it) } ?: "") }
     var goal by remember { mutableStateOf(prof.goal) }
@@ -75,10 +71,7 @@ fun OnboardingScreen() {
     var theme by remember { mutableStateOf(d.settings.theme) }
     var photoMenu by remember { mutableStateOf(false) }
 
-    val parsedBirth = runCatching {
-        val p = birth.split("/")
-        LocalDate.of(p[2].toInt(), p[1].toInt(), p[0].toInt())
-    }.getOrNull()
+    val parsedBirth = dateDigitsToDate(birth)
 
     fun go(next: Int) {
         Sfx.play(Sfx.Sound.CHECK)
@@ -139,10 +132,14 @@ fun OnboardingScreen() {
                             Text("Sexo biológico (usado no cálculo de calorias)", color = Sys.Muted, fontSize = 12.sp)
                             FlowChips { Sex.entries.forEach { x -> Chip(x.label, sex == x) { sex = x } } }
                             OutlinedTextField(
-                                birth, { v -> birth = v.filter { it.isDigit() || it == '/' }.take(10) },
-                                label = { Text("Data de nascimento (dd/mm/aaaa)") }, singleLine = true,
+                                birth, { v -> birth = v.filter { it.isDigit() }.take(8) },
+                                label = { Text("Data de nascimento") },
+                                placeholder = { Text("dd/mm/aaaa") },
+                                supportingText = { Text(if (birth.length == 8 && parsedBirth == null) "Data inválida" else "Digite só os números: as barras aparecem sozinhas") },
+                                singleLine = true,
+                                visualTransformation = DateMask(),
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                isError = birth.isNotEmpty() && parsedBirth == null,
+                                isError = birth.length == 8 && parsedBirth == null,
                                 modifier = Modifier.fillMaxWidth()
                             )
                         }
