@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "com.lorenziinfo.lifeleveling"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.lorenziinfo.lifeleveling"
