@@ -460,5 +460,7 @@ data class GameData(
     /** Conquistas desbloqueadas (id -> data). */
     val achievements: Map<String, String> = emptyMap(),
     /** Título escolhido para aparecer no Status ("" = título do nível). */
-    val equippedTitle: String = ""
+    val equippedTitle: String = "",
+    /** Versão das correções aplicadas aos dados salvos. */
+    val fixVersion: Int = 0
 )

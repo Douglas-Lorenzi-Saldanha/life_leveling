@@ -361,7 +361,7 @@ private fun LevelUpDialog() {
                 color = Sys.Purple, fontSize = 14.sp, textAlign = TextAlign.Center
             )
             Spacer(Modifier.height(12.dp))
-            Text("+3 pontos de atributo para distribuir na aba Status.", color = Sys.Muted, fontSize = 13.sp, textAlign = TextAlign.Center)
+            Text("Seus atributos crescem com o que você faz: treinos, estudo, limpeza e disciplina.", color = Sys.Muted, fontSize = 13.sp, textAlign = TextAlign.Center)
             Spacer(Modifier.height(18.dp))
             SysButton("Continuar", color = Sys.Gold, filled = true) { Game.levelUp = null }
         }

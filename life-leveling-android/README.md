@@ -54,8 +54,7 @@ O MIUI costuma matar apps em segundo plano. Para o aviso do timer tocar com a te
 | Mecânica | Regra |
 |---|---|
 | XP para subir de nível | 100 no nível 1, +50 a cada nível |
-| Level up | +3 pontos livres para distribuir nos atributos |
-| Atributos | sobem sozinhos: a cada 100 XP ganhos num atributo, +1 |
+| Atributos | só sobem com atividades reais: a cada 100 XP ganhos num atributo, +1 (não há pontos livres) |
 | Rank | E (1–9), D (10–19), C (20–34), B (35–49), A (50–69), S (70+) |
 | Quest | XP pela dificuldade: E 10, D 20, C 35, B 50, A 80, S 120 |
 | Missão Diária completa | +100 XP e +1 na sequência |
@@ -82,7 +81,7 @@ O MIUI costuma matar apps em segundo plano. Para o aviso do timer tocar com a te
 | Dia dentro da meta de calorias | +30 XP (só se comeu entre 70% e 100% da meta) |
 | Jejum concluído | +30 XP (protocolos de 12 a 18 h) |
 | Meta de passos (relógio) | +20 XP |
-| Prestígio | no nível 100: volta ao 1, mantém atributos, +10 pontos e +10% de XP para sempre |
+| Prestígio | no nível 100: volta ao 1, mantém atributos e ganha +10% de XP para sempre |
 | Lembrete | notificação diária (padrão 19:30) se a Missão Diária estiver pendente |
 
 Atributos: **Força** (musculação), **Agilidade** (muay thai), **Vitalidade** (cardio e saúde),

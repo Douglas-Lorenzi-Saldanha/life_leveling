@@ -142,7 +142,7 @@ fun StatusScreen() {
                 Text("Você chegou ao nível máximo!", color = Sys.Gold, fontWeight = FontWeight.Bold)
                 SectionHint(
                     "Ao fazer o Prestígio você volta ao nível 1, mantém todos os atributos, ganha uma estrela, " +
-                        "+10 pontos de atributo e +10% de XP permanente."
+                        "e +10% de XP permanente."
                 )
                 SysButton("★ Fazer Prestígio", Modifier.fillMaxWidth(), color = Sys.Gold, filled = true) { confirmPrestige = true }
             }
@@ -161,15 +161,7 @@ fun StatusScreen() {
 
         // --------------------------------------------------- atributos
         SystemPanel(title = "ATRIBUTOS") {
-            if (p.freePoints > 0) {
-                Text(
-                    "Pontos disponíveis: ${p.freePoints}. Toque em + para distribuir.",
-                    color = Sys.Gold, fontWeight = FontWeight.Bold, fontSize = 13.sp
-                )
-                Spacer(Modifier.height(8.dp))
-            } else {
-                SectionHint("Atributos sobem sozinhos conforme você faz atividades (a cada 100 XP no atributo, +1).")
-            }
+            SectionHint("Atributos só sobem com atividades reais: cada 100 XP ganho num atributo = +1 ponto.")
             Stat.entries.forEach { s ->
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 5.dp)) {
                     Text(s.short, color = Sys.Blue, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, modifier = Modifier.width(44.dp))
@@ -181,10 +173,8 @@ fun StatusScreen() {
                         ProgressBar((p.statXp[s] ?: 0) / 100f, height = 5, color = Sys.Purple)
                         Text(s.description, color = Sys.Muted, fontSize = 11.sp)
                     }
-                    if (p.freePoints > 0) {
-                        Spacer(Modifier.width(10.dp))
-                        SmallSquareButton("+", color = Sys.Gold) { Game.allocatePoint(s) }
-                    }
+                    Spacer(Modifier.width(10.dp))
+                    Text("${p.statXp[s] ?: 0}/100", color = Sys.Muted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
                 }
             }
         }

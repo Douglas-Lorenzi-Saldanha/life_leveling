@@ -34,7 +34,7 @@ class GameRulesTest {
         val r = Game.gainXp(GameData(), 130, Stat.FORCA, "teste")
         assertEquals(2, r.player.level)
         assertEquals(30, r.player.xp)
-        assertEquals(3, r.player.freePoints)
+        assertEquals(0, r.player.freePoints) // sem pontos livres: atributos só sobem com atividade
         assertEquals(130, r.player.totalXp)
     }
 
@@ -138,5 +138,39 @@ class GameRulesTest {
         assertTrue(com.lorenziinfo.lifeleveling.backup.Backup.isEncrypted(enc))
         assertEquals(original, com.lorenziinfo.lifeleveling.backup.Backup.decrypt(enc, "minhaSenha"))
         assertNull(com.lorenziinfo.lifeleveling.backup.Backup.decrypt(enc, "senhaErrada"))
+    }
+
+    // ----------------------------------------------------------- começo justo
+
+    @Test
+    fun boasVindasNaoDaXp() {
+        Game.completeOnboarding(
+            "Teste", com.lorenziinfo.lifeleveling.data.DietProfile(), 100.0, careerTheme = true, theme = "SISTEMA"
+        )
+        assertEquals(1, Game.data.player.level)
+        assertEquals(0, Game.data.player.totalXp)
+    }
+
+    @Test
+    fun correcaoTiraOXpDePresenteDaBoasVindas() {
+        // Situação real: instalou a 1.0.17, fez a boas-vindas e ganhou 100 XP de presente (nível 2)
+        val antes = GameData(
+            player = Player(name = "Douglas", level = 2, xp = 0, totalXp = 100, freePoints = 3,
+                statXp = Stat.entries.associateWith { 0 } + (Stat.DISCIPLINA to 50)),
+            log = listOf(
+                com.lorenziinfo.lifeleveling.data.LogEntry("19/12 20:20", "CONQUISTA: Despertar (+50 XP)"),
+                com.lorenziinfo.lifeleveling.data.LogEntry("19/12 20:20", "Despertar concluído (+50 XP)")
+            ),
+            achievements = mapOf("despertar" to "2026-12-19"),
+            xpByDate = mapOf("2026-12-19" to 100)
+        )
+        val d = Game.migrate(antes)
+        assertEquals(1, d.player.level)
+        assertEquals(0, d.player.totalXp)
+        assertEquals(0, d.player.freePoints)
+        assertEquals(0, d.player.statXp[Stat.DISCIPLINA])
+        assertTrue(d.log.isEmpty())
+        assertTrue("despertar" !in d.achievements)
+        assertEquals(d, Game.migrate(d)) // aplicar de novo não muda nada
     }
 }

@@ -18,7 +18,6 @@ object Achievements {
     private fun flag(b: Boolean) = (if (b) 1 else 0) to 1
 
     val all = listOf(
-        Achievement("despertar", "Despertar", "Aceitar o chamado do Sistema", "Jogador") { flag(it.settings.onboarded) },
         Achievement("primeira_quest", "Primeiro passo", "Concluir a primeira quest", "Iniciante") { d ->
             flag(d.quests.any { it.lastDone != null })
         },

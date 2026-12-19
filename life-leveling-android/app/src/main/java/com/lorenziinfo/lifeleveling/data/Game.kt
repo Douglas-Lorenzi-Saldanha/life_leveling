@@ -179,8 +179,8 @@ object Game {
         notify("PRESTÍGIO $stars ALCANÇADO! Bônus de XP agora: +${stars * 10}%")
         if (initialized) Feedback.levelUp(appContext)
         addLog(
-            d.copy(player = p.copy(level = 1, xp = 0, prestige = stars, freePoints = p.freePoints + 10)),
-            "Prestígio $stars: voltou ao nível 1 (+10 pontos de atributo)"
+            d.copy(player = p.copy(level = 1, xp = 0, prestige = stars)),
+            "Prestígio $stars: voltou ao nível 1"
         )
     }
 
@@ -235,7 +235,6 @@ object Game {
         while (level < MAX_LEVEL && xp >= xpToNext(level)) {
             xp -= xpToNext(level)
             level++
-            free += 3
             leveled = true
         }
         if (level >= MAX_LEVEL) xp = xp.coerceAtMost(xpToNext(MAX_LEVEL))
@@ -291,11 +290,6 @@ object Game {
     private fun addLog(d: GameData, text: String): GameData =
         d.copy(log = (listOf(LogEntry(stamp(), text)) + d.log).take(100))
 
-    fun allocatePoint(stat: Stat) = act("ponto") { d ->
-        val p = d.player
-        if (p.freePoints <= 0) return@act d
-        d.copy(player = p.copy(freePoints = p.freePoints - 1, stats = p.stats + (stat to ((p.stats[stat] ?: 1) + 1))))
-    }
 
     fun rename(name: String) = update { d ->
         d.copy(player = d.player.copy(name = name.trim().ifEmpty { "Caçador" }))
@@ -571,6 +565,37 @@ object Game {
      */
     internal fun migrate(d0: GameData): GameData {
         var d = d0
+        if (d.fixVersion < 1) {
+            // Correção 1.0.18: atributos só sobem com atividades (sem pontos livres)
+            // e o XP de presente da boas-vindas é retirado.
+            val gifts = d.log.filter { it.text.startsWith("Despertar concluído") || it.text.startsWith("CONQUISTA: Despertar") }
+            val giftXp = gifts.sumOf { e -> Regex("\\+(\\d+) XP").find(e.text)?.groupValues?.get(1)?.toIntOrNull() ?: 0 }
+            var p = d.player.copy(freePoints = 0)
+            if (giftXp > 0 && p.prestige == 0) {
+                val total = (p.totalXp - giftXp).coerceAtLeast(0)
+                var level = 1
+                var xp = total
+                while (level < MAX_LEVEL && xp >= xpToNext(level)) {
+                    xp -= xpToNext(level)
+                    level++
+                }
+                var disXp = (p.statXp[Stat.DISCIPLINA] ?: 0) - 50
+                var disLv = p.stats[Stat.DISCIPLINA] ?: 1
+                while (disXp < 0 && disLv > 1) { disXp += 100; disLv-- }
+                p = p.copy(
+                    level = level, xp = xp, totalXp = total,
+                    statXp = p.statXp + (Stat.DISCIPLINA to disXp.coerceAtLeast(0)),
+                    stats = p.stats + (Stat.DISCIPLINA to disLv)
+                )
+                // tira o presente do histórico diário de XP
+                var left = giftXp
+                val byDate = d.xpByDate.toSortedMap().mapValues { (_, v) ->
+                    val take = minOf(v, left); left -= take; v - take
+                }.filterValues { it > 0 }
+                d = d.copy(xpByDate = byDate, log = d.log - gifts.toSet())
+            }
+            d = d.copy(player = p, achievements = d.achievements - "despertar", fixVersion = 1)
+        }
         if (d.financeVersion < 1) {
             // Gastos/entradas antigos viram transações do extrato.
             val tx = d.expenses.map {
@@ -1025,7 +1050,8 @@ object Game {
             if (weightKg != null && weightKg in 20.0..400.0 && nd.weights.none { it.date == today() }) {
                 nd = nd.copy(weights = (nd.weights + WeightEntry(today(), weightKg)).sortedBy { it.date })
             }
-            gainXp(nd, 50, Stat.DISCIPLINA, "Despertar concluído")
+            // Sem XP de presente: o Jogador começa no nível 1 e só evolui com atividades reais.
+            addLog(nd, "Jogador registrado: ${nd.player.name}")
         }
     }
 

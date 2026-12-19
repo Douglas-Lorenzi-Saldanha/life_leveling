@@ -230,7 +230,7 @@ fun OnboardingScreen() {
                             Text("2. Entre na Dungeon Resgate (aba Limpeza).", color = Sys.Text, fontSize = 14.sp)
                             Text("3. Cadastre suas contas e o seu Gold (Mais → Finanças).", color = Sys.Text, fontSize = 14.sp)
                             Spacer(Modifier.height(6.dp))
-                            Text("Recompensa do despertar: +50 XP", color = Sys.Gold, fontWeight = FontWeight.Bold)
+                            Text("Você começa no nível 1. Cada ponto de XP daqui pra frente vem do que você fizer.", color = Sys.Gold, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         }
                         SysButton("Entrar no Sistema", Modifier.fillMaxWidth(), filled = true) {
                             val profile = d.dietProfile.copy(
