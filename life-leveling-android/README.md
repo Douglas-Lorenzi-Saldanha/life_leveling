@@ -76,10 +76,28 @@ O MIUI costuma matar apps em segundo plano. Para o aviso do timer tocar com a te
 | Estudo | 1 XP por minuto (5 a 120) + 2 XP por questão |
 | Prova/entrega concluída | +50 XP |
 | Item catalogado | +3 XP (até 10 por dia) |
+| Treino | XP dividido entre os atributos que você escolher no treino (ex.: FOR 60% · VIT 40%) |
+| Pagamento em dia | +20 XP (atrasado +10); quitar parcelamento +100 XP |
+| Guardar na caixinha | +15 XP |
+| Dia dentro da meta de calorias | +30 XP (só se comeu entre 70% e 100% da meta) |
+| Jejum concluído | +30 XP (protocolos de 12 a 18 h) |
+| Meta de passos (relógio) | +20 XP |
+| Prestígio | no nível 100: volta ao 1, mantém atributos, +10 pontos e +10% de XP para sempre |
 | Lembrete | notificação diária (padrão 19:30) se a Missão Diária estiver pendente |
 
 Atributos: **Força** (musculação), **Agilidade** (muay thai), **Vitalidade** (cardio e saúde),
 **Inteligência** (estudo), **Disciplina** (limpeza, rotina e foco).
+
+## Atualizações sem perder progresso
+Toda versão nova instala por cima da anterior **desde que** o GitHub tenha os segredos
+`KS_PASS` e `KEYSTORE_BASE64` cadastrados (a mesma chave assina todas as versões).
+Mudanças grandes no formato dos dados são convertidas automaticamente em `Game.migrate()`.
+Se um dia o app não conseguir ler os dados salvos, ele guarda uma cópia antes de começar do zero.
+
+## Relógio Samsung (Health Connect)
+1. Instale o **Health Connect** (Play Store) se o celular não tiver.
+2. No **Samsung Health**: Configurações → Health Connect → permita Passos, Calorias ativas e Peso.
+3. No app: Mais → Dieta → Relógio → **Conectar**.
 
 ## Backup
 Na aba **Status > Ajustes > Salvar backup**, o app salva um arquivo `.json` com todo o progresso

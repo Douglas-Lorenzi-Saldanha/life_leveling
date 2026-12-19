@@ -61,6 +61,11 @@ object TimerAlarm {
         )
     }
 
+    /** Aviso avulso (ex.: fim do jejum). */
+    fun scheduleNotice(context: Context, req: Int, at: Long, title: String, text: String) = set(context, req, at, title, text)
+
+    fun cancelNotice(context: Context, req: Int) = cancelOne(context, req)
+
     private fun set(context: Context, req: Int, at: Long, title: String, text: String) {
         val am = context.getSystemService(AlarmManager::class.java)
         val pi = intent(context, req, title, text)

@@ -186,7 +186,51 @@ data class Meal(
     val type: MealType,
     val description: String = "",
     /** true = comida de verdade; false = besteira. */
-    val healthy: Boolean
+    val healthy: Boolean,
+    val kcal: Int = 0
+)
+
+@Serializable
+enum class Sex(val label: String) { MASCULINO("Masculino"), FEMININO("Feminino") }
+
+@Serializable
+enum class ActivityLevel(val label: String, val factor: Double) {
+    SEDENTARIO("Sedentário (quase sem exercício)", 1.2),
+    LEVE("Leve (1 a 3 treinos por semana)", 1.375),
+    MODERADO("Moderado (3 a 5 por semana)", 1.55),
+    INTENSO("Intenso (6 a 7 por semana)", 1.725)
+}
+
+@Serializable
+enum class DietGoal(val label: String, val delta: Int) {
+    EMAGRECER("Emagrecer", -500),
+    MANTER("Manter o peso", 0),
+    GANHAR("Ganhar massa", 300)
+}
+
+@Serializable
+data class DietProfile(
+    val sex: Sex = Sex.MASCULINO,
+    /** yyyy-MM-dd */
+    val birthDate: String = "",
+    val heightCm: Int = 0,
+    val activity: ActivityLevel = ActivityLevel.SEDENTARIO,
+    val goal: DietGoal = DietGoal.EMAGRECER,
+    /** Somar as calorias gastas em exercício (do relógio) à meta do dia. */
+    val addExerciseKcal: Boolean = false,
+    val stepGoal: Int = 8000
+)
+
+@Serializable
+data class SavedFood(val id: Long, val name: String, val kcal: Int)
+
+@Serializable
+data class Fast(
+    val id: Long,
+    /** Início e fim em milissegundos. */
+    val start: Long,
+    val end: Long? = null,
+    val targetHours: Int
 )
 
 // ------------------------------------------------------------------- estudos
@@ -382,6 +426,17 @@ data class GameData(
     val meals: List<Meal> = emptyList(),
     /** Semana (ex.: 2026-W51) em que a marmita da semana foi preparada. */
     val mealPrepWeek: String = "",
+    val dietProfile: DietProfile = DietProfile(),
+    val savedFoods: List<SavedFood> = emptyList(),
+    val fasts: List<Fast> = emptyList(),
+    val activeFast: Fast? = null,
+    val calorieDayClosed: String = "",
+    // dados do relógio (Health Connect)
+    val hcDate: String = "",
+    val hcSteps: Long = 0,
+    val hcActiveKcal: Int = 0,
+    val hcSyncAt: Long = 0,
+    val stepsRewardDate: String = "",
     // estudos
     val subjects: List<String> = listOf("Faculdade", "Inglês", "Programação"),
     val studySessions: List<StudySession> = emptyList(),

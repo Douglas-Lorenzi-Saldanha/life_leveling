@@ -756,10 +756,129 @@ object Game {
         d
     }
 
+    // ---- calorias (Mifflin-St Jeor)
+
+    fun age(p: DietProfile = data.dietProfile): Int? =
+        runCatching { java.time.Period.between(LocalDate.parse(p.birthDate), LocalDate.now()).years }.getOrNull()?.takeIf { it in 12..110 }
+
+    fun currentWeight(): Double? = data.weights.lastOrNull()?.kg
+
+    /** Taxa metabólica basal: o que o corpo gasta em repouso. */
+    fun bmr(): Int? {
+        val p = data.dietProfile
+        val w = currentWeight() ?: return null
+        val a = age(p) ?: return null
+        if (p.heightCm < 100) return null
+        val base = 10 * w + 6.25 * p.heightCm - 5 * a
+        return (base + if (p.sex == Sex.MASCULINO) 5 else -161).toInt()
+    }
+
+    /** Gasto diário estimado = TMB x nível de atividade. */
+    fun tdee(): Int? = bmr()?.let { (it * data.dietProfile.activity.factor).toInt() }
+
+    /** Piso de segurança: nunca abaixo da TMB nem de 1500 (homens) / 1200 (mulheres). */
+    fun calorieFloor(): Int {
+        val minimum = if (data.dietProfile.sex == Sex.MASCULINO) 1500 else 1200
+        return maxOf(minimum, bmr() ?: minimum)
+    }
+
+    fun exerciseKcalToday(): Int = if (data.hcDate == today()) data.hcActiveKcal else 0
+
+    /** Meta de calorias do dia (null se o perfil estiver incompleto). */
+    fun calorieTarget(): Int? {
+        val t = tdee() ?: return null
+        var target = t + data.dietProfile.goal.delta
+        if (data.dietProfile.goal == DietGoal.EMAGRECER) target = maxOf(target, calorieFloor())
+        if (data.dietProfile.addExerciseKcal) target += exerciseKcalToday()
+        return target
+    }
+
+    fun kcalToday(): Int = data.meals.filter { it.date == today() }.sumOf { it.kcal }
+
+    fun saveDietProfile(p: DietProfile) = update { d -> d.copy(dietProfile = p) }
+
+    fun saveFood(name: String, kcal: Int) = update { d ->
+        if (name.isBlank() || d.savedFoods.any { it.name.equals(name.trim(), true) }) d
+        else d.copy(savedFoods = d.savedFoods + SavedFood(nextId(), name.trim(), kcal))
+    }
+
+    fun deleteFood(id: Long) = update { d -> d.copy(savedFoods = d.savedFoods.filterNot { it.id == id }) }
+
+    /** Fecha o dia das calorias: só dá XP se comeu dentro de uma faixa saudável. */
+    fun closeCalorieDay() = act("dia de calorias") { d0 ->
+        val target = calorieTarget() ?: return@act d0
+        if (d0.calorieDayClosed == today()) return@act d0
+        val kcal = kcalToday()
+        when {
+            kcal == 0 -> {
+                notify("Registre suas refeições com as calorias antes de fechar o dia.")
+                d0
+            }
+            kcal < target * 0.7 -> {
+                notify("Você comeu bem menos que a meta. Comer muito pouco também atrapalha: dá fome, cansaço e efeito sanfona.")
+                addLog(d0.copy(calorieDayClosed = today()), "Dia fechado abaixo da meta ($kcal de $target kcal)")
+            }
+            kcal <= target + 100 -> gainXp(d0.copy(calorieDayClosed = today()), 30, Stat.VITALIDADE, "Dia dentro da meta ($kcal de $target kcal)")
+            else -> {
+                notify("Passou ${kcal - target} kcal da meta hoje. Sem drama: amanhã é outro dia.")
+                addLog(d0.copy(calorieDayClosed = today()), "Dia acima da meta ($kcal de $target kcal)")
+            }
+        }
+    }
+
+    // ---- jejum
+
+    fun startFast(hours: Int) = update { d ->
+        if (d.activeFast != null) return@update d
+        val h = hours.coerceIn(12, 18)
+        val f = Fast(nextId(), System.currentTimeMillis(), null, h)
+        TimerAlarm.scheduleNotice(
+            appContext, 30, f.start + h * 3_600_000L,
+            "[SISTEMA] Jejum de ${h}h concluído", "Missão cumprida. Abra o app para encerrar e receber o XP."
+        )
+        notify("Jejum de ${h}h iniciado.")
+        d.copy(activeFast = f)
+    }
+
+    fun endFast() = act("jejum") { d0 ->
+        val f = d0.activeFast ?: return@act d0
+        TimerAlarm.cancelNotice(appContext, 30)
+        val end = System.currentTimeMillis()
+        val hours = (end - f.start) / 3_600_000.0
+        val done = f.copy(end = end)
+        val d = d0.copy(activeFast = null, fasts = (listOf(done) + d0.fasts).take(60))
+        if (hours >= f.targetHours) {
+            gainXpSplit(d, 30, mapOf(Stat.DISCIPLINA to 50, Stat.VITALIDADE to 50), "Jejum de ${f.targetHours}h concluído")
+        } else {
+            addLog(d, "Jejum encerrado com %.1fh (meta ${f.targetHours}h)".format(hours))
+        }
+    }
+
+    fun cancelFast() = update { d ->
+        TimerAlarm.cancelNotice(appContext, 30)
+        d.copy(activeFast = null)
+    }
+
+    // ---- relógio (Health Connect)
+
+    fun applyHealth(steps: Long, activeKcal: Int, weightKg: Double?) = update { d0 ->
+        val t = today()
+        var d = d0.copy(hcDate = t, hcSteps = steps, hcActiveKcal = activeKcal, hcSyncAt = System.currentTimeMillis())
+        if (weightKg != null && weightKg in 20.0..400.0 && d.weights.none { it.date == t }) {
+            d = d.copy(weights = (d.weights + WeightEntry(t, Math.round(weightKg * 10) / 10.0)).sortedBy { it.date })
+            d = gainXp(d, 10, Stat.VITALIDADE, "Pesagem do relógio: ${fmtKg(weightKg)}")
+        }
+        if (steps >= d.dietProfile.stepGoal && d.stepsRewardDate != t) {
+            d = d.copy(stepsRewardDate = t)
+            d = gainXpSplit(d, 20, mapOf(Stat.VITALIDADE to 70, Stat.AGILIDADE to 30), "Meta de passos: $steps")
+        }
+        d
+    }
+
     fun setWaterGoal(goal: Int) = update { d -> d.copy(waterGoal = goal.coerceIn(1, 20)) }
 
-    fun addMeal(type: MealType, description: String, healthy: Boolean) = act("refeição") { d0 ->
-        val m = Meal(nextId(), today(), type, description.trim(), healthy)
+    fun addMeal(type: MealType, description: String, healthy: Boolean, kcal: Int = 0) = act("refeição") { d0 ->
+        val m = Meal(nextId(), today(), type, description.trim(), healthy, kcal.coerceAtLeast(0))
         val d = d0.copy(meals = listOf(m) + d0.meals)
         if (healthy) gainXp(d, 10, Stat.VITALIDADE, "Refeição de verdade: ${type.label}")
         else gainXp(d, 2, Stat.DISCIPLINA, "Registro honesto: ${type.label}")
