@@ -64,6 +64,7 @@ fun InventoryScreen() {
     var search by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf<ItemCategory?>(null) }
     var editing by remember { mutableStateOf<Item?>(null) }
+    var shownItems by remember { mutableStateOf(40) }
 
     val shown = d.items
         .filter { filter == null || it.category == filter }
@@ -122,7 +123,10 @@ fun InventoryScreen() {
         if (shown.isEmpty()) {
             SectionHint(if (d.items.isEmpty()) "Inventário vazio. Comece pelos itens mais valiosos ou pelos que você vive procurando." else "Nada encontrado.")
         }
-        shown.forEach { item -> ItemSlot(item) { editing = item } }
+        shown.take(shownItems).forEach { item -> ItemSlot(item) { editing = item } }
+        if (shown.size > shownItems) {
+            SysButton("Mostrar mais (${shown.size - shownItems})", Modifier.fillMaxWidth(), color = Sys.Muted) { shownItems += 40 }
+        }
         Spacer(Modifier.height(8.dp))
     }
 

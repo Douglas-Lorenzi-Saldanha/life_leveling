@@ -69,6 +69,7 @@ fun FinanceScreen() {
     var essential by remember { mutableStateOf(true) }
     var description by remember { mutableStateOf("") }
     var walletId by remember { mutableStateOf(d.wallets.firstOrNull { it.parentId == null }?.id) }
+    var shownTx by remember { mutableStateOf(40) }
 
     Column(
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -252,7 +253,7 @@ fun FinanceScreen() {
 
         // ---------------------------------------------------------- extrato
         SystemPanel(title = "EXTRATO", accent = Sys.Muted) {
-            val recent = d.transactions.take(60)
+            val recent = d.transactions.take(shownTx)
             if (recent.isEmpty()) SectionHint("Nada registrado ainda.")
             recent.groupBy { it.date }.forEach { (date, list) ->
                 val dayTotal = list.sumOf { if (it.transferTo != null) 0.0 else if (it.income) it.amount else -it.amount }
@@ -265,7 +266,11 @@ fun FinanceScreen() {
                 }
                 list.forEach { t -> TransactionRow(t) }
             }
-            SectionHint("Toque num lançamento para apagar.")
+            if (d.transactions.size > shownTx) {
+                Spacer(Modifier.height(8.dp))
+                SysButton("Mostrar mais (${d.transactions.size - shownTx})", Modifier.fillMaxWidth(), color = Sys.Muted) { shownTx += 40 }
+            }
+            SectionHint("Toque num lançamento para corrigir ou apagar.")
         }
         SectionHint("Os dados financeiros ficam só neste celular (e no backup que você salvar).")
     }
@@ -423,14 +428,79 @@ private fun TransactionRow(t: Transaction) {
             color = color, fontWeight = FontWeight.Bold, fontSize = 14.sp
         )
     }
-    if (confirm) {
+    if (confirm) EditTransactionDialog(t, onDismiss = { confirm = false })
+}
+
+@Composable
+private fun EditTransactionDialog(t: Transaction, onDismiss: () -> Unit) {
+    val isTransfer = t.transferTo != null
+    var amountText by remember { mutableStateOf("%.2f".format(t.amount)) }
+    var description by remember { mutableStateOf(t.description) }
+    var category by remember { mutableStateOf(t.category ?: ExpenseCategory.OUTROS) }
+    var essential by remember { mutableStateOf(t.essential) }
+    var walletId by remember { mutableStateOf(t.walletId) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val amount = Game.parseMoney(amountText)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Sys.PanelDark,
+        title = { Text(if (isTransfer) "Transferência" else if (t.income) "Corrigir entrada" else "Corrigir gasto", color = Sys.Blue) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(shortDateBr(t.date), color = Sys.Muted, fontSize = 12.sp)
+                OutlinedTextField(
+                    amountText, { amountText = moneyFilter(it) }, label = { Text("Valor (R$)") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth()
+                )
+                if (!isTransfer) {
+                    OutlinedTextField(description, { description = it }, label = { Text("Descrição") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    if (Game.data.wallets.isNotEmpty()) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(if (t.income) "Entrou em" else "Saiu de", color = Sys.Muted, fontSize = 12.sp)
+                        FlowChips {
+                            Chip("Nenhuma", walletId == null) { walletId = null }
+                            Game.data.wallets.forEach { w -> Chip("${w.kind.glyph} ${w.name}", walletId == w.id, color = Sys.Gold) { walletId = w.id } }
+                        }
+                    }
+                    if (!t.income) {
+                        Text("Categoria", color = Sys.Muted, fontSize = 12.sp)
+                        FlowChips { ExpenseCategory.entries.forEach { c -> Chip(c.label, category == c) { category = c } } }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(if (essential) "Essencial" else "Supérfluo", color = if (essential) Sys.Text else Sys.Orange, modifier = Modifier.weight(1f))
+                            SysSwitch(checked = essential, onCheckedChange = { essential = it })
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                SysButton("Apagar lançamento", Modifier.fillMaxWidth(), color = Sys.Red) { confirmDelete = true }
+                SectionHint("Corrigir ou apagar ajusta o saldo da carteira automaticamente.")
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = amount != null, onClick = {
+                if (amount != null) {
+                    Game.editTransaction(
+                        if (isTransfer) t.copy(amount = amount)
+                        else t.copy(
+                            amount = amount, description = description.trim(), walletId = walletId,
+                            category = if (t.income) null else category, essential = if (t.income) true else essential
+                        )
+                    )
+                }
+                onDismiss()
+            }) { Text("Salvar", color = Sys.Blue) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar", color = Sys.Muted) } }
+    )
+    if (confirmDelete) {
         AlertDialog(
-            onDismissRequest = { confirm = false },
+            onDismissRequest = { confirmDelete = false },
             containerColor = Sys.PanelDark,
             title = { Text("Apagar lançamento?", color = Sys.Text) },
-            text = { Text("$title · ${Game.money(t.amount)}\nO saldo da carteira volta como estava.", color = Sys.Muted) },
-            confirmButton = { TextButton(onClick = { Game.deleteTransaction(t.id); confirm = false }) { Text("Apagar", color = Sys.Red) } },
-            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancelar", color = Sys.Muted) } }
+            text = { Text("${Game.money(t.amount)}\nO saldo da carteira volta como estava.", color = Sys.Muted) },
+            confirmButton = { TextButton(onClick = { Game.deleteTransaction(t.id); confirmDelete = false; onDismiss() }) { Text("Apagar", color = Sys.Red) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancelar", color = Sys.Muted) } }
         )
     }
 }

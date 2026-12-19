@@ -114,7 +114,7 @@ object Game {
     }
 
     private fun update(block: (GameData) -> GameData) {
-        data = block(data)
+        data = checkAchievements(block(data))
         if (!initialized) return
         mainHandler.removeCallbacks(saveRunnable)
         mainHandler.postDelayed(saveRunnable, 400)
@@ -1045,6 +1045,42 @@ object Game {
         avatarFile().delete()
         avatarChanged()
     }
+
+    // ------------------------------------------------------------ conquistas
+
+    private fun checkAchievements(d0: GameData): GameData {
+        val news = Achievements.all.filter { it.id !in d0.achievements && it.done(d0) }
+        if (news.isEmpty()) return d0
+        var d = d0.copy(achievements = d0.achievements + news.associate { it.id to today() })
+        news.forEach { a ->
+            d = gainXp(d, 50, null, "CONQUISTA: ${a.name}")
+            notify("Novo título liberado: \"${a.title}\" (equipe no Status)")
+        }
+        return d
+    }
+
+    fun equipTitle(title: String) = update { d -> d.copy(equippedTitle = title) }
+
+    /** Título exibido: o equipado ou o do nível. */
+    fun displayTitle(): String = data.equippedTitle.ifBlank { title(data.player.level) }
+
+    // ---- editar lançamentos
+
+    private fun effect(d: GameData, t: Transaction, sign: Int): GameData = when {
+        t.transferTo != null -> applyToWallet(applyToWallet(d, t.walletId, -t.amount * sign), t.transferTo, t.amount * sign)
+        t.income -> applyToWallet(d, t.walletId, t.amount * sign)
+        else -> applyToWallet(d, t.walletId, -t.amount * sign)
+    }
+
+    /** Corrige um lançamento: desfaz o efeito antigo no saldo e aplica o novo. */
+    fun editTransaction(updated: Transaction) = act("edição") { d0 ->
+        val old = d0.transactions.find { it.id == updated.id } ?: return@act d0
+        if (updated.amount <= 0) return@act d0
+        val d = effect(effect(d0, old, -1), updated, +1)
+        addLog(d.copy(transactions = d.transactions.map { if (it.id == updated.id) updated else it }), "Lançamento corrigido: ${money(updated.amount)}")
+    }
+
+    fun markSplash() = update { d -> d.copy(settings = d.settings.copy(lastSplashDate = today())) }
 
     // ------------------------------------------------------ relatório semanal
 

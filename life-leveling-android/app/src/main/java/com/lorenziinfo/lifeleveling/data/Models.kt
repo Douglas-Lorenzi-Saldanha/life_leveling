@@ -65,7 +65,9 @@ data class Settings(
     /** Volume dos efeitos sonoros, de 0 a 1. */
     val sfxVolume: Float = 0.8f,
     /** O tema muda sozinho conforme o nível (evolução do personagem). */
-    val careerTheme: Boolean = true
+    val careerTheme: Boolean = true,
+    /** Último dia em que a abertura completa foi mostrada. */
+    val lastSplashDate: String = ""
 )
 
 @Serializable
@@ -454,5 +456,9 @@ data class GameData(
     /** XP ganho por dia (últimos 90 dias), para o relatório semanal. */
     val xpByDate: Map<String, Int> = emptyMap(),
     /** Dias em que a Missão Diária foi completada. */
-    val dailyClears: List<String> = emptyList()
+    val dailyClears: List<String> = emptyList(),
+    /** Conquistas desbloqueadas (id -> data). */
+    val achievements: Map<String, String> = emptyMap(),
+    /** Título escolhido para aparecer no Status ("" = título do nível). */
+    val equippedTitle: String = ""
 )

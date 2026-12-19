@@ -58,19 +58,23 @@ fun SplashScreen(onDone: () -> Unit) {
         label = "glow"
     )
 
+    // Abertura completa só na primeira vez do dia; nas outras, uma versão curta (~1 s).
+    val short = remember { Game.data.settings.lastSplashDate == Game.today() && Game.data.settings.onboarded }
     LaunchedEffect(Unit) {
-        Sfx.play(Sfx.Sound.BOOT, 1f)
-        launch { draw.animateTo(1f, tween(1100, easing = LinearEasing)) }
+        val k = if (short) 0.38f else 1f
+        Sfx.play(if (short) Sfx.Sound.NOTICE else Sfx.Sound.BOOT, if (short) 0.6f else 1f)
+        launch { draw.animateTo(1f, tween((1100 * k).toInt(), easing = LinearEasing)) }
         launch {
-            delay(700)
-            arrow.animateTo(1f, tween(600))
+            delay((700 * k).toLong())
+            arrow.animateTo(1f, tween((600 * k).toInt()))
         }
         launch {
-            delay(500)
-            text.animateTo(1f, tween(1700, easing = LinearEasing))
+            delay((500 * k).toLong())
+            text.animateTo(1f, tween((1700 * k).toInt(), easing = LinearEasing))
         }
-        delay(2700)
-        fadeOut.animateTo(0f, tween(350))
+        delay((2700 * k).toLong())
+        fadeOut.animateTo(0f, tween(if (short) 200 else 350))
+        if (!short) Game.markSplash()
         onDone()
     }
 

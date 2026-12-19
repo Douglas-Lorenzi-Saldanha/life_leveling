@@ -67,7 +67,7 @@ fun StatusScreen() {
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.clickableSfx { renaming = true }
                     )
-                    Text("Título: ${Game.title(p.level)}", color = Sys.Purple, fontSize = 13.sp)
+                    Text("Título: ${Game.displayTitle()}", color = Sys.Purple, fontSize = 13.sp)
                     Spacer(Modifier.height(4.dp))
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text("NÍVEL ", color = Sys.Muted, fontSize = 11.sp, letterSpacing = 2.sp)
@@ -187,6 +187,96 @@ fun StatusScreen() {
                     }
                 }
             }
+        }
+
+        // --------------------------------------------- relatório da semana
+        val r = Game.weekReport()
+        SystemPanel(title = "RELATÓRIO DA SEMANA") {
+            // XP por dia (últimos 7 dias)
+            val days = (6 downTo 0).map { java.time.LocalDate.now().minusDays(it.toLong()) }
+            val values = days.map { d.xpByDate[it.toString()] ?: 0 }
+            val maxV = (values.maxOrNull() ?: 0).coerceAtLeast(1)
+            Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.fillMaxWidth().height(70.dp)) {
+                values.forEachIndexed { i, v ->
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                        if (v > 0) Text("$v", color = Sys.Muted, fontSize = 9.sp)
+                        androidx.compose.foundation.layout.Box(
+                            Modifier
+                                .width(16.dp)
+                                .height((48f * v / maxV).coerceAtLeast(2f).dp)
+                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(2.dp))
+                                .background(if (i == 6) Sys.Gold else Sys.Blue)
+                        )
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth()) {
+                days.forEach { day ->
+                    Text(
+                        day.dayOfWeek.getDisplayName(java.time.format.TextStyle.NARROW, java.util.Locale("pt", "BR")).uppercase(),
+                        color = Sys.Muted, fontSize = 10.sp, modifier = Modifier.weight(1f),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row {
+                SheetCell("XP", "+${r.xp}", Modifier.weight(1f))
+                SheetCell("MISSÃO", "${r.dailyDone}/7 dias", Modifier.weight(1f))
+                SheetCell("TREINOS", "${r.workouts} · ${r.workoutMinutes}min", Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(6.dp))
+            Row {
+                SheetCell("ESTUDO", "${r.studyMinutes} min", Modifier.weight(1f))
+                SheetCell("GASTOS", Game.money(r.spent), Modifier.weight(1f))
+                SheetCell(
+                    "PESO",
+                    r.weightDelta?.let { (if (it <= 0) "▼ " else "▲ ") + Game.fmtKg(kotlin.math.abs(it)) } ?: "—",
+                    Modifier.weight(1f)
+                )
+            }
+            SectionHint("Aos domingos o Sistema manda este resumo como notificação.")
+        }
+
+        // ------------------------------------------------------- conquistas
+        var showAll by remember { mutableStateOf(false) }
+        val all = com.lorenziinfo.lifeleveling.data.Achievements.all
+        SystemPanel(title = "CONQUISTAS ${d.achievements.size}/${all.size}", accent = Sys.Gold) {
+            SectionHint("Cada conquista dá +50 XP e um título. Toque numa conquista liberada para equipar o título.")
+            val sorted = all.sortedByDescending { it.id in d.achievements }
+            (if (showAll) sorted else sorted.take(6)).forEach { a ->
+                val unlocked = a.id in d.achievements
+                val (cur, target) = a.progress(d)
+                val equipped = d.equippedTitle == a.title
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (unlocked) Modifier.clickableSfx { Game.equipTitle(if (equipped) "" else a.title) } else Modifier)
+                        .padding(vertical = 6.dp)
+                ) {
+                    Text(if (unlocked) "🏆" else "🔒", fontSize = 18.sp, modifier = Modifier.width(32.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(a.name, color = if (unlocked) Sys.Text else Sys.Muted, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text(a.description, color = Sys.Muted, fontSize = 11.sp)
+                        if (!unlocked && target > 1) {
+                            ProgressBar(cur.toFloat() / target, height = 3, color = Sys.Gold)
+                            Text("${cur.coerceAtMost(target)}/$target", color = Sys.Muted, fontSize = 10.sp)
+                        }
+                    }
+                    if (unlocked) {
+                        Text(
+                            if (equipped) "✓ ${a.title}" else a.title,
+                            color = if (equipped) Sys.Gold else Sys.Purple, fontSize = 12.sp, fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+            Text(
+                if (showAll) "▴ Mostrar menos" else "▾ Ver todas (${all.size})",
+                color = Sys.Blue, fontSize = 13.sp,
+                modifier = Modifier.clickableSfx { showAll = !showAll }.padding(vertical = 6.dp)
+            )
         }
 
         // ---------------------------------------------------- registro
