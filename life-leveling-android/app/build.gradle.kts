@@ -53,6 +53,10 @@ android {
     buildFeatures {
         compose = true
     }
+    packaging {
+        // bibliotecas nativas compactadas no APK (download bem menor)
+        jniLibs { useLegacyPackaging = true }
+    }
     androidResources {
         // o modelo já é compacto; não recomprimir deixa o carregamento mais rápido
         noCompress += "onnx"
