@@ -146,7 +146,7 @@ fun SplashScreen(onDone: () -> Unit) {
                 textAlign = TextAlign.Center
             )
             Text(
-                "Nível ${p.level} · Rank ${Game.rank(p.level)}",
+                "${Game.prestigeStars(p)} Nível ${p.level} · Rank ${Game.rank(p.level)}".trim(),
                 color = gold.copy(alpha = ((text.value - 0.6f) * 3f).coerceIn(0f, 1f)),
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold

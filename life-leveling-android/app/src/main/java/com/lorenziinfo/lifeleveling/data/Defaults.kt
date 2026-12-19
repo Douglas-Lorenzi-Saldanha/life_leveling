@@ -55,5 +55,45 @@ object Defaults {
         DungeonStep(7, "Chão (Chefe da Dungeon)", "Varra ou aspire tudo e depois passe pano. O chão é sempre por último.", 1)
     )
 
+    fun plans(): List<WorkoutPlan> = listOf(
+        WorkoutPlan(
+            1, "Academia A: superiores", TrainPlace.ACADEMIA,
+            listOf(
+                Exercise("Supino reto", 4, "8-12"), Exercise("Remada curvada", 4, "8-12"),
+                Exercise("Desenvolvimento", 3, "10"), Exercise("Rosca direta", 3, "12"),
+                Exercise("Tríceps corda", 3, "12")
+            ),
+            mapOf(Stat.FORCA to 80, Stat.VITALIDADE to 20)
+        ),
+        WorkoutPlan(
+            2, "Academia B: inferiores", TrainPlace.ACADEMIA,
+            listOf(
+                Exercise("Agachamento", 4, "8-10"), Exercise("Leg press", 4, "12"),
+                Exercise("Cadeira extensora", 3, "12"), Exercise("Mesa flexora", 3, "12"),
+                Exercise("Panturrilha", 4, "15")
+            ),
+            mapOf(Stat.FORCA to 70, Stat.VITALIDADE to 30)
+        ),
+        WorkoutPlan(
+            3, "Casa: calistenia", TrainPlace.CASA,
+            listOf(
+                Exercise("Flexão", 4, "até a falha"), Exercise("Agachamento livre", 4, "20"),
+                Exercise("Prancha", 3, "40 s"), Exercise("Abdominal", 3, "20"),
+                Exercise("Polichinelo", 3, "40")
+            ),
+            mapOf(Stat.FORCA to 50, Stat.VITALIDADE to 30, Stat.AGILIDADE to 20)
+        ),
+        WorkoutPlan(
+            4, "Muay thai", TrainPlace.LUTA,
+            listOf(Exercise("Corda", 3, "3 min"), Exercise("Sombra", 3, "3 min"), Exercise("Saco / manopla", 5, "3 min")),
+            mapOf(Stat.AGILIDADE to 60, Stat.VITALIDADE to 30, Stat.FORCA to 10)
+        ),
+        WorkoutPlan(
+            5, "Caminhada / corrida", TrainPlace.RUA,
+            listOf(Exercise("Caminhada ou corrida leve", 1, "30 min")),
+            mapOf(Stat.VITALIDADE to 70, Stat.AGILIDADE to 30)
+        )
+    )
+
     val exercises = listOf("Supino", "Agachamento", "Levantamento terra", "Rosca direta", "Desenvolvimento", "Remada")
 }

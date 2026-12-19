@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -31,6 +32,7 @@ fun StatusScreen() {
     val p = d.player
     var renaming by remember { mutableStateOf(false) }
     var photoMenu by remember { mutableStateOf(false) }
+    var confirmPrestige by remember { mutableStateOf(false) }
     val penalties = d.quests.count { it.penalty && it.lastDone == null }
 
     Column(
@@ -69,6 +71,12 @@ fun StatusScreen() {
                         Text("${p.level}", color = Sys.Blue, fontSize = 34.sp, fontWeight = FontWeight.Black)
                     }
                     Text("Rank ${Game.rank(p.level)} · Poder ${Game.totalPower(p)}", color = Sys.Gold, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    if (p.prestige > 0) {
+                        Text(
+                            "${Game.prestigeStars(p)}  Prestígio ${p.prestige} (+${p.prestige * 10}% XP)",
+                            color = Sys.Gold, fontSize = 12.sp
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -80,6 +88,17 @@ fun StatusScreen() {
                 modifier = Modifier.padding(top = 4.dp)
             )
             SectionHint("Toque na foto para trocar e no nome para editar.")
+        }
+
+        if (Game.canPrestige()) {
+            SystemPanel(title = "PRESTÍGIO DISPONÍVEL", accent = Sys.Gold) {
+                Text("Você chegou ao nível máximo!", color = Sys.Gold, fontWeight = FontWeight.Bold)
+                SectionHint(
+                    "Ao fazer o Prestígio você volta ao nível 1, mantém todos os atributos, ganha uma estrela, " +
+                        "+10 pontos de atributo e +10% de XP permanente."
+                )
+                SysButton("★ Fazer Prestígio", Modifier.fillMaxWidth(), color = Sys.Gold, filled = true) { confirmPrestige = true }
+            }
         }
 
         // ---------------------------------------------- missão diária
@@ -148,4 +167,20 @@ fun StatusScreen() {
         )
     }
     if (photoMenu) AvatarMenu(onDismiss = { photoMenu = false })
+    if (confirmPrestige) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmPrestige = false },
+            containerColor = Sys.PanelDark,
+            title = { Text("Fazer Prestígio ${p.prestige + 1}?", color = Sys.Gold) },
+            text = { Text("Seu nível volta para 1. Atributos, quests, histórico e todo o resto continuam.", color = Sys.Text) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { Game.doPrestige(); confirmPrestige = false }) {
+                    Text("Confirmar", color = Sys.Gold)
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { confirmPrestige = false }) { Text("Cancelar", color = Sys.Muted) }
+            }
+        )
+    }
 }

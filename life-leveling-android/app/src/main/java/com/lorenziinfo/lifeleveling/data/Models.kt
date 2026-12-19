@@ -30,7 +30,9 @@ data class Player(
     /** XP acumulado em cada atributo; a cada 100 vira +1 ponto. */
     val statXp: Map<Stat, Int> = Stat.entries.associateWith { 0 },
     val streak: Int = 0,
-    val bestStreak: Int = 0
+    val bestStreak: Int = 0,
+    /** Quantas vezes o jogador fez Prestígio (resetou do nível 100). */
+    val prestige: Int = 0
 )
 
 @Serializable
@@ -89,12 +91,47 @@ enum class WorkoutType(val label: String, val stat: Stat) {
 }
 
 @Serializable
+enum class TrainPlace(val label: String, val glyph: String) {
+    ACADEMIA("Academia", "🏋"),
+    CASA("Casa", "🏠"),
+    LUTA("Muay thai / luta", "🥊"),
+    RUA("Rua / ar livre", "🏃")
+}
+
+@Serializable
+data class Exercise(
+    val name: String,
+    val sets: Int = 3,
+    /** Texto livre: "10", "8-12", "30 s", "até a falha"... */
+    val reps: String = "10",
+    val weightKg: Double = 0.0
+)
+
+/** Um treino montado pelo jogador, com a divisão de XP entre atributos. */
+@Serializable
+data class WorkoutPlan(
+    val id: Long,
+    val name: String,
+    val place: TrainPlace,
+    val exercises: List<Exercise> = emptyList(),
+    /** Peso de cada atributo (ex.: FOR 60, VIT 40). */
+    val statSplit: Map<Stat, Int> = mapOf(Stat.FORCA to 100),
+    val notes: String = ""
+)
+
+@Serializable
 data class Workout(
     val id: Long,
     val date: String,
-    val type: WorkoutType,
+    /** Tipo antigo (versão 1.0); treinos novos usam o plano. */
+    val type: WorkoutType = WorkoutType.OUTRO,
     val minutes: Int,
-    val notes: String = ""
+    val notes: String = "",
+    val planName: String = "",
+    val place: TrainPlace? = null,
+    val statSplit: Map<Stat, Int> = emptyMap(),
+    /** Exercícios marcados como feitos nesta sessão. */
+    val exercisesDone: List<String> = emptyList()
 )
 
 @Serializable
@@ -274,5 +311,7 @@ data class GameData(
     val studySessions: List<StudySession> = emptyList(),
     val exams: List<Exam> = emptyList(),
     // inventário
-    val items: List<Item> = emptyList()
+    val items: List<Item> = emptyList(),
+    // treinos personalizados
+    val plans: List<WorkoutPlan> = Defaults.plans()
 )

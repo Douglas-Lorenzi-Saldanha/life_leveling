@@ -126,7 +126,30 @@ object Game {
 
     // ------------------------------------------------------------- progressão
 
+    const val MAX_LEVEL = 100
+
     fun xpToNext(level: Int): Int = 100 + (level - 1) * 50
+
+    fun canPrestige(): Boolean = data.player.level >= MAX_LEVEL
+
+    /** Prestígio: volta ao nível 1, mantém atributos, ganha uma estrela e +10% de XP para sempre. */
+    fun doPrestige() = update { d ->
+        val p = d.player
+        if (p.level < MAX_LEVEL) return@update d
+        val stars = p.prestige + 1
+        notify("PRESTÍGIO $stars ALCANÇADO! Bônus de XP agora: +${stars * 10}%")
+        Feedback.levelUp(appContext)
+        addLog(
+            d.copy(player = p.copy(level = 1, xp = 0, prestige = stars, freePoints = p.freePoints + 10)),
+            "Prestígio $stars: voltou ao nível 1 (+10 pontos de atributo)"
+        )
+    }
+
+    fun prestigeStars(p: Player = data.player): String = when {
+        p.prestige <= 0 -> ""
+        p.prestige > 5 -> "★★★★★ x${p.prestige}"
+        else -> "★".repeat(p.prestige)
+    }
 
     fun rank(level: Int): String = when {
         level >= 70 -> "S"
@@ -153,36 +176,54 @@ object Game {
      * Dá XP ao jogador (e ao atributo, se houver). Cuida de level up,
      * pontos livres, subida de atributo e registro no log.
      */
-    private fun gainXp(d: GameData, amount: Int, stat: Stat?, reason: String): GameData {
+    private fun gainXp(d: GameData, amount: Int, stat: Stat?, reason: String): GameData =
+        gainXpSplit(d, amount, if (stat == null) emptyMap() else mapOf(stat to 1), reason)
+
+    /** Bônus permanente de XP do Prestígio: +10% por estrela. */
+    fun prestigeMultiplier(p: Player = data.player): Double = 1.0 + 0.1 * p.prestige
+
+    /**
+     * Dá XP ao jogador e divide entre os atributos conforme [split]
+     * (ex.: FOR 60, VIT 40 = 60% do XP em Força e 40% em Vitalidade).
+     */
+    private fun gainXpSplit(d: GameData, base: Int, split: Map<Stat, Int>, reason: String): GameData {
         val p = d.player
+        val amount = kotlin.math.round(base * prestigeMultiplier(p)).toInt()
         var xp = p.xp + amount
         var level = p.level
         var free = p.freePoints
         var leveled = false
-        while (xp >= xpToNext(level)) {
+        while (level < MAX_LEVEL && xp >= xpToNext(level)) {
             xp -= xpToNext(level)
             level++
             free += 3
             leveled = true
         }
+        if (level >= MAX_LEVEL) xp = xp.coerceAtMost(xpToNext(MAX_LEVEL))
 
         var stats = p.stats
         var statXp = p.statXp
-        if (stat != null) {
-            var sx = (statXp[stat] ?: 0) + amount
-            var sv = stats[stat] ?: 1
-            var ups = 0
-            while (sx >= 100) {
-                sx -= 100
-                sv++
-                ups++
+        val weights = split.filterValues { it > 0 }
+        val totalWeight = weights.values.sum()
+        if (totalWeight > 0) {
+            weights.forEach { (stat, w) ->
+                var sx = (statXp[stat] ?: 0) + amount * w / totalWeight
+                var sv = stats[stat] ?: 1
+                var ups = 0
+                while (sx >= 100) {
+                    sx -= 100
+                    sv++
+                    ups++
+                }
+                statXp = statXp + (stat to sx)
+                stats = stats + (stat to sv)
+                if (ups > 0) notify("${stat.label} aumentou! +$ups")
             }
-            statXp = statXp + (stat to sx)
-            stats = stats + (stat to sv)
-            if (ups > 0) notify("${stat.label} aumentou! +$ups")
         }
 
-        notify("$reason  +$amount XP")
+        val bonus = if (p.prestige > 0) " (bônus ★${p.prestige})" else ""
+        notify("$reason  +$amount XP$bonus")
+        if (leveled && level >= MAX_LEVEL) notify("NÍVEL MÁXIMO! O Prestígio foi liberado na aba Status.")
         if (leveled) {
             levelUp = level
             Feedback.levelUp(appContext)
@@ -419,6 +460,29 @@ object Game {
     // ----------------------------------------------------------------- treino
 
     fun workoutXp(minutes: Int): Int = (minutes / 2).coerceIn(10, 60)
+
+    fun splitLabel(split: Map<Stat, Int>): String {
+        val total = split.values.filter { it > 0 }.sum().coerceAtLeast(1)
+        return split.filterValues { it > 0 }.entries.sortedByDescending { it.value }
+            .joinToString(" · ") { "${it.key.short} ${it.value * 100 / total}%" }
+    }
+
+    fun logPlan(plan: WorkoutPlan, minutes: Int, done: List<String>, notes: String) = act("treino") { d0 ->
+        val w = Workout(
+            id = nextId(), date = today(), minutes = minutes, notes = notes.trim(),
+            planName = plan.name, place = plan.place, statSplit = plan.statSplit, exercisesDone = done
+        )
+        val d = d0.copy(workouts = listOf(w) + d0.workouts)
+        gainXpSplit(d, workoutXp(minutes), plan.statSplit, "Treino: ${plan.name} ($minutes min)")
+    }
+
+    fun savePlan(plan: WorkoutPlan) = update { d ->
+        if (plan.name.isBlank()) return@update d
+        if (d.plans.any { it.id == plan.id }) d.copy(plans = d.plans.map { if (it.id == plan.id) plan else it })
+        else d.copy(plans = d.plans + plan.copy(id = nextId()))
+    }
+
+    fun deletePlan(id: Long) = update { d -> d.copy(plans = d.plans.filterNot { it.id == id }) }
 
     fun logWorkout(type: WorkoutType, minutes: Int, notes: String) = act("treino") { d0 ->
         val w = Workout(nextId(), today(), type, minutes, notes.trim())
