@@ -105,6 +105,101 @@ class GameFlowTest {
         assertEquals(1, d.streakShields)
     }
 
+    @Test
+    fun questQueRepeteContaCadaVezESoConcluiNoFim() {
+        start(base().copy(quests = listOf(Quest(1, "Encher a garrafa", Stat.VITALIDADE, Difficulty.E, daily = true, times = 4))))
+        repeat(3) { Game.completeQuest(1) }
+        assertEquals(3, Game.questCount(d.quests.first()))
+        assertFalse(Game.isDone(d.quests.first()))
+        assertEquals(30, d.player.totalXp)
+        Game.completeQuest(1)
+        assertTrue(Game.isDone(d.quests.first()))
+        assertEquals(40 + 100, d.player.totalXp) // 4 vezes + bônus da Missão Diária (única diária)
+        Game.completeQuest(1)
+        assertEquals(140, d.player.totalXp)       // depois de concluída não conta mais
+    }
+
+    @Test
+    fun contadorDaDiariaZeraNoDiaSeguinte() {
+        val q = Quest(1, "Encher a garrafa", Stat.VITALIDADE, Difficulty.E, daily = true, times = 4, doneCount = 3, countDate = "2020-01-01")
+        assertEquals(0, Game.questCount(q))
+    }
+
+    @Test
+    fun missaoDiariaEsperaTodasAsRepeticoes() {
+        start(base().copy(quests = listOf(
+            Quest(1, "Garrafa", Stat.VITALIDADE, Difficulty.E, daily = true, times = 2),
+            Quest(2, "Cama", Stat.DISCIPLINA, Difficulty.E, daily = true)
+        )))
+        Game.completeQuest(2)
+        Game.completeQuest(1)
+        assertEquals(0, d.player.streak)
+        Game.completeQuest(1)
+        assertEquals(1, d.player.streak)
+    }
+
+    @Test
+    fun duplicarCriaCopiaNaoFeitaLogoAbaixo() {
+        start(base().copy(quests = listOf(
+            Quest(1, "Ler", Stat.INTELIGENCIA, Difficulty.D, daily = false, lastDone = "2026-01-01"),
+            Quest(2, "Outra", Stat.FORCA, Difficulty.E, daily = false)
+        )))
+        Game.duplicateQuest(1)
+        assertEquals(3, d.quests.size)
+        val copia = d.quests[1]
+        assertEquals("Ler", copia.title)
+        assertTrue(copia.id != 1L)
+        assertNull(copia.lastDone)
+        assertEquals(2L, d.quests[2].id)
+    }
+
+    @Test
+    fun editarQuestMantemOProgresso() {
+        start(base().copy(quests = listOf(Quest(1, "Garrafa", Stat.VITALIDADE, Difficulty.E, daily = true, times = 4))))
+        Game.completeQuest(1)
+        Game.editQuest(d.quests.first().copy(title = "Garrafa 1L", times = 5))
+        assertEquals("Garrafa 1L", d.quests.first().title)
+        assertEquals(1, Game.questCount(d.quests.first()))
+        assertEquals(5, d.quests.first().times)
+    }
+
+    @Test
+    fun modelosProntosSaoValidos() {
+        val quests = com.lorenziinfo.lifeleveling.data.Templates.quests.flatMap { it.items }
+        assertTrue(quests.size >= 30)
+        assertTrue(quests.all { it.title.isNotBlank() && it.times in 1..20 })
+        val goals = com.lorenziinfo.lifeleveling.data.Templates.goals.flatMap { it.items }
+        assertTrue(goals.all { it.target > 0 && it.unit.isNotBlank() })
+    }
+
+    // --------------------------------------------------------------- objetivos
+
+    @Test
+    fun objetivoDaXpNosMarcosENaConclusao() {
+        Game.addGoal("Ler 12 livros", Stat.INTELIGENCIA, 12.0, "livros", null)
+        val id = d.goals.first().id
+        Game.setGoalProgress(id, 2.0)                 // 16%: nenhum marco
+        assertEquals(0, d.player.totalXp)
+        Game.setGoalProgress(id, 6.0)                 // 50%: marcos de 25% e 50%
+        assertEquals(2 * Game.GOAL_MILESTONE_XP, d.player.totalXp)
+        Game.setGoalProgress(id, 5.0)                 // voltar não tira nem dá de novo
+        Game.setGoalProgress(id, 6.0)
+        assertEquals(2 * Game.GOAL_MILESTONE_XP, d.player.totalXp)
+        Game.setGoalProgress(id, 12.0)                // concluído
+        assertEquals(2 * Game.GOAL_MILESTONE_XP + Game.GOAL_XP, d.player.totalXp)
+        assertNotNull(d.goals.first().doneOn)
+        assertEquals(50, d.crystals)
+        Game.setGoalProgress(id, 13.0)                // concluído não muda mais
+        assertEquals(12.0, d.goals.first().current, 0.001)
+    }
+
+    @Test
+    fun objetivoInvalidoNaoECriado() {
+        Game.addGoal("", Stat.FORCA, 10.0, "x", null)
+        Game.addGoal("Algo", Stat.FORCA, 0.0, "x", null)
+        assertTrue(d.goals.isEmpty())
+    }
+
     // ----------------------------------------------------------------- limpeza
 
     @Test

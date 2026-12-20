@@ -46,7 +46,30 @@ data class Quest(
     /** Data (yyyy-MM-dd) em que foi concluída pela última vez. */
     val lastDone: String? = null,
     /** Quest gerada por falhar a Missão Diária. */
-    val penalty: Boolean = false
+    val penalty: Boolean = false,
+    /** Quantas vezes precisa ser feita (ex.: encher a garrafa 4 vezes). Cada vez dá o XP da dificuldade. */
+    val times: Int = 1,
+    /** Quantas vezes já foi feita (no dia, se for diária). */
+    val doneCount: Int = 0,
+    /** Dia do contador acima (para zerar as diárias no dia seguinte). */
+    val countDate: String? = null
+)
+
+/** Objetivo de longo prazo: uma meta com número (ex.: ler 12 livros, guardar R$ 5.000). */
+@Serializable
+data class Goal(
+    val id: Long,
+    val title: String,
+    val stat: Stat,
+    val target: Double,
+    val unit: String,
+    val current: Double = 0.0,
+    /** Prazo opcional (yyyy-MM-dd). */
+    val deadline: String? = null,
+    /** Quantos marcos de 25% já deram XP (0 a 3). */
+    val milestones: Int = 0,
+    /** Dia em que foi concluído. */
+    val doneOn: String? = null
 )
 
 @Serializable
@@ -504,7 +527,8 @@ data class GameData(
     val pendingTx: List<PendingTx> = emptyList(),
     /** Quantos registros antigos estão no arquivo histórico (fora deste arquivo principal). */
     val archivedTx: Int = 0,
-    val archivedMeals: Int = 0
+    val archivedMeals: Int = 0,
+    val goals: List<Goal> = emptyList()
 )
 
 

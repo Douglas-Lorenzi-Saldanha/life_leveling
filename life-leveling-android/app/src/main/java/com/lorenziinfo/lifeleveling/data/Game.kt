@@ -428,12 +428,24 @@ object Game {
     fun isDone(q: Quest): Boolean =
         if (q.daily) q.lastDone == today() else q.lastDone != null
 
+    /** Quantas vezes a quest já foi feita (para quests que repetem, como "encher a garrafa 4x"). */
+    fun questCount(q: Quest): Int = when {
+        isDone(q) -> q.times.coerceAtLeast(1)
+        q.daily && q.countDate != today() -> 0
+        else -> q.doneCount
+    }
+
     fun completeQuest(id: Long) = act("quest") { d0 ->
         val q = d0.quests.find { it.id == id } ?: return@act d0
         if (isDone(q)) return@act d0
         val t = today()
-        var d = d0.copy(quests = d0.quests.map { if (it.id == id) it.copy(lastDone = t) else it })
-        d = gainXp(d, q.difficulty.xp, q.stat, "Quest: ${q.title}")
+        val count = questCount(q) + 1
+        val finished = count >= q.times
+        var d = d0.copy(quests = d0.quests.map {
+            if (it.id == id) it.copy(doneCount = count, countDate = t, lastDone = if (finished) t else it.lastDone) else it
+        })
+        d = gainXp(d, q.difficulty.xp, q.stat, if (q.times > 1) "Quest: ${q.title} ($count/${q.times})" else "Quest: ${q.title}")
+        if (!finished) return@act d
 
         val daily = d.quests.filter { it.daily }
         if (q.daily && daily.isNotEmpty() && daily.all { it.lastDone == t } && d.lastDailyClear != t) {
@@ -454,9 +466,61 @@ object Game {
         d
     }
 
-    fun addQuest(title: String, stat: Stat, difficulty: Difficulty, daily: Boolean) = update { d ->
+    fun addQuest(title: String, stat: Stat, difficulty: Difficulty, daily: Boolean, times: Int = 1) = update { d ->
         if (title.isBlank()) return@update d
-        d.copy(quests = d.quests + Quest(nextId(), title.trim(), stat, difficulty, daily))
+        d.copy(quests = d.quests + Quest(nextId(), title.trim(), stat, difficulty, daily, times = times.coerceIn(1, 20)))
+    }
+
+    /** Corrige uma quest (nome, atributo, dificuldade, repetições). O progresso de hoje é mantido. */
+    fun editQuest(q: Quest) = update { d ->
+        if (q.title.isBlank()) return@update d
+        d.copy(quests = d.quests.map { if (it.id == q.id) q.copy(title = q.title.trim(), times = q.times.coerceIn(1, 20)) else it })
+    }
+
+    /** Cria uma cópia da quest logo abaixo da original, ainda não feita. */
+    fun duplicateQuest(id: Long) = update { d ->
+        val i = d.quests.indexOfFirst { it.id == id }
+        if (i < 0) return@update d
+        val copy = d.quests[i].copy(id = nextId(), lastDone = null, doneCount = 0, countDate = null, penalty = false)
+        d.copy(quests = d.quests.toMutableList().apply { add(i + 1, copy) })
+    }
+
+    // ---- objetivos de longo prazo
+
+    const val GOAL_XP = 300
+    const val GOAL_MILESTONE_XP = 25
+
+    fun addGoal(title: String, stat: Stat, target: Double, unit: String, deadline: String?) = update { d ->
+        if (title.isBlank() || target <= 0) return@update d
+        d.copy(goals = d.goals + Goal(nextId(), title.trim(), stat, target, unit.trim(), deadline = deadline))
+    }
+
+    fun editGoal(g: Goal) = update { d ->
+        if (g.title.isBlank() || g.target <= 0) return@update d
+        d.copy(goals = d.goals.map { if (it.id == g.id) g.copy(title = g.title.trim(), unit = g.unit.trim()) else it })
+    }
+
+    fun deleteGoal(id: Long) = act("objetivo") { d -> d.copy(goals = d.goals.filterNot { it.id == id }) }
+
+    /** Avança (ou corrige) o progresso. Cada 25% dá XP; chegar a 100% dá o prêmio grande. */
+    fun setGoalProgress(id: Long, value: Double) = act("progresso") { d0 ->
+        val g = d0.goals.find { it.id == id } ?: return@act d0
+        if (g.doneOn != null) return@act d0
+        val v = value.coerceIn(0.0, g.target * 10)
+        var d = d0
+        var updated = g.copy(current = v)
+        val reached = (((v / g.target) * 4).toInt()).coerceIn(0, 3)
+        if (reached > g.milestones && v < g.target) {
+            repeat(reached - g.milestones) { d = gainXp(d, GOAL_MILESTONE_XP, g.stat, "Objetivo ${g.title}: marco de ${(g.milestones + it + 1) * 25}%") }
+            updated = updated.copy(milestones = reached)
+        }
+        if (v >= g.target) {
+            updated = updated.copy(doneOn = today(), milestones = 3)
+            d = gainXp(d, GOAL_XP, g.stat, "OBJETIVO CONCLUÍDO: ${g.title}")
+            d = d.copy(crystals = d.crystals + 50)
+            notify("🏆 Objetivo concluído: ${g.title}! +$GOAL_XP XP e +50 💎")
+        }
+        d.copy(goals = d.goals.map { if (it.id == id) updated else it })
     }
 
     fun deleteQuest(id: Long) = update { d -> d.copy(quests = d.quests.filterNot { it.id == id }) }

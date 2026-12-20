@@ -29,12 +29,15 @@ import com.lorenziinfo.lifeleveling.data.Difficulty
 import com.lorenziinfo.lifeleveling.data.Game
 import com.lorenziinfo.lifeleveling.data.Quest
 import com.lorenziinfo.lifeleveling.data.Stat
+import com.lorenziinfo.lifeleveling.data.Templates
 
 @Composable
 fun QuestsScreen(onOpenTimer: () -> Unit) {
     val d = Game.data
     var creating by remember { mutableStateOf(false) }
     var toDelete by remember { mutableStateOf<Quest?>(null) }
+    var options by remember { mutableStateOf<Quest?>(null) }
+    var editing by remember { mutableStateOf<Quest?>(null) }
     var showDone by remember { mutableStateOf(false) }
     var newHabit by remember { mutableStateOf(false) }
     var editHabits by remember { mutableStateOf(false) }
@@ -75,14 +78,7 @@ fun QuestsScreen(onOpenTimer: () -> Unit) {
             ProgressBar(if (daily.isEmpty()) 0f else dailyDone.toFloat() / daily.size, color = Sys.Green)
             Spacer(Modifier.height(6.dp))
             daily.forEach { q ->
-                TaskRow(
-                    title = q.title,
-                    subtitle = "${q.stat.short} · Rank ${q.difficulty.label}",
-                    done = Game.isDone(q),
-                    badge = "+${q.difficulty.xp} XP",
-                    onCheck = { Game.completeQuest(q.id) },
-                    onDelete = { toDelete = q }
-                )
+                QuestRow(q, short = true) { options = q }
             }
             Spacer(Modifier.height(6.dp))
             if (clearedToday) {
@@ -99,14 +95,7 @@ fun QuestsScreen(onOpenTimer: () -> Unit) {
         SystemPanel(title = "QUESTS") {
             if (pending.isEmpty()) SectionHint("Nenhuma quest ativa. Crie uma abaixo.")
             pending.forEach { q ->
-                TaskRow(
-                    title = q.title,
-                    subtitle = "${q.stat.label} · Rank ${q.difficulty.label}",
-                    done = false,
-                    badge = "+${q.difficulty.xp} XP",
-                    onCheck = { Game.completeQuest(q.id) },
-                    onDelete = { toDelete = q }
-                )
+                QuestRow(q, short = false) { options = q }
             }
             if (finished.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
@@ -118,11 +107,13 @@ fun QuestsScreen(onOpenTimer: () -> Unit) {
                 if (showDone) finished.forEach { q ->
                     TaskRow(
                         title = q.title, subtitle = null, done = true,
-                        onCheck = {}, onDelete = { toDelete = q }
+                        onCheck = {}, onDelete = { options = q }, actionIcon = "⋯"
                     )
                 }
             }
         }
+
+        GoalsPanel()
 
         SystemPanel(title = "HÁBITOS RUINS", accent = Sys.Red) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -154,11 +145,31 @@ fun QuestsScreen(onOpenTimer: () -> Unit) {
             SysButton("+ Nova quest", Modifier.weight(1f), filled = true) { creating = true }
             SysButton("⏱ Timer", Modifier.weight(1f)) { onOpenTimer() }
         }
+        SectionHint("Toque em ⋯ numa quest para editar, duplicar ou apagar.")
         SectionHint("Dica: quests grandes travam. Quebre em pedaços que caibam num bloco de 25 minutos.")
         SectionHint("Mantenha a Missão Diária curta: 3 itens que você cumpre valem mais que 5 que você abandona.")
     }
 
-    if (creating) NewQuestDialog(onDismiss = { creating = false })
+    if (creating) QuestDialog(null, onDismiss = { creating = false })
+    editing?.let { q -> QuestDialog(q, onDismiss = { editing = null }) }
+    options?.let { q ->
+        AlertDialog(
+            onDismissRequest = { options = null },
+            containerColor = Sys.PanelDark,
+            title = { Text(q.title, color = Sys.Text) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SysButton("✎ Editar", Modifier.fillMaxWidth()) { editing = q; options = null }
+                    SysButton("⧉ Duplicar", Modifier.fillMaxWidth()) {
+                        Game.duplicateQuest(q.id); Game.notify("Quest duplicada."); options = null
+                    }
+                    SysButton("✕ Apagar", Modifier.fillMaxWidth(), color = Sys.Red) { toDelete = q; options = null }
+                    if (q.times <= 1 && !q.penalty) SectionHint("Precisa fazer várias vezes? Em Editar, use \"Quantas vezes\" (ex.: encher a garrafa 4x) em vez de duplicar.")
+                }
+            },
+            confirmButton = { TextButton(onClick = { options = null }) { Text("Fechar", color = Sys.Muted) } }
+        )
+    }
     if (newHabit) NewHabitDialog(onDismiss = { newHabit = false })
 
     toDelete?.let { q ->
@@ -173,19 +184,45 @@ fun QuestsScreen(onOpenTimer: () -> Unit) {
     }
 }
 
+/** Linha de quest: mostra o contador quando ela repete (ex.: 2/4) e o menu ⋯. */
 @Composable
-private fun NewQuestDialog(onDismiss: () -> Unit) {
-    var title by remember { mutableStateOf("") }
-    var stat by remember { mutableStateOf(Stat.DISCIPLINA) }
-    var difficulty by remember { mutableStateOf(Difficulty.D) }
-    var daily by remember { mutableStateOf(false) }
+private fun QuestRow(q: Quest, short: Boolean, onMore: () -> Unit) {
+    val count = Game.questCount(q)
+    val base = if (short) "${q.stat.short} · Rank ${q.difficulty.label}" else "${q.stat.label} · Rank ${q.difficulty.label}"
+    TaskRow(
+        title = if (q.times > 1) "${q.title}  ($count/${q.times})" else q.title,
+        subtitle = if (q.times > 1) "$base · toque a cada vez" else base,
+        done = Game.isDone(q),
+        badge = "+${q.difficulty.xp} XP",
+        onCheck = { Game.completeQuest(q.id) },
+        onDelete = onMore,
+        actionIcon = "⋯"
+    )
+    if (q.times > 1 && !Game.isDone(q)) {
+        ProgressBar(count.toFloat() / q.times, height = 4, color = Sys.Blue)
+    }
+}
+
+/** Criar (quest = null) ou editar uma quest. */
+@Composable
+private fun QuestDialog(quest: Quest?, onDismiss: () -> Unit) {
+    var title by remember { mutableStateOf(quest?.title ?: "") }
+    var stat by remember { mutableStateOf(quest?.stat ?: Stat.DISCIPLINA) }
+    var difficulty by remember { mutableStateOf(quest?.difficulty ?: Difficulty.D) }
+    var daily by remember { mutableStateOf(quest?.daily ?: false) }
+    var times by remember { mutableStateOf(quest?.times ?: 1) }
+    var templates by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Sys.PanelDark,
-        title = { Text("Nova quest", color = Sys.Blue) },
+        title = { Text(if (quest == null) "Nova quest" else "Editar quest", color = Sys.Blue) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (quest == null) {
+                    SysButton("📦 Modelos prontos", Modifier.fillMaxWidth(), color = Sys.Gold) { templates = true }
+                    Spacer(Modifier.height(10.dp))
+                }
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
@@ -206,22 +243,76 @@ private fun NewQuestDialog(onDismiss: () -> Unit) {
                     }
                 }
                 Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Repetir todo dia", color = Sys.Text)
-                        Text("Entra na Missão Diária", color = Sys.Muted, fontSize = 12.sp)
+                Stepper("Quantas vezes", times, "x", min = 1, max = 20) { times = it }
+                Text(
+                    if (times > 1) "Cada vez vale +${difficulty.xp} XP (total ${difficulty.xp * times} XP). Conclui na ${times}ª."
+                    else "Para tarefas que se repetem no dia, como encher a garrafa de água.",
+                    color = Sys.Muted, fontSize = 12.sp
+                )
+                if (quest?.penalty != true) {
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Repetir todo dia", color = Sys.Text)
+                            Text("Entra na Missão Diária", color = Sys.Muted, fontSize = 12.sp)
+                        }
+                        SysSwitch(checked = daily, onCheckedChange = { daily = it })
                     }
-                    SysSwitch(checked = daily, onCheckedChange = { daily = it })
                 }
             }
         },
         confirmButton = {
             TextButton(
                 enabled = title.isNotBlank(),
-                onClick = { Game.addQuest(title, stat, difficulty, daily); onDismiss() }
-            ) { Text("Criar", color = Sys.Blue) }
+                onClick = {
+                    if (quest == null) Game.addQuest(title, stat, difficulty, daily, times)
+                    else Game.editQuest(quest.copy(title = title, stat = stat, difficulty = difficulty, daily = daily, times = times))
+                    onDismiss()
+                }
+            ) { Text(if (quest == null) "Criar" else "Salvar", color = Sys.Blue) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar", color = Sys.Muted) } }
+    )
+
+    if (templates) QuestTemplatesDialog(onDismiss = { templates = false; onDismiss() })
+}
+
+/** Biblioteca de quests prontas: toque para adicionar (dá para adicionar várias). */
+@Composable
+private fun QuestTemplatesDialog(onDismiss: () -> Unit) {
+    var cat by remember { mutableStateOf(0) }
+    val existing = Game.data.quests.map { it.title }.toSet()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Sys.PanelDark,
+        title = { Text("Modelos de quest", color = Sys.Gold) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                FlowChips {
+                    Templates.quests.forEachIndexed { i, c -> Chip("${c.icon} ${c.name}", cat == i, color = Sys.Gold) { cat = i } }
+                }
+                Spacer(Modifier.height(6.dp))
+                Templates.quests[cat].items.forEach { t ->
+                    val added = t.title in existing
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text(if (t.times > 1) "${t.title} (${t.times}x)" else t.title, color = Sys.Text, fontSize = 14.sp)
+                            Text(
+                                "${t.stat.short} · Rank ${t.difficulty.label} · " + (if (t.daily) "diária" else "avulsa"),
+                                color = Sys.Muted, fontSize = 11.sp
+                            )
+                        }
+                        if (added) Text("✓ já tem", color = Sys.Green, fontSize = 12.sp)
+                        else SysButton("+", color = Sys.Gold) {
+                            Game.addQuest(t.title, t.stat, t.difficulty, t.daily, t.times)
+                            Game.notify("Quest adicionada: ${t.title}")
+                        }
+                    }
+                }
+                SectionHint("Depois de adicionar, toque em ⋯ na quest para ajustar.")
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Pronto", color = Sys.Blue) } }
     )
 }
 

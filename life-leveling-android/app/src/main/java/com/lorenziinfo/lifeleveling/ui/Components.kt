@@ -221,7 +221,8 @@ fun TaskRow(
     subtitleColor: Color = Sys.Muted,
     locked: Boolean = false,
     onCheck: () -> Unit,
-    onDelete: (() -> Unit)? = null
+    onDelete: (() -> Unit)? = null,
+    actionIcon: String = "✕"
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -262,7 +263,7 @@ fun TaskRow(
         }
         if (onDelete != null) {
             Text(
-                "✕",
+                actionIcon,
                 color = Sys.Muted,
                 fontSize = 16.sp,
                 modifier = Modifier
