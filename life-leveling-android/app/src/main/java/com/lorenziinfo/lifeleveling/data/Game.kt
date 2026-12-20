@@ -1055,9 +1055,31 @@ object Game {
 
     fun saveDietProfile(p: DietProfile) = update { d -> d.copy(dietProfile = p) }
 
-    fun saveFood(name: String, kcal: Int) = update { d ->
+    fun saveFood(name: String, kcal: Int, protein: Int = 0) = update { d ->
         if (name.isBlank() || d.savedFoods.any { it.name.equals(name.trim(), true) }) d
-        else d.copy(savedFoods = d.savedFoods + SavedFood(nextId(), name.trim(), kcal))
+        else d.copy(savedFoods = d.savedFoods + SavedFood(nextId(), name.trim(), kcal, protein))
+    }
+
+    fun proteinToday(): Int = data.meals.filter { it.date == today() }.sumOf { it.protein }
+
+    /**
+     * Meta de proteína (g/dia). Usa o peso-meta (ou, com sobrepeso, o peso de IMC 25)
+     * para não superestimar: emagrecer 1,6 g/kg, manter 1,2 g/kg, ganhar massa 1,8 g/kg.
+     */
+    fun proteinTarget(d: GameData = data): Int? {
+        val current = d.weights.lastOrNull()?.kg ?: return null
+        val h = d.dietProfile.heightCm / 100.0
+        val base = when {
+            d.weightGoal > 0 -> d.weightGoal
+            h > 1.0 -> minOf(current, 25 * h * h)
+            else -> current
+        }
+        val factor = when (d.dietProfile.goal) {
+            DietGoal.EMAGRECER -> 1.6
+            DietGoal.MANTER -> 1.2
+            DietGoal.GANHAR -> 1.8
+        }
+        return Math.round(base * factor).toInt()
     }
 
     fun deleteFood(id: Long) = update { d -> d.copy(savedFoods = d.savedFoods.filterNot { it.id == id }) }
@@ -1135,8 +1157,8 @@ object Game {
 
     fun setWaterGoal(goal: Int) = update { d -> d.copy(waterGoal = goal.coerceIn(1, 20)) }
 
-    fun addMeal(type: MealType, description: String, healthy: Boolean, kcal: Int = 0) = act("refeição") { d0 ->
-        val m = Meal(nextId(), today(), type, description.trim(), healthy, kcal.coerceAtLeast(0))
+    fun addMeal(type: MealType, description: String, healthy: Boolean, kcal: Int = 0, protein: Int = 0) = act("refeição") { d0 ->
+        val m = Meal(nextId(), today(), type, description.trim(), healthy, kcal.coerceAtLeast(0), protein.coerceAtLeast(0))
         val d = d0.copy(meals = listOf(m) + d0.meals)
         if (healthy) gainXp(d, 10, Stat.VITALIDADE, "Refeição de verdade: ${type.label}")
         else gainXp(d, 2, Stat.DISCIPLINA, "Registro honesto: ${type.label}")

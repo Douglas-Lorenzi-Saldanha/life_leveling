@@ -82,6 +82,10 @@ O MIUI costuma matar apps em segundo plano. Para o aviso do timer tocar com a te
 | Jejum concluído | +30 XP (protocolos de 12 a 18 h) |
 | Meta de passos (relógio) | +20 XP |
 | Prestígio | no nível 100: volta ao 1, mantém atributos e ganha +10% de XP para sempre |
+| Cristais 💎 | 1 a cada 5 XP; trocados na Loja por recompensas reais que você define |
+| Escudo 🛡 | 1 a cada 7 dias de sequência (ou 150 💎); protege a sequência num dia perdido (máx. 3) |
+| HP | hábitos ruins tiram HP; cada 10 XP recupera 1 HP; Missão Diária +20 HP; HP zerado = penalidade e -50 💎 |
+| Modo foco rígido | sair do app durante o foco (com a tela ligada) por mais de 10 s faz o bloco falhar |
 | Lembrete | notificação diária (padrão 19:30) se a Missão Diária estiver pendente |
 
 Atributos: **Força** (musculação), **Agilidade** (muay thai), **Vitalidade** (cardio e saúde),

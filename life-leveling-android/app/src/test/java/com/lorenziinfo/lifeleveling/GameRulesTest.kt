@@ -278,4 +278,18 @@ class GameRulesTest {
         assertNull(Game.budgetAlert(100.0, 200.0, 1000))
         assertNull(Game.budgetAlert(100.0, 2000.0, 0))
     }
+
+    // ----------------------------------------------------------------- proteína
+
+    @Test
+    fun metaDeProteinaUsaPesoSaudavel() {
+        // 169 cm, 122 kg, sem meta de peso: usa o peso de IMC 25 (~71,4 kg) x 1,6 = 114 g
+        val d = GameData(
+            weights = listOf(com.lorenziinfo.lifeleveling.data.WeightEntry("2026-12-19", 122.0)),
+            dietProfile = com.lorenziinfo.lifeleveling.data.DietProfile(heightCm = 169)
+        )
+        assertEquals(114, Game.proteinTarget(d))
+        // com meta de 90 kg: 90 x 1,6 = 144 g
+        assertEquals(144, Game.proteinTarget(d.copy(weightGoal = 90.0)))
+    }
 }

@@ -67,6 +67,9 @@ fun DietScreen() {
     var mealType by remember { mutableStateOf(MealType.ALMOCO) }
     var mealDesc by remember { mutableStateOf("") }
     var mealKcal by remember { mutableStateOf("") }
+    var mealProtein by remember { mutableStateOf("") }
+    var product by remember { mutableStateOf<com.lorenziinfo.lifeleveling.food.FoodLookup.Product?>(null) }
+    var searching by remember { mutableStateOf(false) }
     var healthy by remember { mutableStateOf(true) }
     var saveAsFood by remember { mutableStateOf(false) }
     var fastHours by remember { mutableStateOf(14) }
@@ -159,6 +162,16 @@ fun DietScreen() {
                     color = Sys.Muted, fontSize = 11.sp, fontFamily = FontFamily.Monospace
                 )
                 SectionHint("TMB (taxa metabólica basal) é o que seu corpo gasta parado. A meta nunca fica abaixo dela, por segurança.")
+                Game.proteinTarget()?.let { pt ->
+                    val pToday = Game.proteinToday()
+                    Spacer(Modifier.height(6.dp))
+                    Row {
+                        Text("Proteína", color = Sys.Text, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text("$pToday / $pt g", color = if (pToday >= pt) Sys.Green else Sys.Blue, fontWeight = FontWeight.Bold)
+                    }
+                    ProgressBar(pToday.toFloat() / pt, color = Sys.Blue)
+                    SectionHint("Proteína segura a fome e preserva o músculo enquanto você emagrece. Fontes: ovo, frango, carne, peixe, leite, iogurte, feijão.")
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (d.calorieDayClosed == today) {
                         Text("Dia fechado ✓", color = Sys.Green, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(top = 10.dp))
@@ -181,9 +194,24 @@ fun DietScreen() {
                         Chip("${f.name} · ${f.kcal}", false, color = Sys.Gold) {
                             mealDesc = f.name
                             mealKcal = f.kcal.toString()
+                            mealProtein = if (f.protein > 0) f.protein.toString() else ""
                         }
                     }
                 }
+            }
+            SysButton(
+                if (searching) "Buscando o produto..." else "📷 Ler código de barras",
+                Modifier.fillMaxWidth(), color = Sys.Gold, enabled = !searching
+            ) {
+                com.lorenziinfo.lifeleveling.food.FoodLookup.scan(context, onCode = { code ->
+                    searching = true
+                    scope.launch {
+                        val p = com.lorenziinfo.lifeleveling.food.FoodLookup.lookup(code)
+                        searching = false
+                        if (p != null) product = p
+                        else Game.notify("Produto não encontrado na base (ou sem internet). Preencha à mão.")
+                    }
+                }, onError = { Game.notify(it) })
             }
             OutlinedTextField(
                 value = mealDesc, onValueChange = { mealDesc = it },
@@ -195,7 +223,13 @@ fun DietScreen() {
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth()
             )
-            SectionHint("Não sabe as calorias? Veja na embalagem ou pesquise \"calorias de ...\". Uma estimativa já ajuda muito.")
+            OutlinedTextField(
+                value = mealProtein, onValueChange = { v -> mealProtein = v.filter { it.isDigit() }.take(3) },
+                label = { Text("Proteína (g, opcional)") }, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.fillMaxWidth()
+            )
+            SectionHint("Não sabe as calorias? Use o código de barras, veja na embalagem ou pesquise \"calorias de ...\".")
             FlowChips {
                 Chip("Comida de verdade", healthy, color = Sys.Green) { healthy = true }
                 Chip("Besteira", !healthy, color = Sys.Orange) { healthy = false }
@@ -203,10 +237,12 @@ fun DietScreen() {
             }
             val kcal = mealKcal.toIntOrNull() ?: 0
             SysButton("Registrar refeição  (+${if (healthy) 10 else 2} XP)", Modifier.fillMaxWidth(), filled = true) {
-                Game.addMeal(mealType, mealDesc, healthy, kcal)
-                if (saveAsFood && mealDesc.isNotBlank() && kcal > 0) Game.saveFood(mealDesc, kcal)
+                val prot = mealProtein.toIntOrNull() ?: 0
+                Game.addMeal(mealType, mealDesc, healthy, kcal, prot)
+                if (saveAsFood && mealDesc.isNotBlank() && kcal > 0) Game.saveFood(mealDesc, kcal, prot)
                 mealDesc = ""
                 mealKcal = ""
+                mealProtein = ""
                 saveAsFood = false
                 if (target != null && Game.kcalToday() > target) {
                     Game.notify("⚠ Você passou da meta de calorias de hoje.")
@@ -219,6 +255,7 @@ fun DietScreen() {
                         title = m.type.label + if (m.description.isNotBlank()) ": ${m.description}" else "",
                         subtitle = listOf(
                             if (m.kcal > 0) "${m.kcal} kcal" else "",
+                            if (m.protein > 0) "${m.protein} g proteína" else "",
                             if (m.healthy) "comida de verdade" else "besteira"
                         ).filter { it.isNotBlank() }.joinToString(" · "),
                         subtitleColor = if (m.healthy) Sys.Green else Sys.Orange,
@@ -438,6 +475,14 @@ fun DietScreen() {
     }
 
     if (profileOpen) DietProfileDialog(d.dietProfile, onDismiss = { profileOpen = false })
+    product?.let { p ->
+        ProductDialog(p, onDismiss = { product = null }) { desc, kcal, prot ->
+            mealDesc = desc
+            mealKcal = kcal.toString()
+            mealProtein = if (prot > 0) prot.toString() else ""
+            product = null
+        }
+    }
 }
 
 @Composable
@@ -549,4 +594,34 @@ private fun WeightChart(entries: List<WeightEntry>, goal: Double) {
         if (goal > 0) Text("- - meta", color = Sys.Gold, fontSize = 11.sp, modifier = Modifier.weight(1f))
         Text(shortDateBr(entries.last().date), color = Sys.Muted, fontSize = 11.sp)
     }
+}
+
+/** Produto lido pelo código de barras: escolhe a quantidade e calcula calorias e proteína. */
+@Composable
+private fun ProductDialog(
+    p: com.lorenziinfo.lifeleveling.food.FoodLookup.Product,
+    onDismiss: () -> Unit,
+    onUse: (String, Int, Int) -> Unit
+) {
+    var grams by remember { mutableStateOf((p.servingGrams ?: 100.0).toInt().coerceIn(5, 2000)) }
+    val kcal = Math.round(p.kcalPer100 * grams / 100).toInt()
+    val prot = Math.round(p.proteinPer100 * grams / 100).toInt()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Sys.PanelDark,
+        title = { Text(p.name, color = Sys.Gold) },
+        text = {
+            Column {
+                Text("Por 100 g: ${p.kcalPer100.toInt()} kcal · ${"%.1f".format(p.proteinPer100)} g proteína", color = Sys.Muted, fontSize = 12.sp)
+                p.servingGrams?.let { Text("Porção da embalagem: ${it.toInt()} g", color = Sys.Muted, fontSize = 12.sp) }
+                Spacer(Modifier.height(10.dp))
+                Stepper("Quanto comeu", grams, "g", min = 5, max = 2000, step = 5) { grams = it }
+                Spacer(Modifier.height(10.dp))
+                Text("$kcal kcal · $prot g proteína", color = Sys.Text, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                SectionHint("Dados do Open Food Facts (base aberta). Confira com a embalagem se algo parecer estranho.")
+            }
+        },
+        confirmButton = { TextButton(onClick = { onUse("${p.name} ($grams g)", kcal, prot) }) { Text("Usar", color = Sys.Gold) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar", color = Sys.Muted) } }
+    )
 }

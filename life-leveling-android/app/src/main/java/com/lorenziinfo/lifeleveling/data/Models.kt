@@ -220,7 +220,9 @@ data class Meal(
     val description: String = "",
     /** true = comida de verdade; false = besteira. */
     val healthy: Boolean,
-    val kcal: Int = 0
+    val kcal: Int = 0,
+    /** Proteína em gramas. */
+    val protein: Int = 0
 )
 
 @Serializable
@@ -255,7 +257,7 @@ data class DietProfile(
 )
 
 @Serializable
-data class SavedFood(val id: Long, val name: String, val kcal: Int)
+data class SavedFood(val id: Long, val name: String, val kcal: Int, val protein: Int = 0)
 
 @Serializable
 data class Fast(
