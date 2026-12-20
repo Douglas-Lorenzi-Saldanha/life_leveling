@@ -453,7 +453,7 @@ object Game {
 
     /** Dias desde a última vez que a tarefa foi feita (null = nunca feita). */
     fun daysSince(task: CleanTask): Int? =
-        task.lastDone?.let { ChronoUnit.DAYS.between(LocalDate.parse(it), LocalDate.now()).toInt() }
+        task.lastDone?.let { s -> runCatching { ChronoUnit.DAYS.between(LocalDate.parse(s), LocalDate.now()).toInt() }.getOrNull() }
 
     /** Quantos dias faltam para vencer (negativo = vencida há X dias). null = nunca feita. */
     fun dueIn(task: CleanTask): Int? = daysSince(task)?.let { task.everyDays - it }

@@ -119,7 +119,7 @@ fun ProgressBar(progress: Float, modifier: Modifier = Modifier, color: Color = S
     ) {
         Box(
             Modifier
-                .fillMaxWidth(progress.coerceIn(0f, 1f))
+                .fillMaxWidth(if (progress.isNaN()) 0f else progress.coerceIn(0f, 1f))
                 .height(height.dp)
                 .background(color)
         )

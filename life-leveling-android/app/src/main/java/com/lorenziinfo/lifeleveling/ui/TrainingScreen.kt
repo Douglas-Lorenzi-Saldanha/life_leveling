@@ -449,7 +449,7 @@ private fun LiftChart(exercise: String) {
     val accent = Sys.Gold
     val grid = Sys.BlueDim
     val min = points.minOf { it.second } * 0.95
-    val max = points.maxOf { it.second } * 1.05
+    val max = (points.maxOf { it.second } * 1.05).let { if (it - min < 0.5) min + 1.0 else it }
     androidx.compose.foundation.Canvas(
         Modifier
             .fillMaxWidth()
