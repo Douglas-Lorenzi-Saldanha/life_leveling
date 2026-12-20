@@ -21,13 +21,12 @@ object PhotoFilters {
         ANIME("Anime", "Contorno de traço e cores lisas e vivas"),
         SISTEMA("Sistema", "Iluminado pela luz azul da janela do Sistema"),
         MONARCA("Monarca", "Sombras roxas e contorno forte"),
-        MANGA("Mangá", "Preto e branco com retícula, como página impressa"),
-        ANIME_IA("Anime IA", "Inteligência artificial redesenha como anime (alguns segundos)")
+        MANGA("Mangá", "Preto e branco com retícula, como página impressa")
     }
 
     const val SIZE = 512
 
-    /** Aplica o estilo (exceto o de IA, que fica em [AnimeAI]). */
+    /** Aplica o estilo escolhido. */
     fun apply(src: Bitmap, style: Style): Bitmap {
         val bmp = Bitmap.createScaledBitmap(src, SIZE, SIZE, true)
         if (style == Style.ORIGINAL) return bmp

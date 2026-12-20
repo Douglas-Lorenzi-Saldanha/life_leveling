@@ -222,13 +222,7 @@ fun AvatarStyleDialog(onDismiss: () -> Unit) {
         cache[style]?.let { result = it; return@LaunchedEffect }
         busy = true
         val bmp = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            runCatching {
-                if (style == com.lorenziinfo.lifeleveling.photo.PhotoFilters.Style.ANIME_IA) {
-                    com.lorenziinfo.lifeleveling.photo.AnimeAI.stylize(context, src)
-                } else {
-                    com.lorenziinfo.lifeleveling.photo.PhotoFilters.apply(src, style)
-                }
-            }.getOrNull()
+            runCatching { com.lorenziinfo.lifeleveling.photo.PhotoFilters.apply(src, style) }.getOrNull()
         }
         busy = false
         if (bmp != null) {
@@ -270,22 +264,16 @@ fun AvatarStyleDialog(onDismiss: () -> Unit) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             androidx.compose.material3.CircularProgressIndicator(color = Sys.Blue)
                             androidx.compose.foundation.layout.Spacer(Modifier.size(8.dp))
-                            Text(
-                                if (style == com.lorenziinfo.lifeleveling.photo.PhotoFilters.Style.ANIME_IA) "A IA está desenhando..." else "Aplicando estilo...",
-                                color = Sys.Text, fontSize = 13.sp
-                            )
+                            Text("Aplicando estilo...", color = Sys.Text, fontSize = 13.sp)
                         }
                     }
                 }
             }
             androidx.compose.foundation.layout.Spacer(Modifier.size(10.dp))
             FlowChips {
-                styles.forEach { s -> Chip(s.label, style == s, color = if (s.name == "ANIME_IA") Sys.Gold else Sys.Blue) { if (!busy) style = s } }
+                styles.forEach { s -> Chip(s.label, style == s) { if (!busy) style = s } }
             }
             Text(style.description, color = Sys.Muted, fontSize = 12.sp)
-            if (style == com.lorenziinfo.lifeleveling.photo.PhotoFilters.Style.ANIME_IA) {
-                Text("Funciona melhor com selfie de frente e bem iluminada. Tudo roda no celular: a foto não sai do aparelho.", color = Sys.Muted, fontSize = 11.sp)
-            }
             androidx.compose.foundation.layout.Spacer(Modifier.size(12.dp))
             SysButton("Usar este estilo", Modifier.fillMaxWidth().padding(bottom = 8.dp), filled = true, enabled = !busy && result != null) {
                 val img = result
