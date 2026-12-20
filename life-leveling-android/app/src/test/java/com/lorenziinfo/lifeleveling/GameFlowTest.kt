@@ -188,7 +188,10 @@ class GameFlowTest {
         Game.setGoalProgress(id, 12.0)                // concluído
         assertEquals(2 * Game.GOAL_MILESTONE_XP + Game.GOAL_XP, d.player.totalXp)
         assertNotNull(d.goals.first().doneOn)
-        assertEquals(50, d.crystals)
+        // 50 💎 do prêmio + os Cristais normais do XP (1 a cada 5 XP)
+        val xpTotal = 2 * Game.GOAL_MILESTONE_XP + Game.GOAL_XP
+        assertEquals(50 + 2 * Game.crystalsFor(Game.GOAL_MILESTONE_XP) + Game.crystalsFor(Game.GOAL_XP), d.crystals)
+        assertTrue(xpTotal > 0)
         Game.setGoalProgress(id, 13.0)                // concluído não muda mais
         assertEquals(12.0, d.goals.first().current, 0.001)
     }
