@@ -144,6 +144,7 @@ class GameRulesTest {
 
     @Test
     fun boasVindasNaoDaXp() {
+        Game.setDataForTest(GameData()) // começa zerado, como numa instalação nova
         Game.completeOnboarding(
             "Teste", com.lorenziinfo.lifeleveling.data.DietProfile(), 100.0, careerTheme = true, theme = "SISTEMA"
         )
