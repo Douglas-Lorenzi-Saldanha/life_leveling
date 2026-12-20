@@ -222,7 +222,7 @@ fun Game.mealPrepDone() = act("marmita") { d0 ->
 // ------------------------------------------------- progresso do peso
 
 
-internal fun Game.weightProgress(weights: List<WeightEntry>, goal: Double, today: LocalDate): WeightProgress? {
+internal fun Game.weightProgress(weights: List<WeightEntry>, goal: Double, today: LocalDate): Game.WeightProgress? {
     val ws = weights.sortedBy { it.date }
     if (ws.isEmpty()) return null
     val start = ws.first()
@@ -253,7 +253,7 @@ internal fun Game.weightProgress(weights: List<WeightEntry>, goal: Double, today
         } else null
     } else null
 
-    return WeightProgress(
+    return Game.WeightProgress(
         start = start, current = current, lowest = ws.minBy { it.kg },
         change = current.kg - start.kg, goalFraction = fraction,
         weeklyRate = rate, eta = eta, goalReachedOn = reached
