@@ -83,8 +83,23 @@ def find(text, exact=False):
     return None
 
 
+def visible_texts():
+    root = dump()
+    if root is None:
+        return []
+    return [t for n in root.iter("node") for t in [n.get("text") or n.get("content-desc") or ""] if t.strip()]
+
+
+def hide_keyboard():
+    out = adb("shell", "dumpsys", "input_method").stdout
+    if "mInputShown=true" in out:
+        adb("shell", "input", "keyevent", "4")
+        time.sleep(1)
+
+
 def tap(text, wait=15, exact=False, required=True):
     end = time.time() + wait
+    tries = 0
     while time.time() < end:
         check()
         pos = find(text, exact)
@@ -92,9 +107,14 @@ def tap(text, wait=15, exact=False, required=True):
             adb("shell", "input", "tap", str(pos[0]), str(pos[1]))
             time.sleep(1.5)
             return True
+        tries += 1
+        if tries % 2 == 0:  # pode estar abaixo da dobra: rola um pouco
+            w, h = screen_size()
+            adb("shell", "input", "swipe", str(w // 2), str(int(h * 0.7)), str(w // 2), str(int(h * 0.35)), "300")
         time.sleep(1)
     if required:
         shot("erro_" + text[:20])
+        print("Textos visíveis na tela:", visible_texts(), flush=True)
         fail(f'não achei "{text}" na tela')
     return False
 
@@ -153,8 +173,8 @@ def main():
     tap("Pular por agora")
     tap("Nome do Jogador")
     adb("shell", "input", "text", "Robo")
-    adb("shell", "input", "keyevent", "111")  # fecha o teclado (ESC)
     time.sleep(1)
+    hide_keyboard()
     shot("01_registro")
     tap("Próximo")
     tap("Próximo")
