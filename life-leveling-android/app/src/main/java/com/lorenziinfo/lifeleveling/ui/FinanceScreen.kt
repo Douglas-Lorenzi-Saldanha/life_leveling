@@ -70,6 +70,10 @@ fun FinanceScreen() {
     var description by remember { mutableStateOf("") }
     var walletId by remember { mutableStateOf(d.wallets.firstOrNull { it.parentId == null }?.id) }
     var shownTx by remember { mutableStateOf(40) }
+    var confirming by remember { mutableStateOf<com.lorenziinfo.lifeleveling.data.PendingTx?>(null) }
+    var editBudgets by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val listenerOn = androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
 
     Column(
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -95,6 +99,68 @@ fun FinanceScreen() {
             SysButton("+ Conta ou carteira", Modifier.fillMaxWidth(), color = Sys.Gold, filled = true) {
                 walletDialog = Wallet(0, "", WalletKind.BANCO)
             }
+        }
+
+        // ------------------------------------------ lançamentos detectados
+        if (d.pendingTx.isNotEmpty()) {
+            SystemPanel(title = "LANÇAMENTOS DETECTADOS", accent = Sys.Orange) {
+                SectionHint("Vieram das notificações do banco. Confirme ou ignore.")
+                d.pendingTx.forEach { p ->
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 5.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                (if (p.income) "+ " else "− ") + Game.money(p.amount),
+                                color = if (p.income) Sys.Green else Sys.Text, fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                listOf(p.merchant, p.source, java.time.Instant.ofEpochMilli(p.at).atZone(java.time.ZoneId.systemDefault())
+                                    .format(java.time.format.DateTimeFormatter.ofPattern("dd/MM HH:mm"))).filter { it.isNotBlank() }.joinToString(" · "),
+                                color = Sys.Muted, fontSize = 12.sp
+                            )
+                        }
+                        SysButton("✓", color = Sys.Green, filled = true) { confirming = p }
+                        Spacer(Modifier.width(6.dp))
+                        SysButton("✕", color = Sys.Muted) { Game.dismissPending(p.id) }
+                    }
+                }
+            }
+        }
+
+        // ------------------------------------------- registro automático
+        if (!listenerOn || !d.settings.bankReading) {
+            SystemPanel(title = "REGISTRO AUTOMÁTICO", accent = Sys.Muted) {
+                Text("O Sistema pode ler as notificações do Nubank e sugerir os gastos sozinho.", color = Sys.Text, fontSize = 14.sp)
+                SectionHint("Só as notificações do app do Nubank são lidas. Todas as outras são ignoradas na hora. Nada é lançado sem você confirmar, e nada sai do celular.")
+                if (!listenerOn) {
+                    SysButton("Ativar leitura das notificações", Modifier.fillMaxWidth(), filled = true) {
+                        context.startActivity(android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                    }
+                    SectionHint("Na tela que abrir, ative \"Life Leveling\" e volte.")
+                } else {
+                    SysButton("Ligar registro automático", Modifier.fillMaxWidth(), filled = true) { Game.setBankReading(true) }
+                }
+            }
+        }
+
+        // ----------------------------------------------------- orçamento
+        SystemPanel(title = "ORÇAMENTO DO MÊS") {
+            val budgets = d.settings.budgets.filterValues { it > 0 }
+            if (budgets.isEmpty()) SectionHint("Defina quanto quer gastar por categoria. O Sistema avisa aos 80% e quando estourar.")
+            budgets.entries.sortedBy { it.key.ordinal }.forEach { (cat, limitCat) ->
+                val spentCat = Game.categorySpentThisMonth(cat)
+                val ratio = (spentCat / limitCat).toFloat()
+                Row(Modifier.padding(top = 6.dp)) {
+                    Text(cat.label, color = Sys.Text, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    Text("${Game.money(spentCat)} / ${Game.money(limitCat.toDouble())}", color = if (ratio > 1f) Sys.Red else Sys.Muted, fontSize = 12.sp)
+                }
+                ProgressBar(ratio, color = when {
+                    ratio > 1f -> Sys.Red
+                    ratio >= 0.8f -> Sys.Orange
+                    else -> Sys.Green
+                })
+            }
+            Spacer(Modifier.height(8.dp))
+            SysButton(if (budgets.isEmpty()) "Definir orçamentos" else "Editar orçamentos", Modifier.fillMaxWidth()) { editBudgets = true }
         }
 
         // ------------------------------------------------------- pagamentos
@@ -281,6 +347,8 @@ fun FinanceScreen() {
     transferFrom?.let { w -> TransferDialog(w, onDismiss = { transferFrom = null }) }
     billDialog?.let { b -> BillDialog(b, onDismiss = { billDialog = null }) }
     paying?.let { due -> PayDialog(due, onDismiss = { paying = null }) }
+    confirming?.let { p -> ConfirmPendingDialog(p, onDismiss = { confirming = null }) }
+    if (editBudgets) BudgetDialog(onDismiss = { editBudgets = false })
 }
 
 private fun dayLabel(iso: String): String {
@@ -762,5 +830,62 @@ private fun PayDialog(due: BillDue, onDismiss: () -> Unit) {
             }) { Text("Confirmar pagamento", color = Sys.Blue) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar", color = Sys.Muted) } }
+    )
+}
+
+@Composable
+private fun ConfirmPendingDialog(p: com.lorenziinfo.lifeleveling.data.PendingTx, onDismiss: () -> Unit) {
+    var category by remember { mutableStateOf(com.lorenziinfo.lifeleveling.bank.BankNotif.guessCategory(p.merchant)) }
+    var essential by remember { mutableStateOf(category.essential) }
+    var walletId by remember { mutableStateOf(Game.data.wallets.firstOrNull { it.name.contains("nu", ignoreCase = true) }?.id ?: Game.data.wallets.firstOrNull()?.id) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Sys.PanelDark,
+        title = { Text((if (p.income) "Entrada de " else "Gasto de ") + Game.money(p.amount), color = Sys.Blue) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (p.merchant.isNotBlank()) Text(p.merchant, color = Sys.Text, fontWeight = FontWeight.Bold)
+                if (!p.income) {
+                    Spacer(Modifier.height(6.dp))
+                    Text("Categoria", color = Sys.Muted, fontSize = 12.sp)
+                    FlowChips { ExpenseCategory.entries.forEach { c -> Chip(c.label, category == c) { category = c; essential = c.essential } } }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (essential) "Essencial" else "Supérfluo", color = if (essential) Sys.Text else Sys.Orange, modifier = Modifier.weight(1f))
+                        SysSwitch(checked = essential, onCheckedChange = { essential = it })
+                    }
+                }
+                if (Game.data.wallets.isNotEmpty()) {
+                    Text(if (p.income) "Entrou em" else "Saiu de", color = Sys.Muted, fontSize = 12.sp)
+                    FlowChips {
+                        Chip("Nenhuma", walletId == null) { walletId = null }
+                        Game.data.wallets.forEach { w -> Chip("${w.kind.glyph} ${w.name}", walletId == w.id, color = Sys.Gold) { walletId = w.id } }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { Game.confirmPending(p.id, category, essential, walletId); onDismiss() }) { Text("Lançar", color = Sys.Blue) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar", color = Sys.Muted) } }
+    )
+}
+
+@Composable
+private fun BudgetDialog(onDismiss: () -> Unit) {
+    val budgets = Game.data.settings.budgets
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Sys.PanelDark,
+        title = { Text("Orçamento por categoria", color = Sys.Blue) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                SectionHint("Valor por mês. Zero = sem orçamento.")
+                ExpenseCategory.entries.forEach { c ->
+                    Stepper(c.label, budgets[c] ?: 0, "R$", min = 0, max = 5000, step = 50) { Game.setBudget(c, it) }
+                    Spacer(Modifier.height(4.dp))
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Pronto", color = Sys.Blue) } }
     )
 }

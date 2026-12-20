@@ -67,7 +67,22 @@ data class Settings(
     /** O tema muda sozinho conforme o nível (evolução do personagem). */
     val careerTheme: Boolean = true,
     /** Último dia em que a abertura completa foi mostrada. */
-    val lastSplashDate: String = ""
+    val lastSplashDate: String = "",
+    /** Ler notificações do banco para sugerir lançamentos. */
+    val bankReading: Boolean = true,
+    /** Orçamento mensal por categoria (R$). */
+    val budgets: Map<ExpenseCategory, Int> = emptyMap()
+)
+
+/** Lançamento detectado numa notificação do banco, esperando confirmação. */
+@Serializable
+data class PendingTx(
+    val id: Long,
+    val at: Long,
+    val amount: Double,
+    val income: Boolean,
+    val merchant: String,
+    val source: String
 )
 
 /** Recompensa da loja: algo real que você "compra" com Cristais ganhos nas missões. */
@@ -483,5 +498,6 @@ data class GameData(
     /** Dias em que um escudo salvou a sequência. */
     val shieldDays: List<String> = emptyList(),
     val hp: Int = 100,
-    val badHabits: List<BadHabit> = Defaults.badHabits()
+    val badHabits: List<BadHabit> = Defaults.badHabits(),
+    val pendingTx: List<PendingTx> = emptyList()
 )

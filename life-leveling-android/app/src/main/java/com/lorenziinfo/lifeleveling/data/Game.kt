@@ -805,7 +805,25 @@ object Game {
     fun monthIncome(prefix: String): List<Transaction> =
         data.transactions.filter { it.date.startsWith(prefix) && it.income }
 
-    fun addExpense(amount: Double, category: ExpenseCategory, description: String, essential: Boolean, walletId: Long?) = act("gasto") { d0 ->
+    fun addExpense(amount: Double, category: ExpenseCategory, description: String, essential: Boolean, walletId: Long?) {
+        val budget = data.settings.budgets[category] ?: 0
+        val before = categorySpentThisMonth(category)
+        addExpenseInternal(amount, category, description, essential, walletId)
+        when (budgetAlert(before, before + amount, budget)) {
+            "estourou" -> {
+                val msg = "Orçamento de ${category.label} estourado: ${money(before + amount)} de ${money(budget.toDouble())}."
+                notify("⚠ $msg")
+                com.lorenziinfo.lifeleveling.timer.Daily.notify(appContext, 405, "[SISTEMA] Orçamento estourado", msg)
+            }
+            "80" -> {
+                val msg = "Você já usou 80% do orçamento de ${category.label}: ${money(before + amount)} de ${money(budget.toDouble())}."
+                notify("⚠ $msg")
+                com.lorenziinfo.lifeleveling.timer.Daily.notify(appContext, 405, "[SISTEMA] Orçamento quase no limite", msg)
+            }
+        }
+    }
+
+    private fun addExpenseInternal(amount: Double, category: ExpenseCategory, description: String, essential: Boolean, walletId: Long?) = act("gasto") { d0 ->
         val t = Transaction(nextId(), today(), amount, income = false, walletId = walletId, category = category, description = description.trim(), essential = essential)
         var d = applyToWallet(d0, walletId, -amount).let { it.copy(transactions = listOf(t) + it.transactions) }
         val registeredToday = d0.transactions.count { it.date == today() && isSpending(it) }
@@ -917,6 +935,46 @@ object Game {
     fun currentNoSpendStreak(): Int {
         val yesterday = LocalDate.now().minusDays(1).toString()
         return if (data.lastNoSpendDay == today() || data.lastNoSpendDay == yesterday) data.noSpendStreak else 0
+    }
+
+    // ---- lançamentos detectados nas notificações do banco
+
+    fun addPending(p: com.lorenziinfo.lifeleveling.bank.BankNotif.Parsed, source: String) = update { d ->
+        val nowMs = System.currentTimeMillis()
+        // a mesma notificação pode chegar duas vezes: ignora repetida em 3 minutos
+        val dup = d.pendingTx.any { it.amount == p.amount && it.merchant == p.merchant && nowMs - it.at < 180_000 }
+        if (dup) return@update d
+        val tx = PendingTx(nextId(), nowMs, p.amount, p.income, p.merchant, source)
+        d.copy(pendingTx = (listOf(tx) + d.pendingTx).take(30))
+    }
+
+    fun dismissPending(id: Long) = update { d -> d.copy(pendingTx = d.pendingTx.filterNot { it.id == id }) }
+
+    fun confirmPending(id: Long, category: ExpenseCategory, essential: Boolean, walletId: Long?) {
+        val p = data.pendingTx.find { it.id == id } ?: return
+        dismissPending(id)
+        val desc = p.merchant.ifBlank { p.source }
+        if (p.income) addIncome(p.amount, desc, walletId) else addExpense(p.amount, category, desc, essential, walletId)
+    }
+
+    fun setBankReading(on: Boolean) = update { d -> d.copy(settings = d.settings.copy(bankReading = on)) }
+
+    // ---- orçamento por categoria
+
+    fun setBudget(cat: ExpenseCategory, value: Int) = update { d ->
+        val b = if (value <= 0) d.settings.budgets - cat else d.settings.budgets + (cat to value)
+        d.copy(settings = d.settings.copy(budgets = b))
+    }
+
+    fun categorySpentThisMonth(cat: ExpenseCategory): Double =
+        monthSpending(YearMonth.now().toString()).filter { (it.category ?: ExpenseCategory.OUTROS) == cat }.sumOf { it.amount }
+
+    /** Aviso quando um gasto faz a categoria passar de 80% ou de 100% do orçamento. */
+    fun budgetAlert(before: Double, after: Double, budget: Int): String? = when {
+        budget <= 0 -> null
+        before <= budget && after > budget -> "estourou"
+        before < budget * 0.8 && after >= budget * 0.8 -> "80"
+        else -> null
     }
 
     fun setNonEssentialLimit(value: Int) = update { d ->

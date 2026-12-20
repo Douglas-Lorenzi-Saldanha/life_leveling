@@ -244,4 +244,38 @@ class GameRulesTest {
         assertTrue(picked.sumOf { Game.estimateMinutes(it) } <= 15)
         assertTrue(picked.isNotEmpty())
     }
+
+    // ----------------------------------------- notificações do banco e orçamento
+
+    @Test
+    fun entendeCompraDoNubank() {
+        val p = com.lorenziinfo.lifeleveling.bank.BankNotif.parse(
+            "Compra aprovada", "Compra de R$ 1.032,90 APROVADA em IFOOD *IFOOD para o cartão com final 1234."
+        )!!
+        assertEquals(1032.90, p.amount, 0.001)
+        assertTrue(!p.income)
+        assertEquals("IFOOD *IFOOD", p.merchant)
+        assertEquals(com.lorenziinfo.lifeleveling.data.ExpenseCategory.DELIVERY, com.lorenziinfo.lifeleveling.bank.BankNotif.guessCategory(p.merchant))
+    }
+
+    @Test
+    fun entendeTransferenciaRecebida() {
+        val p = com.lorenziinfo.lifeleveling.bank.BankNotif.parse("Transferência recebida", "Você recebeu uma transferência de R$ 150,00 de Bruno Costa.")!!
+        assertEquals(150.0, p.amount, 0.001)
+        assertTrue(p.income)
+    }
+
+    @Test
+    fun ignoraCompraRecusadaEPropaganda() {
+        assertNull(com.lorenziinfo.lifeleveling.bank.BankNotif.parse("Compra recusada", "Compra de R$ 50,00 recusada em LOJA X."))
+        assertNull(com.lorenziinfo.lifeleveling.bank.BankNotif.parse("Novidade", "Conheça o novo cartão Ultravioleta!"))
+    }
+
+    @Test
+    fun alertasDeOrcamento() {
+        assertEquals("80", Game.budgetAlert(700.0, 820.0, 1000))
+        assertEquals("estourou", Game.budgetAlert(950.0, 1010.0, 1000))
+        assertNull(Game.budgetAlert(100.0, 200.0, 1000))
+        assertNull(Game.budgetAlert(100.0, 2000.0, 0))
+    }
 }
