@@ -54,6 +54,11 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
+    lint {
+        abortOnError = false
+        textReport = true
+        checkDependencies = false
+    }
 }
 
 dependencies {

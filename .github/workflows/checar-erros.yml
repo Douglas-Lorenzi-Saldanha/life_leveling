@@ -1,0 +1,26 @@
+name: Checar erros (Android Lint)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: life-leveling-android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+      - name: Lint
+        run: gradle :app:lintDebug --no-daemon -Pandroid.lint.abortOnError=false || true
+      - name: Relatório
+        run: |
+          f=$(ls app/build/reports/lint-results-debug.txt 2>/dev/null || true)
+          if [ -n "$f" ]; then cat "$f"; else ls -R app/build/reports || true; fi
