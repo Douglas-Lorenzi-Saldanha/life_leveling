@@ -80,6 +80,7 @@ object Game {
 
     fun init(context: Context) {
         if (initialized) return
+        com.lorenziinfo.lifeleveling.crash.CrashLog.install(context)
         appContext = context.applicationContext
         prefs = appContext.getSharedPreferences("life_leveling", Context.MODE_PRIVATE)
         val raw = prefs.getString(KEY, null)
@@ -161,7 +162,18 @@ object Game {
 
     private fun stamp(): String = LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM HH:mm"))
 
-    private fun nextId(): Long = System.currentTimeMillis()
+    private var lastId = 0L
+
+    /** Identificador único: nunca repete, mesmo com duas criações no mesmo milissegundo. */
+    @Synchronized
+    internal fun nextId(): Long {
+        val id = maxOf(System.currentTimeMillis(), lastId + 1)
+        lastId = id
+        return id
+    }
+
+    /** Só para os testes automáticos: define o estado do jogo. */
+    internal fun setDataForTest(d: GameData) { data = d }
 
     // ------------------------------------------------------------- progressão
 
@@ -813,12 +825,12 @@ object Game {
             "estourou" -> {
                 val msg = "Orçamento de ${category.label} estourado: ${money(before + amount)} de ${money(budget.toDouble())}."
                 notify("⚠ $msg")
-                com.lorenziinfo.lifeleveling.timer.Daily.notify(appContext, 405, "[SISTEMA] Orçamento estourado", msg)
+                if (initialized) com.lorenziinfo.lifeleveling.timer.Daily.notify(appContext, 405, "[SISTEMA] Orçamento estourado", msg)
             }
             "80" -> {
                 val msg = "Você já usou 80% do orçamento de ${category.label}: ${money(before + amount)} de ${money(budget.toDouble())}."
                 notify("⚠ $msg")
-                com.lorenziinfo.lifeleveling.timer.Daily.notify(appContext, 405, "[SISTEMA] Orçamento quase no limite", msg)
+                if (initialized) com.lorenziinfo.lifeleveling.timer.Daily.notify(appContext, 405, "[SISTEMA] Orçamento quase no limite", msg)
             }
         }
     }

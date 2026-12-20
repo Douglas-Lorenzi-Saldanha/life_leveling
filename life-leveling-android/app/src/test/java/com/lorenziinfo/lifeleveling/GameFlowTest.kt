@@ -1,0 +1,519 @@
+package com.lorenziinfo.lifeleveling
+
+import com.lorenziinfo.lifeleveling.crash.CrashLog
+import com.lorenziinfo.lifeleveling.data.Achievements
+import com.lorenziinfo.lifeleveling.data.BadHabit
+import com.lorenziinfo.lifeleveling.data.Bill
+import com.lorenziinfo.lifeleveling.data.BillKind
+import com.lorenziinfo.lifeleveling.data.CleanTask
+import com.lorenziinfo.lifeleveling.data.DietGoal
+import com.lorenziinfo.lifeleveling.data.DietProfile
+import com.lorenziinfo.lifeleveling.data.Difficulty
+import com.lorenziinfo.lifeleveling.data.DungeonStep
+import com.lorenziinfo.lifeleveling.data.ExpenseCategory
+import com.lorenziinfo.lifeleveling.data.Game
+import com.lorenziinfo.lifeleveling.data.GameData
+import com.lorenziinfo.lifeleveling.data.Item
+import com.lorenziinfo.lifeleveling.data.ItemCategory
+import com.lorenziinfo.lifeleveling.data.Meal
+import com.lorenziinfo.lifeleveling.data.MealType
+import com.lorenziinfo.lifeleveling.data.Player
+import com.lorenziinfo.lifeleveling.data.Quest
+import com.lorenziinfo.lifeleveling.data.Reward
+import com.lorenziinfo.lifeleveling.data.Sex
+import com.lorenziinfo.lifeleveling.data.Stat
+import com.lorenziinfo.lifeleveling.data.TrainPlace
+import com.lorenziinfo.lifeleveling.data.Wallet
+import com.lorenziinfo.lifeleveling.data.WalletKind
+import com.lorenziinfo.lifeleveling.data.WeightEntry
+import com.lorenziinfo.lifeleveling.data.WorkoutPlan
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.time.LocalDate
+import java.time.YearMonth
+
+/**
+ * Testes do uso do dia a dia: cada um monta um estado do jogo,
+ * faz uma ação como o jogador faria e confere o resultado.
+ */
+class GameFlowTest {
+
+    private val d get() = Game.data
+    private val hoje get() = Game.today()
+
+    /** Estado limpo, com todas as conquistas já liberadas (para não somarem XP extra nas contas). */
+    private fun base(): GameData = GameData(
+        quests = emptyList(),
+        achievements = Achievements.all.associate { it.id to "2026-01-01" }
+    )
+
+    private fun start(state: GameData) = Game.setDataForTest(state)
+
+    @Before
+    fun reset() = start(base())
+
+    // ------------------------------------------------------------------ quests
+
+    @Test
+    fun questDaXpDaDificuldadeEFicaFeita() {
+        start(base().copy(quests = listOf(Quest(1, "Ler", Stat.INTELIGENCIA, Difficulty.B, daily = false))))
+        Game.completeQuest(1)
+        assertEquals(50, d.player.totalXp)
+        assertTrue(Game.isDone(d.quests.first()))
+    }
+
+    @Test
+    fun questFeitaDuasVezesNaoDaXpDobrado() {
+        start(base().copy(quests = listOf(Quest(1, "Ler", Stat.INTELIGENCIA, Difficulty.B, daily = false))))
+        Game.completeQuest(1)
+        Game.completeQuest(1)
+        assertEquals(50, d.player.totalXp)
+    }
+
+    @Test
+    fun missaoDiariaCompletaSobeSequenciaEDaBonus() {
+        start(base().copy(
+            hp = 50,
+            quests = listOf(
+                Quest(1, "A", Stat.FORCA, Difficulty.E, daily = true),
+                Quest(2, "B", Stat.FORCA, Difficulty.E, daily = true)
+            )
+        ))
+        Game.completeQuest(1)
+        assertEquals(0, d.player.streak)
+        Game.completeQuest(2)
+        assertEquals(1, d.player.streak)
+        assertEquals(hoje, d.lastDailyClear)
+        assertEquals(10 + 10 + 100, d.player.totalXp)
+        assertTrue(d.hp > 50 + 20) // +20 da missão diária, além do HP das quests
+    }
+
+    @Test
+    fun seteDiasSeguidosDaoEscudo() {
+        start(base().copy(
+            player = Player(streak = 6),
+            quests = listOf(Quest(1, "A", Stat.FORCA, Difficulty.E, daily = true))
+        ))
+        Game.completeQuest(1)
+        assertEquals(7, d.player.streak)
+        assertEquals(1, d.streakShields)
+    }
+
+    // ----------------------------------------------------------------- limpeza
+
+    @Test
+    fun xpDaLimpezaDependeDaFrequencia() {
+        start(base().copy(cleanTasks = listOf(
+            CleanTask(1, "Cozinha", "Louça", 1),
+            CleanTask(2, "Banheiro", "Banheiro", 7),
+            CleanTask(3, "Quarto", "Janelas", 30)
+        )))
+        Game.completeClean(1); assertEquals(20, d.player.totalXp)
+        Game.completeClean(2); assertEquals(60, d.player.totalXp)
+        Game.completeClean(3); assertEquals(120, d.player.totalXp)
+        Game.completeClean(3); assertEquals(120, d.player.totalXp) // já feita hoje
+    }
+
+    @Test
+    fun dungeonSoAvancaNaOrdem() {
+        start(base().copy(dungeon = listOf(
+            DungeonStep(1, "Lixo", "", 1),
+            DungeonStep(2, "Louça", "", 2)
+        )))
+        Game.completeDungeonStep(2) // pulou a etapa 1
+        assertFalse(d.dungeon[1].done)
+        assertEquals(0, d.player.totalXp)
+        Game.completeDungeonStep(1)
+        assertTrue(d.dungeon[0].done)
+        assertEquals(50, d.player.totalXp)
+    }
+
+    @Test
+    fun dungeonCompletaDaBonus() {
+        start(base().copy(dungeon = listOf(DungeonStep(1, "Lixo", "", 1))))
+        Game.completeDungeonStep(1)
+        assertEquals(1, d.dungeonClears)
+        assertEquals(50 + 300, d.player.totalXp)
+    }
+
+    // ------------------------------------------------------------------ treino
+
+    @Test
+    fun treinoPorPlanoDivideXpEntreAtributos() {
+        val plano = WorkoutPlan(1, "Muay thai", TrainPlace.ACADEMIA, statSplit = mapOf(Stat.AGILIDADE to 70, Stat.VITALIDADE to 30))
+        Game.logPlan(plano, 60, listOf("Sombra"), "")
+        assertEquals(1, d.workouts.size)
+        assertEquals("Muay thai", d.workouts.first().planName)
+        val ag = d.player.statXp[Stat.AGILIDADE] ?: 0
+        val vit = d.player.statXp[Stat.VITALIDADE] ?: 0
+        assertTrue("Agilidade deve receber mais XP", ag > vit && vit > 0)
+    }
+
+    @Test
+    fun recordeDeCargaDaBonus() {
+        Game.logLift("Supino", 60.0, 8)
+        assertEquals(10, d.player.totalXp) // primeira série: sem recorde anterior
+        Game.logLift("Supino", 70.0, 8)
+        assertEquals(10 + 10 + 40, d.player.totalXp)
+        Game.logLift("Supino", 50.0, 8)
+        assertEquals(10 + 10 + 40 + 10, d.player.totalXp) // série mais leve: sem bônus
+    }
+
+    @Test
+    fun serieInvalidaEIgnorada() {
+        Game.logLift("Supino", 0.0, 8)
+        Game.logLift("Supino", 60.0, 0)
+        Game.logLift("", 60.0, 8)
+        assertTrue(d.lifts.isEmpty())
+    }
+
+    // ---------------------------------------------------------------- finanças
+
+    private fun carteiras() = base().copy(wallets = listOf(
+        Wallet(1, "Nubank", WalletKind.BANCO, 1000.0),
+        Wallet(2, "Reserva", WalletKind.CAIXINHA, 0.0, parentId = 1),
+        Wallet(3, "Caixa", WalletKind.BANCO, 500.0)
+    ))
+
+    @Test
+    fun gastoTiraDoSaldoEVaiProExtrato() {
+        start(carteiras())
+        Game.addExpense(45.9, ExpenseCategory.DELIVERY, "iFood", essential = false, walletId = 1)
+        assertEquals(954.1, d.wallets.first { it.id == 1L }.balance, 0.001)
+        assertEquals(1, d.transactions.size)
+        assertEquals(1454.1, Game.gold(), 0.001)
+    }
+
+    @Test
+    fun transferenciaNaoMudaOGold() {
+        start(carteiras())
+        Game.transfer(1, 3, 200.0)
+        assertEquals(800.0, d.wallets.first { it.id == 1L }.balance, 0.001)
+        assertEquals(700.0, d.wallets.first { it.id == 3L }.balance, 0.001)
+        assertEquals(1500.0, Game.gold(), 0.001)
+        assertTrue(Game.monthSpending(hoje.substring(0, 7)).isEmpty()) // transferência não é gasto
+    }
+
+    @Test
+    fun guardarNaCaixinhaDaXp() {
+        start(carteiras())
+        Game.transfer(1, 2, 100.0)
+        assertEquals(15, d.player.totalXp)
+    }
+
+    @Test
+    fun apagarGastoDevolveOSaldo() {
+        start(carteiras())
+        Game.addExpense(100.0, ExpenseCategory.MERCADO, "Mercado", essential = true, walletId = 1)
+        Game.deleteTransaction(d.transactions.first().id)
+        assertEquals(1000.0, d.wallets.first { it.id == 1L }.balance, 0.001)
+        assertTrue(d.transactions.isEmpty())
+    }
+
+    @Test
+    fun apagarTransferenciaDesfazNasDuasContas() {
+        start(carteiras())
+        Game.transfer(1, 3, 200.0)
+        Game.deleteTransaction(d.transactions.first().id)
+        assertEquals(1000.0, d.wallets.first { it.id == 1L }.balance, 0.001)
+        assertEquals(500.0, d.wallets.first { it.id == 3L }.balance, 0.001)
+    }
+
+    @Test
+    fun editarValorAjustaOSaldo() {
+        start(carteiras())
+        Game.addExpense(100.0, ExpenseCategory.MERCADO, "Mercado", essential = true, walletId = 1)
+        val t = d.transactions.first()
+        Game.editTransaction(t.copy(amount = 30.0))
+        assertEquals(970.0, d.wallets.first { it.id == 1L }.balance, 0.001)
+    }
+
+    @Test
+    fun editarContaDoGastoMoveOSaldo() {
+        start(carteiras())
+        Game.addExpense(100.0, ExpenseCategory.MERCADO, "Mercado", essential = true, walletId = 1)
+        Game.editTransaction(d.transactions.first().copy(walletId = 3))
+        assertEquals(1000.0, d.wallets.first { it.id == 1L }.balance, 0.001)
+        assertEquals(400.0, d.wallets.first { it.id == 3L }.balance, 0.001)
+    }
+
+    @Test
+    fun pagarContaSoUmaVezPorMes() {
+        val mes = YearMonth.now()
+        val conta = Bill(10, "Internet", 150.0, BillKind.FIXA, 10, mes.toString())
+        start(carteiras().copy(bills = listOf(conta)))
+        val due = Game.dueFor(conta, mes)!!
+        Game.payBill(due, 150.0, 1)
+        Game.payBill(due.copy(bill = d.bills.first()), 150.0, 1)
+        assertEquals(850.0, d.wallets.first { it.id == 1L }.balance, 0.001)
+        assertTrue(mes.toString() in d.bills.first().paidMonths)
+    }
+
+    @Test
+    fun apagarPagamentoReabreAConta() {
+        val mes = YearMonth.now()
+        val conta = Bill(10, "Internet", 150.0, BillKind.FIXA, 10, mes.toString())
+        start(carteiras().copy(bills = listOf(conta)))
+        Game.payBill(Game.dueFor(conta, mes)!!, 150.0, 1)
+        Game.deleteTransaction(d.transactions.first().id)
+        assertFalse(mes.toString() in d.bills.first().paidMonths)
+        assertEquals(1000.0, d.wallets.first { it.id == 1L }.balance, 0.001)
+    }
+
+    @Test
+    fun xpPorRegistrarGastoTemLimiteDiario() {
+        start(carteiras())
+        repeat(7) { Game.addExpense(1.0, ExpenseCategory.OUTROS, "x", essential = true, walletId = 1) }
+        assertEquals(5 * 5, d.player.totalXp)
+        assertEquals(7, d.transactions.map { it.id }.distinct().size) // nenhum id repetido
+    }
+
+    // ------------------------------------------------------------------- dieta
+
+    private fun perfil(goal: DietGoal = DietGoal.EMAGRECER) = base().copy(
+        dietProfile = DietProfile(
+            sex = Sex.MASCULINO,
+            birthDate = LocalDate.now().minusYears(35).minusDays(1).toString(),
+            heightCm = 169,
+            goal = goal
+        ),
+        weights = listOf(WeightEntry("2026-01-01", 90.0))
+    )
+
+    @Test
+    fun taxaMetabolicaPelaFormulaDeMifflin() {
+        start(perfil())
+        // 10*90 + 6,25*169 - 5*35 + 5 = 1786,25
+        assertEquals(1786, Game.bmr())
+        assertEquals((1786 * 1.2).toInt(), Game.tdee())
+    }
+
+    @Test
+    fun metaParaEmagrecerNuncaFicaAbaixoDoPiso() {
+        start(perfil())
+        val target = Game.calorieTarget()!!
+        assertTrue(target >= Game.calorieFloor())
+        assertTrue(target >= 1500)
+    }
+
+    @Test
+    fun perfilIncompletoNaoTemMeta() {
+        start(base())
+        assertNull(Game.calorieTarget())
+    }
+
+    @Test
+    fun fecharDiaDentroDaMetaDaXp() {
+        start(perfil(DietGoal.MANTER))
+        val alvo = Game.calorieTarget()!!
+        start(d.copy(meals = listOf(Meal(1, hoje, MealType.ALMOCO, healthy = true, kcal = alvo))))
+        Game.closeCalorieDay()
+        assertEquals(30, d.player.totalXp)
+        assertEquals(hoje, d.calorieDayClosed)
+    }
+
+    @Test
+    fun fecharDiaAcimaDaMetaNaoDaXp() {
+        start(perfil(DietGoal.MANTER))
+        val alvo = Game.calorieTarget()!!
+        start(d.copy(meals = listOf(Meal(1, hoje, MealType.ALMOCO, healthy = false, kcal = alvo + 600))))
+        Game.closeCalorieDay()
+        assertEquals(0, d.player.totalXp)
+        assertEquals(hoje, d.calorieDayClosed)
+    }
+
+    @Test
+    fun metaDeAguaDaXpSoUmaVezPorDia() {
+        start(base().copy(waterGoal = 2))
+        Game.addWater(1)
+        Game.addWater(1)
+        Game.addWater(1)
+        assertEquals(15, d.player.totalXp)
+        assertEquals(3, Game.waterToday())
+    }
+
+    @Test
+    fun pesoAbsurdoEIgnoradoESegundaPesagemCorrige() {
+        Game.logWeight(5.0)
+        Game.logWeight(900.0)
+        assertTrue(d.weights.isEmpty())
+        Game.logWeight(90.0)
+        Game.logWeight(89.5)
+        assertEquals(1, d.weights.size)
+        assertEquals(89.5, d.weights.first().kg, 0.001)
+        assertEquals(10, d.player.totalXp) // só a primeira pesagem do dia dá XP
+    }
+
+    // ---------------------------------------------------- loja, escudos e HP
+
+    @Test
+    fun lojaSoVendeComCristaisSuficientes() {
+        start(base().copy(crystals = 20, rewards = listOf(Reward(1, "Episódio", 30))))
+        Game.buyReward(1)
+        assertEquals(20, d.crystals)
+        start(d.copy(crystals = 50))
+        Game.buyReward(1)
+        assertEquals(20, d.crystals)
+    }
+
+    @Test
+    fun escudoCustaCristaisETemMaximo() {
+        start(base().copy(crystals = 1000))
+        repeat(5) { Game.buyShield() }
+        assertEquals(Game.MAX_SHIELDS, d.streakShields)
+        assertEquals(1000 - Game.MAX_SHIELDS * Game.SHIELD_COST, d.crystals)
+    }
+
+    @Test
+    fun hpZeradoDaPenalidade() {
+        start(base().copy(hp = 10, crystals = 80, badHabits = listOf(BadHabit(1, "Doce", 15))))
+        Game.registerBadHabit(1)
+        assertEquals(50, d.hp)
+        assertEquals(30, d.crystals)
+        assertEquals(1, d.quests.count { it.penalty })
+        Game.registerBadHabit(1) // HP 35: sem nova penalidade
+        assertEquals(35, d.hp)
+        assertEquals(1, d.quests.count { it.penalty })
+    }
+
+    // ------------------------------------------------------- virada de dia
+
+    @Test
+    fun doisDiasSemAbrirComDoisEscudos() {
+        val hojeFixo = LocalDate.of(2026, 12, 20)
+        val estado = base().copy(
+            player = Player(streak = 12),
+            streakShields = 2,
+            quests = listOf(Quest(1, "A", Stat.FORCA, Difficulty.E, daily = true)),
+            lastDayChecked = "2026-12-17",
+            lastDailyClear = "2026-12-17" // pulou 18 e 19
+        )
+        val r = Game.rolloverDay(estado, hojeFixo)
+        assertEquals(12, r.player.streak)
+        assertEquals(0, r.streakShields)
+        assertTrue(r.shieldDays.containsAll(listOf("2026-12-18", "2026-12-19")))
+    }
+
+    @Test
+    fun maisDiasPerdidosQueEscudosZeraASequencia() {
+        val hojeFixo = LocalDate.of(2026, 12, 20)
+        val estado = base().copy(
+            player = Player(streak = 12),
+            streakShields = 2,
+            quests = listOf(Quest(1, "A", Stat.FORCA, Difficulty.E, daily = true)),
+            lastDayChecked = "2026-12-15",
+            lastDailyClear = "2026-12-15" // 4 dias perdidos
+        )
+        val r = Game.rolloverDay(estado, hojeFixo)
+        assertEquals(0, r.player.streak)
+        assertEquals(2, r.streakShields) // escudos não são gastos à toa
+        assertEquals(1, r.quests.count { it.penalty })
+    }
+
+    @Test
+    fun penalidadeNaoAcumulaSeJaTemUmaPendente() {
+        val hojeFixo = LocalDate.of(2026, 12, 20)
+        val estado = base().copy(
+            player = Player(streak = 3),
+            quests = listOf(
+                Quest(1, "A", Stat.FORCA, Difficulty.E, daily = true),
+                Quest(2, "Penalidade", Stat.DISCIPLINA, Difficulty.C, daily = false, penalty = true)
+            ),
+            lastDayChecked = "2026-12-18",
+            lastDailyClear = "2026-12-10"
+        )
+        val r = Game.rolloverDay(estado, hojeFixo)
+        assertEquals(1, r.quests.count { it.penalty })
+    }
+
+    @Test
+    fun mesmoDiaNaoMudaNada() {
+        val hojeFixo = LocalDate.of(2026, 12, 20)
+        val estado = base().copy(lastDayChecked = "2026-12-20")
+        assertSame(estado, Game.rolloverDay(estado, hojeFixo))
+    }
+
+    // ------------------------------------------------------------ prestígio
+
+    @Test
+    fun prestigioVoltaAoNivel1EMantemAtributos() {
+        val stats = Stat.entries.associateWith { 40 }
+        start(base().copy(player = Player(level = 100, stats = stats)))
+        Game.doPrestige()
+        assertEquals(1, d.player.level)
+        assertEquals(1, d.player.prestige)
+        assertEquals(stats, d.player.stats)
+    }
+
+    @Test
+    fun prestigioAntesDoNivel100NaoFazNada() {
+        start(base().copy(player = Player(level = 99)))
+        Game.doPrestige()
+        assertEquals(99, d.player.level)
+        assertEquals(0, d.player.prestige)
+    }
+
+    // ---------------------------------------------------------- inventário
+
+    @Test
+    fun consumirDiminuiESomeNoZero() {
+        start(base().copy(items = listOf(Item(1, "Iogurte", ItemCategory.ALIMENTOS, quantity = 2))))
+        Game.consumeItem(1)
+        assertEquals(1, d.items.first().quantity)
+        Game.consumeItem(1)
+        assertTrue(d.items.isEmpty())
+    }
+
+    @Test
+    fun jogarForaTiraDoInventario() {
+        start(base().copy(items = listOf(Item(1, "Leite", ItemCategory.ALIMENTOS, expiry = "2020-01-01"))))
+        Game.discardItem(1)
+        assertTrue(d.items.isEmpty())
+    }
+
+    // ----------------------------------------------------------- utilidades
+
+    @Test
+    fun desfazerVoltaOEstadoAnterior() {
+        start(carteiras())
+        Game.addExpense(100.0, ExpenseCategory.MERCADO, "Mercado", essential = true, walletId = 1)
+        Game.undo()
+        assertEquals(1000.0, d.wallets.first { it.id == 1L }.balance, 0.001)
+        assertTrue(d.transactions.isEmpty())
+    }
+
+    @Test
+    fun identificadoresNuncaRepetem() {
+        val ids = (1..5000).map { Game.nextId() }
+        assertEquals(ids.size, ids.toSet().size)
+    }
+
+    @Test
+    fun relatorioDeErroTemOMotivoEFicaCurto() {
+        val erro = IllegalStateException("teste de travamento")
+        val texto = CrashLog.build(null, Thread.currentThread(), erro)
+        assertTrue(texto.contains("teste de travamento"))
+        assertTrue(texto.contains("Versão do app"))
+        val grande = RuntimeException("x".repeat(20_000))
+        assertTrue(CrashLog.build(null, Thread.currentThread(), grande).length < 7_000)
+    }
+
+    @Test
+    fun alimentoProximoDoVencimentoApareceNoAviso() {
+        val amanha = LocalDate.now().plusDays(1).toString()
+        val longe = LocalDate.now().plusDays(30).toString()
+        start(base().copy(items = listOf(
+            Item(1, "Pão", ItemCategory.ALIMENTOS, expiry = amanha),
+            Item(2, "Arroz", ItemCategory.ALIMENTOS, expiry = longe)
+        )))
+        val avisos = Game.expiringItems(3)
+        assertEquals(listOf(1L), avisos.map { it.id })
+        assertNotNull(Game.daysToExpiry(avisos.first()))
+    }
+}

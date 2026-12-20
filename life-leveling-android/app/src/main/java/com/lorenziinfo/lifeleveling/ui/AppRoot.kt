@@ -159,6 +159,7 @@ fun AppRoot() {
         NoticeHost(Modifier.align(Alignment.TopCenter))
         UndoBar(Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp))
         LevelUpDialog()
+        if (splashDone) CrashDialog()
 
         if (splashDone && !Game.data.settings.onboarded) OnboardingScreen()
         if (!splashDone) SplashScreen(onDone = { splashDone = true })
