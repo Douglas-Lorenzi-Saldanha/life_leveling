@@ -36,6 +36,7 @@ fun CleaningScreen(onOpenTimer: () -> Unit) {
     val d = Game.data
     var creating by remember { mutableStateOf(false) }
     var toDelete by remember { mutableStateOf<CleanTask?>(null) }
+    var quick by remember { mutableStateOf(false) }
 
     fun openTimerFor(label: String) {
         if (d.timer.phase == TimerPhase.PARADO) Game.setTimerLabel(label, Stat.DISCIPLINA)
@@ -87,6 +88,8 @@ fun CleaningScreen(onOpenTimer: () -> Unit) {
             }
         }
 
+        SysButton("⚡ Modo 15 minutos", Modifier.fillMaxWidth(), color = Sys.Gold, filled = true) { quick = true }
+        SectionHint("Sem vontade de escolher? O Sistema sorteia as tarefas mais atrasadas que cabem em 15 minutos.")
         SysButton("⏱ Abrir timer de limpeza", Modifier.fillMaxWidth()) { openTimerFor("Limpeza") }
 
         // ------------------------------------------------------ cômodos
@@ -125,6 +128,47 @@ fun CleaningScreen(onOpenTimer: () -> Unit) {
     }
 
     if (creating) NewCleanTaskDialog(onDismiss = { creating = false })
+    if (quick) {
+        val picked = remember { Game.quickClean(15) }
+        AlertDialog(
+            onDismissRequest = { quick = false },
+            containerColor = Sys.PanelDark,
+            title = { Text("⚡ Modo 15 minutos", color = Sys.Gold) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    if (picked.isEmpty()) {
+                        Text("Tudo em dia! Nenhuma tarefa atrasada.", color = Sys.Green)
+                    } else {
+                        Text("Missão relâmpago (~${picked.sumOf { Game.estimateMinutes(it) }} min):", color = Sys.Text)
+                        Spacer(Modifier.height(6.dp))
+                        picked.forEach { t ->
+                            val cur = Game.data.cleanTasks.find { it.id == t.id } ?: t
+                            TaskRow(
+                                title = cur.title,
+                                subtitle = "${cur.room} · ~${Game.estimateMinutes(cur)} min",
+                                done = cur.lastDone == Game.today(),
+                                badge = "+${Game.previewCleanXp(cur)} XP",
+                                onCheck = { Game.completeClean(cur.id) }
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                if (picked.isNotEmpty()) {
+                    TextButton(onClick = {
+                        if (d.timer.phase == TimerPhase.PARADO) {
+                            Game.setTimerDurations(15, d.timer.breakMin)
+                            Game.setTimerLabel("Modo 15 minutos", Stat.DISCIPLINA)
+                        }
+                        quick = false
+                        onOpenTimer()
+                    }) { Text("⏱ Timer de 15 min", color = Sys.Gold) }
+                }
+            },
+            dismissButton = { TextButton(onClick = { quick = false }) { Text("Fechar", color = Sys.Muted) } }
+        )
+    }
 
     toDelete?.let { t ->
         AlertDialog(

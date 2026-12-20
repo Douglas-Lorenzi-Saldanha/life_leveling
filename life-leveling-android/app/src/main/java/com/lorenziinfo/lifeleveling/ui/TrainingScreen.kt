@@ -53,6 +53,7 @@ fun TrainingScreen() {
     var customExercise by remember { mutableStateOf("") }
     var weightText by remember { mutableStateOf("") }
     var reps by remember { mutableStateOf(8) }
+    var chartFor by remember { mutableStateOf<String?>(null) }
 
     val weekStart = LocalDate.now().minusDays(6).toString()
     val weekWorkouts = d.workouts.filter { it.date >= weekStart }
@@ -143,10 +144,10 @@ fun TrainingScreen() {
             val names = d.lifts.map { it.exercise }.distinct()
             if (names.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
-                Text("Seus recordes", color = Sys.Gold, fontWeight = FontWeight.Bold)
+                Text("Seus recordes (toque para ver a evolução)", color = Sys.Gold, fontWeight = FontWeight.Bold)
                 names.forEach { name ->
                     val best = Game.bestLift(name) ?: return@forEach
-                    Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.clickableSfx { chartFor = if (chartFor == name) null else name }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(name, color = Sys.Text, modifier = Modifier.weight(1f))
                         Text("${Game.fmtKg(best.weightKg)} x ${best.reps}", color = Sys.Muted, fontSize = 13.sp)
                         Spacer(Modifier.width(10.dp))
@@ -155,6 +156,7 @@ fun TrainingScreen() {
                             color = Sys.Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold
                         )
                     }
+                    if (chartFor == name) LiftChart(name)
                 }
             }
         }
@@ -233,6 +235,19 @@ private fun LogPlanDialog(plan: WorkoutPlan, onDismiss: () -> Unit) {
     var minutes by remember { mutableStateOf(if (plan.place == TrainPlace.CASA) 30 else 60) }
     val done = remember { mutableStateListOf<String>() }
     var notes by remember { mutableStateOf("") }
+    var restSecs by remember { mutableStateOf(90) }
+    var restEnd by remember { mutableStateOf(0L) }
+    var restAlerted by remember { mutableStateOf(true) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val restLeft = (restEnd - Game.now).coerceAtLeast(0)
+    if (restEnd > 0 && restLeft == 0L && !restAlerted) {
+        restAlerted = true
+        com.lorenziinfo.lifeleveling.timer.Feedback.phaseEnd(context)
+    }
+    fun startRest() {
+        restEnd = System.currentTimeMillis() + restSecs * 1000L
+        restAlerted = false
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -243,6 +258,21 @@ private fun LogPlanDialog(plan: WorkoutPlan, onDismiss: () -> Unit) {
                 Text(Game.splitLabel(plan.statSplit), color = Sys.Purple, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
                 Spacer(Modifier.height(8.dp))
                 Stepper("Duração", minutes, "min", min = 5, max = 240, step = 5) { minutes = it }
+                Spacer(Modifier.height(8.dp))
+                // Descanso entre séries
+                Text("Descanso entre séries", color = Sys.Muted, fontSize = 12.sp)
+                FlowChips { listOf(45, 60, 90, 120, 180).forEach { s -> Chip("${s}s", restSecs == s) { restSecs = s } } }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (restLeft > 0) formatMs(restLeft) else "--:--",
+                        color = if (restLeft > 0) Sys.Gold else Sys.Muted,
+                        fontSize = 26.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.weight(1f)
+                    )
+                    SysButton(if (restLeft > 0) "Reiniciar" else "⏱ Descansar", color = Sys.Gold, filled = true) { startRest() }
+                }
+                if (restLeft > 0) ProgressBar(restLeft / (restSecs * 1000f), color = Sys.Gold)
+                SectionHint("Ao marcar um exercício, o descanso começa sozinho. Vibra quando acabar.")
                 if (plan.exercises.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
                     Text("Marque o que fez:", color = Sys.Muted, fontSize = 12.sp)
@@ -257,7 +287,7 @@ private fun LogPlanDialog(plan: WorkoutPlan, onDismiss: () -> Unit) {
                                         if (isDone) com.lorenziinfo.lifeleveling.timer.Sfx.Sound.UNCHECK
                                         else com.lorenziinfo.lifeleveling.timer.Sfx.Sound.CHECK, 0.7f
                                     )
-                                    if (isDone) done.remove(e.name) else done.add(e.name)
+                                    if (isDone) done.remove(e.name) else { done.add(e.name); startRest() }
                                 }
                                 .padding(vertical = 6.dp)
                         ) {
@@ -402,5 +432,49 @@ private fun PlanEditorDialog(plan: WorkoutPlan, onDismiss: () -> Unit) {
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancelar", color = Sys.Muted) } }
         )
+    }
+}
+
+/** Evolução da carga máxima estimada (1RM) de um exercício, por dia. */
+@Composable
+private fun LiftChart(exercise: String) {
+    val points = Game.data.lifts.filter { it.exercise == exercise }
+        .groupBy { it.date }
+        .map { (date, list) -> date to list.maxOf { it.oneRepMax } }
+        .sortedBy { it.first }
+    if (points.size < 2) {
+        SectionHint("Registre esse exercício em pelo menos 2 dias para ver o gráfico.")
+        return
+    }
+    val accent = Sys.Gold
+    val grid = Sys.BlueDim
+    val min = points.minOf { it.second } * 0.95
+    val max = points.maxOf { it.second } * 1.05
+    androidx.compose.foundation.Canvas(
+        Modifier
+            .fillMaxWidth()
+            .height(110.dp)
+            .padding(vertical = 6.dp)
+    ) {
+        val w = size.width
+        val h = size.height
+        fun x(i: Int) = w * i / (points.size - 1)
+        fun y(v: Double) = (h - (v - min) / (max - min) * h).toFloat()
+        for (k in 0..2) drawLine(grid.copy(alpha = 0.4f), androidx.compose.ui.geometry.Offset(0f, h * k / 2), androidx.compose.ui.geometry.Offset(w, h * k / 2), 1f)
+        val path = androidx.compose.ui.graphics.Path()
+        points.forEachIndexed { i, p -> if (i == 0) path.moveTo(x(i), y(p.second)) else path.lineTo(x(i), y(p.second)) }
+        drawPath(path, accent, style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx()))
+        points.forEachIndexed { i, p -> drawCircle(accent, 4.dp.toPx(), androidx.compose.ui.geometry.Offset(x(i), y(p.second))) }
+    }
+    val first = points.first().second
+    val last = points.last().second
+    Row {
+        Text(shortDateBr(points.first().first), color = Sys.Muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+        Text(
+            (if (last >= first) "▲ +" else "▼ ") + Game.fmtKg(Math.round((last - first) * 2) / 2.0),
+            color = if (last >= first) Sys.Green else Sys.Orange, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.weight(1f)
+        )
+        Text(shortDateBr(points.last().first), color = Sys.Muted, fontSize = 11.sp)
     }
 }

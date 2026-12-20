@@ -542,6 +542,44 @@ object Game {
         d.copy(timer = t.copy(paused = false, endAt = end, pausedRemainingMs = 0))
     }
 
+    fun setStrict(on: Boolean) = update { d -> d.copy(timer = d.timer.copy(strict = on)) }
+
+    /** Modo foco rígido: o jogador saiu do app durante o foco. */
+    fun failFocus() = update { d ->
+        val t = d.timer
+        if (t.phase != TimerPhase.FOCO || t.paused) return@update d
+        TimerAlarm.cancel(appContext)
+        Sfx.play(Sfx.Sound.PENALTY, 1f)
+        notify("☠ Bloco falhou: você saiu do app durante o foco. Sem XP desta vez.")
+        addLog(
+            d.copy(timer = t.copy(phase = TimerPhase.PARADO, endAt = 0, paused = false, pausedRemainingMs = 0)),
+            "Bloco de foco falhou (saiu do app): ${t.label}"
+        )
+    }
+
+    // ---- modo 15 minutos (limpeza)
+
+    /** Tempo estimado de uma tarefa de limpeza, pela frequência. */
+    fun estimateMinutes(task: CleanTask): Int = when {
+        task.everyDays <= 1 -> 5
+        task.everyDays <= 7 -> 10
+        else -> 15
+    }
+
+    /** Escolhe as tarefas mais atrasadas que cabem em [minutes] minutos. */
+    fun quickClean(minutes: Int = 15, tasks: List<CleanTask> = data.cleanTasks): List<CleanTask> {
+        val candidates = tasks.filter { it.lastDone != today() }
+            .sortedBy { dueIn(it) ?: Int.MIN_VALUE }
+        val picked = mutableListOf<CleanTask>()
+        var left = minutes
+        for (t in candidates) {
+            val m = estimateMinutes(t)
+            if (m <= left) { picked += t; left -= m }
+            if (left < 5) break
+        }
+        return picked
+    }
+
     fun stopTimer() = update { d ->
         TimerAlarm.cancel(appContext)
         d.copy(timer = d.timer.copy(phase = TimerPhase.PARADO, endAt = 0, paused = false, pausedRemainingMs = 0))

@@ -179,7 +179,9 @@ data class TimerState(
     val label: String = "Limpeza",
     val stat: Stat = Stat.DISCIPLINA,
     val blocksToday: Int = 0,
-    val blocksDate: String = ""
+    val blocksDate: String = "",
+    /** Modo foco rígido: sair do app durante o foco faz o bloco falhar. */
+    val strict: Boolean = false
 )
 
 @Serializable

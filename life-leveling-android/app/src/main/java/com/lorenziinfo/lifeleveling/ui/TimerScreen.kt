@@ -147,6 +147,14 @@ fun TimerScreen(onBack: () -> Unit) {
                     Stepper("Pausa", t.breakMin, "min", min = 1, max = 30) {
                         Game.setTimerDurations(t.focusMin, it)
                     }
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Modo foco rígido", color = Sys.Text, fontWeight = FontWeight.Bold)
+                            Text("Sair do app durante o foco faz o bloco falhar (tela desligada não conta)", color = Sys.Muted, fontSize = 12.sp)
+                        }
+                        SysSwitch(checked = t.strict, onCheckedChange = { Game.setStrict(it) })
+                    }
                     Spacer(Modifier.height(6.dp))
                     SectionHint("Recompensa: +${Game.blockXp(t)} XP em ${t.stat.label} por bloco completo.")
                 }

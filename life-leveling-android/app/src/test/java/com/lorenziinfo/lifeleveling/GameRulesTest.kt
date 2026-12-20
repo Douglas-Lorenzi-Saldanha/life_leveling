@@ -230,4 +230,18 @@ class GameRulesTest {
         assertEquals(9, r.player.streak)
         assertEquals(2, r.streakShields)
     }
+
+    // ------------------------------------------------------- modo 15 minutos
+
+    @Test
+    fun modo15MinutosCabeNoTempo() {
+        val tasks = listOf(
+            com.lorenziinfo.lifeleveling.data.CleanTask(1, "Cozinha", "Louça", 1),            // 5 min, nunca feita
+            com.lorenziinfo.lifeleveling.data.CleanTask(2, "Banheiro", "Banheiro", 7),        // 10 min, nunca feita
+            com.lorenziinfo.lifeleveling.data.CleanTask(3, "Quarto", "Embaixo da cama", 30)   // 15 min, nunca feita
+        )
+        val picked = Game.quickClean(15, tasks)
+        assertTrue(picked.sumOf { Game.estimateMinutes(it) } <= 15)
+        assertTrue(picked.isNotEmpty())
+    }
 }
