@@ -36,6 +36,8 @@ fun QuestsScreen(onOpenTimer: () -> Unit) {
     var creating by remember { mutableStateOf(false) }
     var toDelete by remember { mutableStateOf<Quest?>(null) }
     var showDone by remember { mutableStateOf(false) }
+    var newHabit by remember { mutableStateOf(false) }
+    var editHabits by remember { mutableStateOf(false) }
 
     val daily = d.quests.filter { it.daily }
     val penalties = d.quests.filter { it.penalty && !Game.isDone(it) }
@@ -122,6 +124,32 @@ fun QuestsScreen(onOpenTimer: () -> Unit) {
             }
         }
 
+        SystemPanel(title = "HÁBITOS RUINS", accent = Sys.Red) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("HP ${d.hp}/${Game.MAX_HP}", color = Sys.Red, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text(if (editHabits) "Concluir" else "Editar", color = Sys.Muted, fontSize = 13.sp, modifier = Modifier.clickable { editHabits = !editHabits }.padding(6.dp))
+            }
+            ProgressBar(d.hp / Game.MAX_HP.toFloat(), color = Sys.Red)
+            SectionHint("Seja honesto: marque quando cair num hábito ruim. Cumprir missões recupera HP. Se zerar, vem penalidade.")
+            d.badHabits.forEach { h ->
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(h.name, color = Sys.Text)
+                        Text("-${h.damage} HP", color = Sys.Red, fontSize = 12.sp)
+                    }
+                    if (editHabits) {
+                        SysButton("Apagar", color = Sys.Muted) { Game.deleteBadHabit(h.id) }
+                    } else {
+                        SysButton("Caí", color = Sys.Red) { Game.registerBadHabit(h.id) }
+                    }
+                }
+            }
+            if (editHabits) {
+                Spacer(Modifier.height(6.dp))
+                SysButton("+ Novo hábito ruim", Modifier.fillMaxWidth(), color = Sys.Red) { newHabit = true }
+            }
+        }
+
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SysButton("+ Nova quest", Modifier.weight(1f), filled = true) { creating = true }
             SysButton("⏱ Timer", Modifier.weight(1f)) { onOpenTimer() }
@@ -131,6 +159,7 @@ fun QuestsScreen(onOpenTimer: () -> Unit) {
     }
 
     if (creating) NewQuestDialog(onDismiss = { creating = false })
+    if (newHabit) NewHabitDialog(onDismiss = { newHabit = false })
 
     toDelete?.let { q ->
         AlertDialog(
@@ -191,6 +220,30 @@ private fun NewQuestDialog(onDismiss: () -> Unit) {
                 enabled = title.isNotBlank(),
                 onClick = { Game.addQuest(title, stat, difficulty, daily); onDismiss() }
             ) { Text("Criar", color = Sys.Blue) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar", color = Sys.Muted) } }
+    )
+}
+
+@Composable
+private fun NewHabitDialog(onDismiss: () -> Unit) {
+    var name by remember { mutableStateOf("") }
+    var damage by remember { mutableStateOf(10) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Sys.PanelDark,
+        title = { Text("Novo hábito ruim", color = Sys.Red) },
+        text = {
+            Column {
+                OutlinedTextField(name, { name = it }, label = { Text("Ex.: comi besteira de madrugada") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(8.dp))
+                Stepper("Dano", damage, "HP", min = 5, max = 50, step = 5) { damage = it }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = name.isNotBlank(), onClick = {
+                Game.saveBadHabit(com.lorenziinfo.lifeleveling.data.BadHabit(0, name.trim(), damage)); onDismiss()
+            }) { Text("Criar", color = Sys.Red) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar", color = Sys.Muted) } }
     )

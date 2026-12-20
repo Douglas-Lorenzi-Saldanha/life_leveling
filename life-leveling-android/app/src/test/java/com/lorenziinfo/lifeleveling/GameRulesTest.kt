@@ -188,4 +188,46 @@ class GameRulesTest {
         assertNull(Game.daysToExpiry(item(null)))
         assertTrue(!Game.isExpired(item(null)))
     }
+
+    // ------------------------------------------------- cristais, escudos e vida
+
+    @Test
+    fun missoesDaoCristais() {
+        val r = Game.gainXp(GameData(), 100, null, "teste")
+        assertEquals(20, r.crystals)
+    }
+
+    @Test
+    fun escudoProtegeASequencia() {
+        val hoje = java.time.LocalDate.of(2026, 12, 20)
+        val d = GameData(
+            player = Player(streak = 9),
+            streakShields = 1,
+            lastDayChecked = "2026-12-19",
+            lastDailyClear = "2026-12-18" // falhou dia 19
+        )
+        val r = Game.rolloverDay(d, hoje)
+        assertEquals(9, r.player.streak)
+        assertEquals(0, r.streakShields)
+        assertTrue(r.quests.none { it.penalty })
+        assertTrue("2026-12-19" in r.shieldDays)
+    }
+
+    @Test
+    fun semEscudoVemPenalidade() {
+        val hoje = java.time.LocalDate.of(2026, 12, 20)
+        val d = GameData(player = Player(streak = 9), lastDayChecked = "2026-12-19", lastDailyClear = "2026-12-18")
+        val r = Game.rolloverDay(d, hoje)
+        assertEquals(0, r.player.streak)
+        assertTrue(r.quests.any { it.penalty })
+    }
+
+    @Test
+    fun cumpriuOntemNaoPerdeNada() {
+        val hoje = java.time.LocalDate.of(2026, 12, 20)
+        val d = GameData(player = Player(streak = 9), streakShields = 2, lastDayChecked = "2026-12-19", lastDailyClear = "2026-12-19")
+        val r = Game.rolloverDay(d, hoje)
+        assertEquals(9, r.player.streak)
+        assertEquals(2, r.streakShields)
+    }
 }

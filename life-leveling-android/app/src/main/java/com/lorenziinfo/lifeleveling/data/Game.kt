@@ -265,7 +265,7 @@ object Game {
         }
 
         val bonus = if (p.prestige > 0) " (bônus ★${p.prestige})" else ""
-        notify("$reason  +$amount XP$bonus")
+        notify("$reason  +$amount XP · +${crystalsFor(amount)} 💎$bonus")
         if (leveled && level >= MAX_LEVEL) notify("NÍVEL MÁXIMO! O Prestígio foi liberado na aba Status.")
         if (leveled) {
             levelUp = level
@@ -279,6 +279,8 @@ object Game {
         val xpByDate = (d.xpByDate + (day to ((d.xpByDate[day] ?: 0) + amount))).filterKeys { it >= cutoff }
         return d.copy(
             xpByDate = xpByDate,
+            crystals = d.crystals + crystalsFor(amount),
+            hp = (d.hp + maxOf(1, amount / 10)).coerceAtMost(MAX_HP),
             player = p.copy(
                 level = level, xp = xp, totalXp = p.totalXp + amount,
                 freePoints = free, stats = stats, statXp = statXp
@@ -298,15 +300,37 @@ object Game {
     // --------------------------------------------------------- missão diária
 
     private fun checkNewDay() {
-        val t = today()
-        if (data.lastDayChecked == t) return
-        update { d0 ->
-            var d = d0
+        if (data.lastDayChecked == today()) return
+        update { d0 -> rolloverDay(d0, LocalDate.now()) }
+    }
+
+    /**
+     * Virada de dia: confere se a Missão Diária dos dias anteriores foi cumprida.
+     * Se não foi, usa Escudos (um por dia perdido) ou aplica a penalidade.
+     */
+    internal fun rolloverDay(d0: GameData, now: LocalDate): GameData {
+        val t = now.toString()
+        if (d0.lastDayChecked == t) return d0
+        var d = d0
+        run {
             val hasDaily = d.quests.any { it.daily }
             if (d.lastDayChecked.isNotEmpty() && hasDaily) {
-                val yesterday = LocalDate.now().minusDays(1).toString()
+                val yesterday = now.minusDays(1).toString()
                 val clearedYesterday = d.lastDailyClear == yesterday || d.lastDailyClear == t
-                if (!clearedYesterday) {
+                val lastClear = runCatching { LocalDate.parse(d.lastDailyClear) }.getOrNull()
+                val lastCheck = runCatching { LocalDate.parse(d.lastDayChecked) }.getOrNull() ?: now.minusDays(1)
+                val missed = if (lastClear != null) ChronoUnit.DAYS.between(lastClear, now).toInt() - 1
+                else ChronoUnit.DAYS.between(lastCheck, now).toInt()
+                if (!clearedYesterday && d.player.streak > 0 && missed in 1..d.streakShields) {
+                    val days = (1..missed).map { now.minusDays(it.toLong()).toString() }
+                    notify("🛡 Escudo usado! Sua sequência de ${d.player.streak} dia(s) foi protegida.")
+                    d = addLog(d, "Escudo de sequência usado ($missed dia(s))")
+                    d = d.copy(
+                        streakShields = d.streakShields - missed,
+                        shieldDays = (d.shieldDays + days).distinct().takeLast(400),
+                        lastDailyClear = yesterday
+                    )
+                } else if (!clearedYesterday) {
                     val title = Defaults.penalties[LocalDate.now().dayOfYear % Defaults.penalties.size]
                     notify("[PENALIDADE] A Missão Diária não foi concluída. Sequência zerada e quest de penalidade recebida.")
                     Sfx.play(Sfx.Sound.PENALTY, 1f)
@@ -319,9 +343,75 @@ object Game {
                     )
                 }
             }
-            d.copy(lastDayChecked = t)
         }
+        return d.copy(lastDayChecked = t)
     }
+
+    // ------------------------------------------------------- loja e vida
+
+    const val MAX_HP = 100
+    const val MAX_SHIELDS = 3
+    const val SHIELD_COST = 150
+
+    /** Cristais: a moeda do jogo (1 a cada 5 XP). Não é dinheiro real. */
+    fun crystalsFor(xp: Int): Int = maxOf(1, xp / 5)
+
+    fun buyReward(id: Long) = act("compra") { d ->
+        val r = d.rewards.find { it.id == id } ?: return@act d
+        if (d.crystals < r.cost) {
+            notify("Cristais insuficientes: faltam ${r.cost - d.crystals} 💎. Cumpra mais missões.")
+            return@act d
+        }
+        Sfx.play(Sfx.Sound.COMPLETE)
+        notify("${r.glyph} Recompensa liberada: ${r.name}. Aproveite sem culpa!")
+        addLog(d.copy(crystals = d.crystals - r.cost), "Recompensa: ${r.name} (-${r.cost} 💎)")
+    }
+
+    fun buyShield() = act("escudo") { d ->
+        if (d.streakShields >= MAX_SHIELDS) { notify("Você já tem o máximo de escudos ($MAX_SHIELDS)."); return@act d }
+        if (d.crystals < SHIELD_COST) { notify("Cristais insuficientes: faltam ${SHIELD_COST - d.crystals} 💎."); return@act d }
+        Sfx.play(Sfx.Sound.COMPLETE)
+        notify("🛡 Escudo de sequência comprado (${d.streakShields + 1}/$MAX_SHIELDS).")
+        addLog(d.copy(crystals = d.crystals - SHIELD_COST, streakShields = d.streakShields + 1), "Escudo comprado (-$SHIELD_COST 💎)")
+    }
+
+    fun saveReward(r: Reward) = update { d ->
+        if (r.name.isBlank() || r.cost <= 0) return@update d
+        if (d.rewards.any { it.id == r.id }) d.copy(rewards = d.rewards.map { if (it.id == r.id) r else it })
+        else d.copy(rewards = d.rewards + r.copy(id = nextId()))
+    }
+
+    fun deleteReward(id: Long) = update { d -> d.copy(rewards = d.rewards.filterNot { it.id == id }) }
+
+    /** Marcou um hábito ruim: perde HP. Se o HP zerar, cai uma penalidade. */
+    fun registerBadHabit(id: Long) = act("hábito ruim") { d0 ->
+        val h = d0.badHabits.find { it.id == id } ?: return@act d0
+        var d = addLog(d0.copy(hp = d0.hp - h.damage), "Hábito ruim: ${h.name} (-${h.damage} HP)")
+        if (d.hp <= 0) {
+            Sfx.play(Sfx.Sound.PENALTY, 1f)
+            notify("☠ SEU HP CHEGOU A ZERO. Penalidade aplicada: -50 💎 e uma quest de penalidade.")
+            val title = Defaults.penalties[LocalDate.now().dayOfYear % Defaults.penalties.size]
+            val pending = d.quests.any { it.penalty && it.lastDone == null }
+            d = d.copy(
+                hp = 50,
+                crystals = (d.crystals - 50).coerceAtLeast(0),
+                quests = if (pending) d.quests else d.quests + Quest(nextId(), title, Stat.DISCIPLINA, Difficulty.C, daily = false, penalty = true)
+            )
+            d = addLog(d, "HP zerado: penalidade")
+        } else {
+            Sfx.play(Sfx.Sound.UNCHECK, 1f)
+            notify("-${h.damage} HP (${d.hp}/$MAX_HP). Cumpra missões para recuperar.")
+        }
+        d
+    }
+
+    fun saveBadHabit(h: BadHabit) = update { d ->
+        if (h.name.isBlank()) return@update d
+        if (d.badHabits.any { it.id == h.id }) d.copy(badHabits = d.badHabits.map { if (it.id == h.id) h else it })
+        else d.copy(badHabits = d.badHabits + h.copy(id = nextId()))
+    }
+
+    fun deleteBadHabit(id: Long) = update { d -> d.copy(badHabits = d.badHabits.filterNot { it.id == id }) }
 
     fun isDone(q: Quest): Boolean =
         if (q.daily) q.lastDone == today() else q.lastDone != null
@@ -342,7 +432,12 @@ object Game {
                 player = d.player.copy(streak = streak, bestStreak = maxOf(streak, d.player.bestStreak))
             )
             d = gainXp(d, 100, null, "MISSÃO DIÁRIA CONCLUÍDA")
+            d = d.copy(hp = (d.hp + 20).coerceAtMost(MAX_HP))
             notify("Sequência: $streak dia(s)")
+            if (streak % 7 == 0 && d.streakShields < MAX_SHIELDS) {
+                d = d.copy(streakShields = d.streakShields + 1)
+                notify("🛡 $streak dias seguidos! Você ganhou um Escudo de sequência (${d.streakShields}/$MAX_SHIELDS).")
+            }
         }
         d
     }

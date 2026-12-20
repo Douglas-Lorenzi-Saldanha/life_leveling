@@ -92,7 +92,14 @@ fun StatusScreen() {
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
+            // HP
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("HP", color = Sys.Red, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, modifier = Modifier.width(32.dp))
+                ProgressBar(d.hp / Game.MAX_HP.toFloat(), color = if (d.hp > 30) Sys.Red else Sys.Orange, modifier = Modifier.weight(1f))
+                Text(" ${d.hp}/${Game.MAX_HP}", color = Sys.Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+            }
+            Spacer(Modifier.height(6.dp))
             val need = Game.xpToNext(p.level)
             ProgressBar(p.xp.toFloat() / need)
             Text(
@@ -100,6 +107,10 @@ fun StatusScreen() {
                 color = Sys.Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace,
                 modifier = Modifier.padding(top = 4.dp)
             )
+            Row(Modifier.padding(top = 6.dp)) {
+                Text("💎 ${d.crystals} cristais", color = Sys.Purple, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                Text("🛡 ${d.streakShields} escudo(s)", color = Sys.Blue, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            }
             Spacer(Modifier.height(12.dp))
 
             // Ficha do Jogador: os dados principais, como na janela de status do anime
@@ -187,6 +198,18 @@ fun StatusScreen() {
                     Text("${p.statXp[s] ?: 0}/100", color = Sys.Muted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
                 }
             }
+        }
+
+        // ------------------------------------------- calendário de constância
+        SystemPanel(title = "CONSTÂNCIA") {
+            ConsistencyHeatmap()
+            Spacer(Modifier.height(6.dp))
+            Row {
+                Text("■ ", color = Sys.Green, fontSize = 12.sp); Text("Missão cumprida  ", color = Sys.Muted, fontSize = 11.sp)
+                Text("■ ", color = Sys.Blue, fontSize = 12.sp); Text("Escudo  ", color = Sys.Muted, fontSize = 11.sp)
+                Text("■ ", color = Sys.BlueDim, fontSize = 12.sp); Text("Só XP", color = Sys.Muted, fontSize = 11.sp)
+            }
+            SectionHint("Não quebre a corrente: cada quadrado é um dia.")
         }
 
         // --------------------------------------------- relatório da semana
@@ -327,5 +350,46 @@ private fun SheetCell(label: String, value: String, modifier: Modifier = Modifie
     Column(modifier.padding(end = 6.dp)) {
         Text(label, color = Sys.Muted, fontSize = 10.sp, letterSpacing = 1.5.sp, fontFamily = FontFamily.Monospace)
         Text(value, color = Sys.Text, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
+}
+
+/** Mapa de quadradinhos dos últimos 4 meses (estilo GitHub). */
+@Composable
+private fun ConsistencyHeatmap() {
+    val d = Game.data
+    val clears = d.dailyClears.toSet() + d.lastDailyClear
+    val shields = d.shieldDays.toSet()
+    val today = java.time.LocalDate.now()
+    val weeks = 18
+    // começa na segunda-feira de 17 semanas atrás
+    val start = today.minusWeeks((weeks - 1).toLong()).with(java.time.DayOfWeek.MONDAY)
+    val green = Sys.Green
+    val blue = Sys.Blue
+    val dim = Sys.BlueDim
+    val empty = Sys.PanelDark
+    androidx.compose.foundation.Canvas(
+        Modifier
+            .fillMaxWidth()
+            .height(120.dp)
+    ) {
+        val gap = 3.dp.toPx()
+        val cell = minOf((size.width - gap * (weeks - 1)) / weeks, (size.height - gap * 6) / 7)
+        for (w in 0 until weeks) for (dow in 0 until 7) {
+            val day = start.plusDays((w * 7 + dow).toLong())
+            if (day.isAfter(today)) continue
+            val key = day.toString()
+            val color = when {
+                key in clears -> green
+                key in shields -> blue
+                (d.xpByDate[key] ?: 0) > 0 -> dim
+                else -> empty
+            }
+            drawRoundRect(
+                color = color,
+                topLeft = androidx.compose.ui.geometry.Offset(w * (cell + gap), dow * (cell + gap)),
+                size = androidx.compose.ui.geometry.Size(cell, cell),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx())
+            )
+        }
     }
 }

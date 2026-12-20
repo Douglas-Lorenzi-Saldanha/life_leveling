@@ -70,6 +70,14 @@ data class Settings(
     val lastSplashDate: String = ""
 )
 
+/** Recompensa da loja: algo real que você "compra" com Cristais ganhos nas missões. */
+@Serializable
+data class Reward(val id: Long, val name: String, val cost: Int, val glyph: String = "🎁")
+
+/** Hábito ruim: marcar tira HP. */
+@Serializable
+data class BadHabit(val id: Long, val name: String, val damage: Int)
+
 @Serializable
 data class CleanTask(
     val id: Long,
@@ -465,5 +473,13 @@ data class GameData(
     /** Título escolhido para aparecer no Status ("" = título do nível). */
     val equippedTitle: String = "",
     /** Versão das correções aplicadas aos dados salvos. */
-    val fixVersion: Int = 0
+    val fixVersion: Int = 0,
+    // loja, escudos e vida
+    val crystals: Int = 0,
+    val rewards: List<Reward> = Defaults.rewards(),
+    val streakShields: Int = 0,
+    /** Dias em que um escudo salvou a sequência. */
+    val shieldDays: List<String> = emptyList(),
+    val hp: Int = 100,
+    val badHabits: List<BadHabit> = Defaults.badHabits()
 )

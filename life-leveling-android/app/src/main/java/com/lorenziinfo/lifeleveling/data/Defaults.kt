@@ -55,6 +55,21 @@ object Defaults {
         DungeonStep(7, "Chão (Chefe da Dungeon)", "Varra ou aspire tudo e depois passe pano. O chão é sempre por último.", 1)
     )
 
+    fun rewards(): List<Reward> = listOf(
+        Reward(1, "1 episódio de série", 30, "📺"),
+        Reward(2, "1 hora de videogame", 60, "🎮"),
+        Reward(3, "Doce ou sobremesa", 80, "🍫"),
+        Reward(4, "Dia de folga da limpeza", 150, "🛋"),
+        Reward(5, "Pedir um lanche (delivery)", 200, "🍔")
+    )
+
+    fun badHabits(): List<BadHabit> = listOf(
+        BadHabit(1, "Pedi delivery sem necessidade", 10),
+        BadHabit(2, "Dormi depois da 1h", 10),
+        BadHabit(3, "Procrastinei uma tarefa importante", 15),
+        BadHabit(4, "Fiquei mais de 1h rolando o feed", 10)
+    )
+
     fun plans(): List<WorkoutPlan> = listOf(
         WorkoutPlan(
             1, "Academia A: superiores", TrainPlace.ACADEMIA,

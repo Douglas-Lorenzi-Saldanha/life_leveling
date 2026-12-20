@@ -61,7 +61,8 @@ enum class Tab(val label: String, val glyph: String) {
 
 /** Módulos que ficam dentro da aba "Mais". */
 enum class Module(val label: String, val glyph: String, val description: String) {
-    FINANCAS("Finanças", "$", "Gastos, dia sem supérfluo e dívidas-chefe"),
+    LOJA("Loja", "💎", "Troque Cristais por recompensas reais e escudos"),
+    FINANCAS("Finanças", "$", "Gold, pagamentos, extrato e orçamento"),
     DIETA("Dieta", "♨", "Peso, água, refeições e marmita da semana"),
     ESTUDOS("Estudos", "✎", "Matérias, sessões de estudo, provas e questões"),
     INVENTARIO("Inventário", "▣", "Seus itens, estilo inventário de RPG"),
@@ -208,6 +209,7 @@ private fun MoreTab(module: Module?, onOpen: (Module) -> Unit, onBack: () -> Uni
             )
             Box(Modifier.weight(1f)) {
                 when (module) {
+                    Module.LOJA -> ShopScreen()
                     Module.FINANCAS -> FinanceScreen()
                     Module.DIETA -> DietScreen()
                     Module.ESTUDOS -> StudyScreen(onOpenTimer = onOpenTimer)
