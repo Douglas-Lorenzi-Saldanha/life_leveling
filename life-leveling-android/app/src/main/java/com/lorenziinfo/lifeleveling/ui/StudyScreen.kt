@@ -28,6 +28,14 @@ import com.lorenziinfo.lifeleveling.data.Game
 import com.lorenziinfo.lifeleveling.data.Stat
 import com.lorenziinfo.lifeleveling.data.TimerPhase
 import java.time.LocalDate
+import com.lorenziinfo.lifeleveling.data.addExam
+import com.lorenziinfo.lifeleveling.data.addSubject
+import com.lorenziinfo.lifeleveling.data.completeExam
+import com.lorenziinfo.lifeleveling.data.daysUntil
+import com.lorenziinfo.lifeleveling.data.deleteExam
+import com.lorenziinfo.lifeleveling.data.deleteStudy
+import com.lorenziinfo.lifeleveling.data.logStudy
+import com.lorenziinfo.lifeleveling.data.studyXp
 
 private const val LORENZI_ESTUDOS = "info.lorenzi.estudos"
 

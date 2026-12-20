@@ -12,6 +12,8 @@ import com.lorenziinfo.lifeleveling.MainActivity
 import com.lorenziinfo.lifeleveling.R
 import com.lorenziinfo.lifeleveling.data.Game
 import com.lorenziinfo.lifeleveling.ui.AppTheme
+import com.lorenziinfo.lifeleveling.data.gold
+import com.lorenziinfo.lifeleveling.data.money
 
 /** Widget da tela inicial: nível, Missão Diária, sequência e Gold. */
 class LevelWidget : AppWidgetProvider() {

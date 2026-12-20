@@ -6,6 +6,7 @@ import android.os.Looper
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import com.lorenziinfo.lifeleveling.data.Game
+import com.lorenziinfo.lifeleveling.data.addPending
 
 /**
  * Recebe as notificações do celular, mas só olha as dos apps de banco listados em [BankNotif.PACKAGES].

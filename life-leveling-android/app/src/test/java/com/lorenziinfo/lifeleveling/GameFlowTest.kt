@@ -37,6 +37,28 @@ import org.junit.Before
 import org.junit.Test
 import java.time.LocalDate
 import java.time.YearMonth
+import com.lorenziinfo.lifeleveling.data.addExpense
+import com.lorenziinfo.lifeleveling.data.addWater
+import com.lorenziinfo.lifeleveling.data.bmr
+import com.lorenziinfo.lifeleveling.data.calorieFloor
+import com.lorenziinfo.lifeleveling.data.calorieTarget
+import com.lorenziinfo.lifeleveling.data.closeCalorieDay
+import com.lorenziinfo.lifeleveling.data.consumeItem
+import com.lorenziinfo.lifeleveling.data.daysToExpiry
+import com.lorenziinfo.lifeleveling.data.deleteTransaction
+import com.lorenziinfo.lifeleveling.data.deleteWeight
+import com.lorenziinfo.lifeleveling.data.discardItem
+import com.lorenziinfo.lifeleveling.data.dueFor
+import com.lorenziinfo.lifeleveling.data.editTransaction
+import com.lorenziinfo.lifeleveling.data.expiringItems
+import com.lorenziinfo.lifeleveling.data.gold
+import com.lorenziinfo.lifeleveling.data.logWeight
+import com.lorenziinfo.lifeleveling.data.monthSpending
+import com.lorenziinfo.lifeleveling.data.payBill
+import com.lorenziinfo.lifeleveling.data.tdee
+import com.lorenziinfo.lifeleveling.data.transfer
+import com.lorenziinfo.lifeleveling.data.waterToday
+import com.lorenziinfo.lifeleveling.data.weightProgress
 
 /**
  * Testes do uso do dia a dia: cada um monta um estado do jogo,

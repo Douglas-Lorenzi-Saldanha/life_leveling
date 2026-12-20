@@ -38,6 +38,7 @@ import com.lorenziinfo.lifeleveling.data.Game
 import com.lorenziinfo.lifeleveling.timer.Sfx
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.lorenziinfo.lifeleveling.data.markSplash
 
 /**
  * Tela de abertura: o losango do Sistema se desenha, a seta de level up acende,

@@ -27,7 +27,8 @@ import java.time.temporal.ChronoUnit
  */
 object Game {
 
-    private lateinit var appContext: Context
+    internal lateinit var appContext: Context
+        private set
     private lateinit var prefs: SharedPreferences
     internal val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; coerceInputValues = true }
 
@@ -74,7 +75,8 @@ object Game {
     var undoUntil by mutableLongStateOf(0L)
         private set
 
-    private var initialized = false
+    internal var initialized = false
+        private set
 
     // ------------------------------------------------------------------ básico
 
@@ -114,7 +116,7 @@ object Game {
         checkTimer()
     }
 
-    private fun update(block: (GameData) -> GameData) {
+    internal fun update(block: (GameData) -> GameData) {
         data = checkAchievements(block(data))
         if (!initialized) return
         mainHandler.removeCallbacks(saveRunnable)
@@ -125,7 +127,7 @@ object Game {
      * Executa uma ação do jogador guardando o estado anterior,
      * para que ela possa ser desfeita por alguns segundos.
      */
-    private fun act(label: String, block: (GameData) -> GameData) {
+    internal fun act(label: String, block: (GameData) -> GameData) {
         val before = data
         update(block)
         if (data !== before) {
@@ -160,7 +162,7 @@ object Game {
 
     fun today(): String = LocalDate.now().toString()
 
-    private fun stamp(): String = LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM HH:mm"))
+    internal fun stamp(): String = LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM HH:mm"))
 
     private var lastId = 0L
 
@@ -301,7 +303,7 @@ object Game {
         )
     }
 
-    private fun addLog(d: GameData, text: String): GameData =
+    internal fun addLog(d: GameData, text: String): GameData =
         d.copy(log = (listOf(LogEntry(stamp(), text)) + d.log).take(100))
 
 
@@ -827,509 +829,6 @@ object Game {
         return d
     }
 
-    // --------------------------------------------------------------- finanças
-
-    fun money(v: Double): String = String.format(java.util.Locale("pt", "BR"), "R\$ %,.2f", v)
-
-    /** Aceita "12,50", "12.50" e "1.234,56". */
-    fun parseMoney(text: String): Double? {
-        val t = text.trim().replace("R$", "").replace(" ", "")
-        val normalized = if (t.contains(',')) t.replace(".", "").replace(',', '.') else t
-        return normalized.toDoubleOrNull()?.takeIf { it > 0 }
-    }
-
-    /** Gold: soma de todas as contas, caixinhas e carteiras. */
-    fun gold(): Double = data.wallets.sumOf { it.balance }
-
-    fun walletTotal(w: Wallet): Double = w.balance + data.wallets.filter { it.parentId == w.id }.sumOf { it.balance }
-
-    fun walletName(id: Long?): String = data.wallets.find { it.id == id }?.name ?: ""
-
-    private fun applyToWallet(d: GameData, walletId: Long?, delta: Double): GameData =
-        if (walletId == null) d
-        else d.copy(wallets = d.wallets.map { if (it.id == walletId) it.copy(balance = it.balance + delta) else it })
-
-    fun saveWallet(w: Wallet) = update { d ->
-        if (w.name.isBlank()) return@update d
-        if (d.wallets.any { it.id == w.id }) d.copy(wallets = d.wallets.map { if (it.id == w.id) w else it })
-        else d.copy(wallets = d.wallets + w.copy(id = nextId()))
-    }
-
-    /** Apaga a carteira e as caixinhas dentro dela (o extrato continua). */
-    fun deleteWallet(id: Long) = update { d ->
-        d.copy(wallets = d.wallets.filterNot { it.id == id || it.parentId == id })
-    }
-
-    fun transfer(fromId: Long, toId: Long, amount: Double) = act("transferência") { d0 ->
-        if (fromId == toId || amount <= 0) return@act d0
-        val t = Transaction(nextId(), today(), amount, income = false, walletId = fromId, transferTo = toId, description = "Transferência")
-        var d = applyToWallet(applyToWallet(d0, fromId, -amount), toId, amount)
-        d = d.copy(transactions = listOf(t) + d.transactions)
-        val to = d.wallets.find { it.id == toId }
-        if (to?.kind == WalletKind.CAIXINHA) gainXp(d, 15, Stat.DISCIPLINA, "Dinheiro guardado em ${to.name}: ${money(amount)}")
-        else addLog(d, "Transferência de ${money(amount)}")
-    }
-
-    private fun isSpending(t: Transaction) = !t.income && t.transferTo == null
-
-    fun spentNonEssentialToday(): Boolean =
-        data.transactions.any { it.date == today() && isSpending(it) && !it.essential }
-
-    fun monthSpending(prefix: String): List<Transaction> =
-        data.transactions.filter { it.date.startsWith(prefix) && isSpending(it) }
-
-    fun monthIncome(prefix: String): List<Transaction> =
-        data.transactions.filter { it.date.startsWith(prefix) && it.income }
-
-    fun addExpense(amount: Double, category: ExpenseCategory, description: String, essential: Boolean, walletId: Long?) {
-        val budget = data.settings.budgets[category] ?: 0
-        val before = categorySpentThisMonth(category)
-        addExpenseInternal(amount, category, description, essential, walletId)
-        when (budgetAlert(before, before + amount, budget)) {
-            "estourou" -> {
-                val msg = "Orçamento de ${category.label} estourado: ${money(before + amount)} de ${money(budget.toDouble())}."
-                notify("⚠ $msg")
-                if (initialized) com.lorenziinfo.lifeleveling.timer.Daily.notify(appContext, 405, "[SISTEMA] Orçamento estourado", msg)
-            }
-            "80" -> {
-                val msg = "Você já usou 80% do orçamento de ${category.label}: ${money(before + amount)} de ${money(budget.toDouble())}."
-                notify("⚠ $msg")
-                if (initialized) com.lorenziinfo.lifeleveling.timer.Daily.notify(appContext, 405, "[SISTEMA] Orçamento quase no limite", msg)
-            }
-        }
-    }
-
-    private fun addExpenseInternal(amount: Double, category: ExpenseCategory, description: String, essential: Boolean, walletId: Long?) = act("gasto") { d0 ->
-        val t = Transaction(nextId(), today(), amount, income = false, walletId = walletId, category = category, description = description.trim(), essential = essential)
-        var d = applyToWallet(d0, walletId, -amount).let { it.copy(transactions = listOf(t) + it.transactions) }
-        val registeredToday = d0.transactions.count { it.date == today() && isSpending(it) }
-        // Registrar gastos é um hábito: vale XP (até 5 registros por dia).
-        d = if (registeredToday < 5) gainXp(d, 5, Stat.DISCIPLINA, "Gasto registrado: ${money(amount)}")
-        else addLog(d, "Gasto registrado: ${money(amount)}")
-        if (!essential && d.lastNoSpendDay == today()) {
-            notify("Você já tinha fechado o dia sem supérfluo. O dia continua contado, mas fica o aviso.")
-        }
-        d
-    }
-
-    fun addIncome(amount: Double, description: String, walletId: Long?) = act("entrada") { d0 ->
-        val t = Transaction(nextId(), today(), amount, income = true, walletId = walletId, description = description.trim())
-        val d = applyToWallet(d0, walletId, amount).let { it.copy(transactions = listOf(t) + it.transactions) }
-        addLog(d, "Entrada: ${money(amount)}")
-    }
-
-    /** Apaga um lançamento e desfaz o efeito dele no saldo. */
-    fun deleteTransaction(id: Long) = update { d0 ->
-        val t = d0.transactions.find { it.id == id } ?: return@update d0
-        var d = d0
-        when {
-            t.transferTo != null -> {
-                d = applyToWallet(d, t.walletId, t.amount)
-                d = applyToWallet(d, t.transferTo, -t.amount)
-            }
-            t.income -> d = applyToWallet(d, t.walletId, -t.amount)
-            else -> d = applyToWallet(d, t.walletId, t.amount)
-        }
-        if (t.billId != null) {
-            d = d.copy(bills = d.bills.map { b ->
-                if (b.id == t.billId) b.copy(paidMonths = b.paidMonths - (t.billMonth ?: t.date.substring(0, 7)), active = true) else b
-            })
-        }
-        d.copy(transactions = d.transactions.filterNot { it.id == id })
-    }
-
-    // ---- pagamentos (contas fixas, parceladas e únicas)
-
-    fun dueFor(bill: Bill, ym: YearMonth): BillDue? {
-        val start = runCatching { YearMonth.parse(bill.startMonth) }.getOrNull() ?: return null
-        if (ym.isBefore(start)) return null
-        val index = ChronoUnit.MONTHS.between(start, ym).toInt() + 1
-        val total = when (bill.kind) {
-            BillKind.FIXA -> 0
-            BillKind.PARCELADA -> bill.installments
-            BillKind.UNICA -> 1
-        }
-        if (bill.kind != BillKind.FIXA && index > total) return null
-        val day = bill.dueDay.coerceIn(1, ym.lengthOfMonth())
-        return BillDue(bill, ym.toString(), index, total, ym.atDay(day), ym.toString() in bill.paidMonths)
-    }
-
-    fun duesForMonth(ym: YearMonth): List<BillDue> =
-        data.bills.filter { it.active }.mapNotNull { dueFor(it, ym) }.sortedBy { it.dueDate }
-
-    /** Cobranças de meses anteriores que ficaram sem pagar (até 12 meses atrás). */
-    fun overdueDues(): List<BillDue> {
-        val now = YearMonth.now()
-        return (1..12).flatMap { k -> duesForMonth(now.minusMonths(k.toLong())) }.filter { !it.paid }
-    }
-
-    fun saveBill(bill: Bill) = update { d ->
-        if (bill.name.isBlank() || bill.amount <= 0) return@update d
-        if (d.bills.any { it.id == bill.id }) d.copy(bills = d.bills.map { if (it.id == bill.id) bill else it })
-        else d.copy(bills = d.bills + bill.copy(id = nextId()))
-    }
-
-    fun deleteBill(id: Long) = update { d -> d.copy(bills = d.bills.filterNot { it.id == id }) }
-
-    fun payBill(due: BillDue, amount: Double, walletId: Long?) = act("pagamento") { d0 ->
-        val bill = d0.bills.find { it.id == due.bill.id } ?: return@act d0
-        if (due.month in bill.paidMonths) return@act d0
-        val label = when (bill.kind) {
-            BillKind.PARCELADA -> "${bill.name} (${due.index}/${due.total})"
-            else -> bill.name
-        }
-        val t = Transaction(
-            nextId(), today(), amount, income = false, walletId = walletId,
-            category = bill.category, description = label, essential = true, billId = bill.id, billMonth = due.month
-        )
-        var d = applyToWallet(d0, walletId, -amount)
-        d = d.copy(
-            transactions = listOf(t) + d.transactions,
-            bills = d.bills.map { if (it.id == bill.id) it.copy(paidMonths = it.paidMonths + due.month) else it }
-        )
-        val onTime = !LocalDate.now().isAfter(due.dueDate)
-        d = gainXp(d, if (onTime) 20 else 10, Stat.DISCIPLINA, if (onTime) "Pago em dia: $label" else "Pago (atrasado): $label")
-        if (bill.kind == BillKind.PARCELADA && due.index == due.total) {
-            d = gainXp(d, 100, Stat.DISCIPLINA, "PARCELAMENTO QUITADO: ${bill.name}")
-        }
-        if (bill.kind == BillKind.UNICA) {
-            d = d.copy(bills = d.bills.map { if (it.id == bill.id) it.copy(active = false) else it })
-        }
-        d
-    }
-
-    /** Fecha o dia sem gasto supérfluo: +25 XP e conta na sequência. */
-    fun closeNoSpendDay() = act("dia sem supérfluo") { d0 ->
-        val t = today()
-        if (d0.lastNoSpendDay == t || spentNonEssentialToday()) return@act d0
-        val yesterday = LocalDate.now().minusDays(1).toString()
-        val streak = if (d0.lastNoSpendDay == yesterday) d0.noSpendStreak + 1 else 1
-        val d = d0.copy(lastNoSpendDay = t, noSpendStreak = streak)
-        gainXp(d, 25, Stat.DISCIPLINA, "Dia sem supérfluo ($streak seguido(s))")
-    }
-
-    fun currentNoSpendStreak(): Int {
-        val yesterday = LocalDate.now().minusDays(1).toString()
-        return if (data.lastNoSpendDay == today() || data.lastNoSpendDay == yesterday) data.noSpendStreak else 0
-    }
-
-    // ---- lançamentos detectados nas notificações do banco
-
-    fun addPending(p: com.lorenziinfo.lifeleveling.bank.BankNotif.Parsed, source: String) = update { d ->
-        val nowMs = System.currentTimeMillis()
-        // a mesma notificação pode chegar duas vezes: ignora repetida em 3 minutos
-        val dup = d.pendingTx.any { it.amount == p.amount && it.merchant == p.merchant && nowMs - it.at < 180_000 }
-        if (dup) return@update d
-        val tx = PendingTx(nextId(), nowMs, p.amount, p.income, p.merchant, source)
-        d.copy(pendingTx = (listOf(tx) + d.pendingTx).take(30))
-    }
-
-    fun dismissPending(id: Long) = update { d -> d.copy(pendingTx = d.pendingTx.filterNot { it.id == id }) }
-
-    fun confirmPending(id: Long, category: ExpenseCategory, essential: Boolean, walletId: Long?) {
-        val p = data.pendingTx.find { it.id == id } ?: return
-        dismissPending(id)
-        val desc = p.merchant.ifBlank { p.source }
-        if (p.income) addIncome(p.amount, desc, walletId) else addExpense(p.amount, category, desc, essential, walletId)
-    }
-
-    fun setBankReading(on: Boolean) = update { d -> d.copy(settings = d.settings.copy(bankReading = on)) }
-
-    // ---- orçamento por categoria
-
-    fun setBudget(cat: ExpenseCategory, value: Int) = update { d ->
-        val b = if (value <= 0) d.settings.budgets - cat else d.settings.budgets + (cat to value)
-        d.copy(settings = d.settings.copy(budgets = b))
-    }
-
-    fun categorySpentThisMonth(cat: ExpenseCategory): Double =
-        monthSpending(YearMonth.now().toString()).filter { (it.category ?: ExpenseCategory.OUTROS) == cat }.sumOf { it.amount }
-
-    /** Aviso quando um gasto faz a categoria passar de 80% ou de 100% do orçamento. */
-    fun budgetAlert(before: Double, after: Double, budget: Int): String? = when {
-        budget <= 0 -> null
-        before <= budget && after > budget -> "estourou"
-        before < budget * 0.8 && after >= budget * 0.8 -> "80"
-        else -> null
-    }
-
-    fun setNonEssentialLimit(value: Int) = update { d ->
-        d.copy(settings = d.settings.copy(monthlyNonEssentialLimit = value.coerceAtLeast(0)))
-    }
-
-    // ------------------------------------------------------------------ dieta
-
-    fun weekId(date: LocalDate = LocalDate.now()): String {
-        val wf = java.time.temporal.WeekFields.ISO
-        return "%d-W%02d".format(date.get(wf.weekBasedYear()), date.get(wf.weekOfWeekBasedYear()))
-    }
-
-    fun logWeight(kg: Double) = act("peso") { d0 ->
-        if (kg <= 20 || kg > 400) return@act d0
-        val t = today()
-        val first = d0.weights.none { it.date == t }
-        val d = d0.copy(weights = (d0.weights.filterNot { it.date == t } + WeightEntry(t, kg)).sortedBy { it.date })
-        if (first) gainXp(d, 10, Stat.VITALIDADE, "Pesagem registrada: ${fmtKg(kg)}")
-        else addLog(d, "Pesagem corrigida: ${fmtKg(kg)}")
-    }
-
-    fun setWeightGoal(kg: Double) = update { d -> d.copy(weightGoal = kg.coerceAtLeast(0.0)) }
-
-    fun waterToday(): Int = if (data.waterDate == today()) data.waterCups else 0
-
-    fun addWater(delta: Int) = update { d0 ->
-        val t = today()
-        val cups = ((if (d0.waterDate == t) d0.waterCups else 0) + delta).coerceIn(0, 30)
-        var d = d0.copy(waterDate = t, waterCups = cups)
-        if (cups >= d.waterGoal && d.waterRewardDate != t) {
-            d = d.copy(waterRewardDate = t)
-            d = gainXp(d, 15, Stat.VITALIDADE, "Meta de água do dia")
-        } else if (delta > 0) {
-            Sfx.play(Sfx.Sound.CHECK, 0.6f)
-        }
-        d
-    }
-
-    // ---- calorias (Mifflin-St Jeor)
-
-    fun age(p: DietProfile = data.dietProfile): Int? =
-        runCatching { java.time.Period.between(LocalDate.parse(p.birthDate), LocalDate.now()).years }.getOrNull()?.takeIf { it in 12..110 }
-
-    fun currentWeight(): Double? = data.weights.lastOrNull()?.kg
-
-    /** Taxa metabólica basal: o que o corpo gasta em repouso. */
-    fun bmr(): Int? {
-        val p = data.dietProfile
-        val w = currentWeight() ?: return null
-        val a = age(p) ?: return null
-        if (p.heightCm < 100) return null
-        val base = 10 * w + 6.25 * p.heightCm - 5 * a
-        return (base + if (p.sex == Sex.MASCULINO) 5 else -161).toInt()
-    }
-
-    /** Gasto diário estimado = TMB x nível de atividade. */
-    fun tdee(): Int? = bmr()?.let { (it * data.dietProfile.activity.factor).toInt() }
-
-    /** Piso de segurança: nunca abaixo da TMB nem de 1500 (homens) / 1200 (mulheres). */
-    fun calorieFloor(): Int {
-        val minimum = if (data.dietProfile.sex == Sex.MASCULINO) 1500 else 1200
-        return maxOf(minimum, bmr() ?: minimum)
-    }
-
-    fun exerciseKcalToday(): Int = if (data.hcDate == today()) data.hcActiveKcal else 0
-
-    /** Meta de calorias do dia (null se o perfil estiver incompleto). */
-    fun calorieTarget(): Int? {
-        val t = tdee() ?: return null
-        var target = t + data.dietProfile.goal.delta
-        if (data.dietProfile.goal == DietGoal.EMAGRECER) target = maxOf(target, calorieFloor())
-        if (data.dietProfile.addExerciseKcal) target += exerciseKcalToday()
-        return target
-    }
-
-    fun kcalToday(): Int = data.meals.filter { it.date == today() }.sumOf { it.kcal }
-
-    fun saveDietProfile(p: DietProfile) = update { d -> d.copy(dietProfile = p) }
-
-    fun saveFood(name: String, kcal: Int, protein: Int = 0) = update { d ->
-        if (name.isBlank() || d.savedFoods.any { it.name.equals(name.trim(), true) }) d
-        else d.copy(savedFoods = d.savedFoods + SavedFood(nextId(), name.trim(), kcal, protein))
-    }
-
-    fun proteinToday(): Int = data.meals.filter { it.date == today() }.sumOf { it.protein }
-
-    /**
-     * Meta de proteína (g/dia). Usa o peso-meta (ou, com sobrepeso, o peso de IMC 25)
-     * para não superestimar: emagrecer 1,6 g/kg, manter 1,2 g/kg, ganhar massa 1,8 g/kg.
-     */
-    fun proteinTarget(d: GameData = data): Int? {
-        val current = d.weights.lastOrNull()?.kg ?: return null
-        val h = d.dietProfile.heightCm / 100.0
-        val base = when {
-            d.weightGoal > 0 -> d.weightGoal
-            h > 1.0 -> minOf(current, 25 * h * h)
-            else -> current
-        }
-        val factor = when (d.dietProfile.goal) {
-            DietGoal.EMAGRECER -> 1.6
-            DietGoal.MANTER -> 1.2
-            DietGoal.GANHAR -> 1.8
-        }
-        return Math.round(base * factor).toInt()
-    }
-
-    fun deleteFood(id: Long) = update { d -> d.copy(savedFoods = d.savedFoods.filterNot { it.id == id }) }
-
-    /** Fecha o dia das calorias: só dá XP se comeu dentro de uma faixa saudável. */
-    fun closeCalorieDay() = act("dia de calorias") { d0 ->
-        val target = calorieTarget() ?: return@act d0
-        if (d0.calorieDayClosed == today()) return@act d0
-        val kcal = kcalToday()
-        when {
-            kcal == 0 -> {
-                notify("Registre suas refeições com as calorias antes de fechar o dia.")
-                d0
-            }
-            kcal < target * 0.7 -> {
-                notify("Você comeu bem menos que a meta. Comer muito pouco também atrapalha: dá fome, cansaço e efeito sanfona.")
-                addLog(d0.copy(calorieDayClosed = today()), "Dia fechado abaixo da meta ($kcal de $target kcal)")
-            }
-            kcal <= target + 100 -> gainXp(d0.copy(calorieDayClosed = today()), 30, Stat.VITALIDADE, "Dia dentro da meta ($kcal de $target kcal)")
-            else -> {
-                notify("Passou ${kcal - target} kcal da meta hoje. Sem drama: amanhã é outro dia.")
-                addLog(d0.copy(calorieDayClosed = today()), "Dia acima da meta ($kcal de $target kcal)")
-            }
-        }
-    }
-
-    // ---- jejum
-
-    fun startFast(hours: Int) = update { d ->
-        if (d.activeFast != null) return@update d
-        val h = hours.coerceIn(12, 18)
-        val f = Fast(nextId(), System.currentTimeMillis(), null, h)
-        TimerAlarm.scheduleNotice(
-            appContext, 30, f.start + h * 3_600_000L,
-            "[SISTEMA] Jejum de ${h}h concluído", "Missão cumprida. Abra o app para encerrar e receber o XP."
-        )
-        notify("Jejum de ${h}h iniciado.")
-        d.copy(activeFast = f)
-    }
-
-    fun endFast() = act("jejum") { d0 ->
-        val f = d0.activeFast ?: return@act d0
-        TimerAlarm.cancelNotice(appContext, 30)
-        val end = System.currentTimeMillis()
-        val hours = (end - f.start) / 3_600_000.0
-        val done = f.copy(end = end)
-        val d = d0.copy(activeFast = null, fasts = (listOf(done) + d0.fasts).take(60))
-        if (hours >= f.targetHours) {
-            gainXpSplit(d, 30, mapOf(Stat.DISCIPLINA to 50, Stat.VITALIDADE to 50), "Jejum de ${f.targetHours}h concluído")
-        } else {
-            addLog(d, "Jejum encerrado com %.1fh (meta ${f.targetHours}h)".format(hours))
-        }
-    }
-
-    fun cancelFast() = update { d ->
-        TimerAlarm.cancelNotice(appContext, 30)
-        d.copy(activeFast = null)
-    }
-
-    // ---- relógio (Health Connect)
-
-    fun applyHealth(steps: Long, activeKcal: Int, weightKg: Double?) = update { d0 ->
-        val t = today()
-        var d = d0.copy(hcDate = t, hcSteps = steps, hcActiveKcal = activeKcal, hcSyncAt = System.currentTimeMillis())
-        if (weightKg != null && weightKg in 20.0..400.0 && d.weights.none { it.date == t }) {
-            d = d.copy(weights = (d.weights + WeightEntry(t, Math.round(weightKg * 10) / 10.0)).sortedBy { it.date })
-            d = gainXp(d, 10, Stat.VITALIDADE, "Pesagem do relógio: ${fmtKg(weightKg)}")
-        }
-        if (steps >= d.dietProfile.stepGoal && d.stepsRewardDate != t) {
-            d = d.copy(stepsRewardDate = t)
-            d = gainXpSplit(d, 20, mapOf(Stat.VITALIDADE to 70, Stat.AGILIDADE to 30), "Meta de passos: $steps")
-        }
-        d
-    }
-
-    fun setWaterGoal(goal: Int) = update { d -> d.copy(waterGoal = goal.coerceIn(1, 20)) }
-
-    fun addMeal(type: MealType, description: String, healthy: Boolean, kcal: Int = 0, protein: Int = 0) = act("refeição") { d0 ->
-        val m = Meal(nextId(), today(), type, description.trim(), healthy, kcal.coerceAtLeast(0), protein.coerceAtLeast(0))
-        val d = d0.copy(meals = listOf(m) + d0.meals)
-        if (healthy) gainXp(d, 10, Stat.VITALIDADE, "Refeição de verdade: ${type.label}")
-        else gainXp(d, 2, Stat.DISCIPLINA, "Registro honesto: ${type.label}")
-    }
-
-    fun deleteMeal(id: Long) = update { d -> d.copy(meals = d.meals.filterNot { it.id == id }) }
-
-    fun mealPrepDone() = act("marmita") { d0 ->
-        val w = weekId()
-        if (d0.mealPrepWeek == w) return@act d0
-        gainXp(d0.copy(mealPrepWeek = w), 50, Stat.DISCIPLINA, "Comida da semana preparada")
-    }
-
-    // ---------------------------------------------------------------- estudos
-
-    fun studyXp(minutes: Int, questions: Int): Int = minutes.coerceIn(5, 120) + questions.coerceIn(0, 100) * 2
-
-    fun addSubject(name: String) = update { d ->
-        val n = name.trim()
-        if (n.isEmpty() || d.subjects.any { it.equals(n, ignoreCase = true) }) d else d.copy(subjects = d.subjects + n)
-    }
-
-    fun deleteSubject(name: String) = update { d -> d.copy(subjects = d.subjects - name) }
-
-    fun logStudy(subject: String, minutes: Int, questions: Int) = act("estudo") { d0 ->
-        val s = StudySession(nextId(), today(), subject, minutes, questions)
-        val d = d0.copy(studySessions = listOf(s) + d0.studySessions)
-        val extra = if (questions > 0) ", $questions questões" else ""
-        gainXp(d, studyXp(minutes, questions), Stat.INTELIGENCIA, "Estudo: $subject ($minutes min$extra)")
-    }
-
-    fun deleteStudy(id: Long) = update { d -> d.copy(studySessions = d.studySessions.filterNot { it.id == id }) }
-
-    fun addExam(subject: String, title: String, date: String) = update { d ->
-        if (title.isBlank()) d else d.copy(exams = (d.exams + Exam(nextId(), subject, title.trim(), date)).sortedBy { it.date })
-    }
-
-    fun completeExam(id: Long) = act("prova") { d0 ->
-        val e = d0.exams.find { it.id == id } ?: return@act d0
-        if (e.done) return@act d0
-        val d = d0.copy(exams = d0.exams.map { if (it.id == id) it.copy(done = true) else it })
-        gainXp(d, 50, Stat.INTELIGENCIA, "Prova/entrega concluída: ${e.title}")
-    }
-
-    fun deleteExam(id: Long) = update { d -> d.copy(exams = d.exams.filterNot { it.id == id }) }
-
-    fun daysUntil(iso: String): Long =
-        runCatching { ChronoUnit.DAYS.between(LocalDate.now(), LocalDate.parse(iso)) }.getOrDefault(0)
-
-    // ------------------------------------------------------------- inventário
-
-    fun saveItem(item: Item) = act("item") { d0 ->
-        if (item.name.isBlank()) return@act d0
-        val exists = d0.items.any { it.id == item.id }
-        if (exists) {
-            d0.copy(items = d0.items.map { if (it.id == item.id) item else it })
-        } else {
-            val newItem = item.copy(id = nextId(), addedAt = today())
-            val d = d0.copy(items = listOf(newItem) + d0.items)
-            val addedToday = d0.items.count { it.addedAt == today() }
-            if (addedToday < 10) gainXp(d, 3, Stat.DISCIPLINA, "Item catalogado: ${item.name.trim()}")
-            else addLog(d, "Item catalogado: ${item.name.trim()}")
-        }
-    }
-
-    fun deleteItem(id: Long) = update { d -> d.copy(items = d.items.filterNot { it.id == id }) }
-
-    // ---- validade dos alimentos
-
-    /** Dias até vencer (negativo = vencido há X dias). null = sem validade. */
-    fun daysToExpiry(item: Item): Long? =
-        item.expiry?.let { runCatching { ChronoUnit.DAYS.between(LocalDate.now(), LocalDate.parse(it)) }.getOrNull() }
-
-    fun isExpired(item: Item): Boolean = (daysToExpiry(item) ?: 1) < 0
-
-    /** Itens vencidos ou que vencem nos próximos [days] dias. */
-    fun expiringItems(days: Int = 3): List<Item> =
-        data.items.filter { (daysToExpiry(it) ?: Long.MAX_VALUE) <= days }.sortedBy { daysToExpiry(it) }
-
-    /** Jogar fora: tira o item do inventário e registra no histórico. */
-    fun discardItem(id: Long) = act("jogar fora") { d ->
-        val item = d.items.find { it.id == id } ?: return@act d
-        val why = if (isExpired(item)) " (vencido)" else ""
-        notify("${item.name} foi para o lixo.$why")
-        addLog(d.copy(items = d.items.filterNot { it.id == id }), "Jogado fora: ${item.name}$why")
-    }
-
-    /** Consumiu uma unidade: diminui a quantidade (some do inventário ao chegar a zero). */
-    fun consumeItem(id: Long) = act("consumir") { d ->
-        val item = d.items.find { it.id == id } ?: return@act d
-        val items = if (item.quantity > 1) d.items.map { if (it.id == id) it.copy(quantity = it.quantity - 1) else it }
-        else d.items.filterNot { it.id == id }
-        addLog(d.copy(items = items), "Consumido: ${item.name}")
-    }
-
     // -------------------------------------------------------- aparência
 
     /** Tema por carreira: evolui com o nível. Depois do Prestígio, fica no tema Rank S. */
@@ -1410,24 +909,6 @@ object Game {
 
     /** Título exibido: o equipado ou o do nível. */
     fun displayTitle(): String = data.equippedTitle.ifBlank { title(data.player.level) }
-
-    // ---- editar lançamentos
-
-    private fun effect(d: GameData, t: Transaction, sign: Int): GameData = when {
-        t.transferTo != null -> applyToWallet(applyToWallet(d, t.walletId, -t.amount * sign), t.transferTo, t.amount * sign)
-        t.income -> applyToWallet(d, t.walletId, t.amount * sign)
-        else -> applyToWallet(d, t.walletId, -t.amount * sign)
-    }
-
-    /** Corrige um lançamento: desfaz o efeito antigo no saldo e aplica o novo. */
-    fun editTransaction(updated: Transaction) = act("edição") { d0 ->
-        val old = d0.transactions.find { it.id == updated.id } ?: return@act d0
-        if (updated.amount <= 0) return@act d0
-        val d = effect(effect(d0, old, -1), updated, +1)
-        addLog(d.copy(transactions = d.transactions.map { if (it.id == updated.id) updated else it }), "Lançamento corrigido: ${money(updated.amount)}")
-    }
-
-    fun markSplash() = update { d -> d.copy(settings = d.settings.copy(lastSplashDate = today())) }
 
     // ------------------------------------------------------ relatório semanal
 
@@ -1570,8 +1051,6 @@ object Game {
         return if (ok) kept.copy(archivedTx = merged.transactions.size, archivedMeals = merged.meals.size) else d
     }
 
-    // ------------------------------------------------- progresso do peso
-
     data class WeightProgress(
         val start: WeightEntry,
         val current: WeightEntry,
@@ -1587,46 +1066,5 @@ object Game {
         /** Data da primeira pesagem que alcançou a meta. */
         val goalReachedOn: String?
     )
-
-    internal fun weightProgress(weights: List<WeightEntry>, goal: Double, today: LocalDate): WeightProgress? {
-        val ws = weights.sortedBy { it.date }
-        if (ws.isEmpty()) return null
-        val start = ws.first()
-        val current = ws.last()
-        val losing = goal > 0 && goal < start.kg
-        val fraction = if (goal > 0 && kotlin.math.abs(start.kg - goal) > 0.01)
-            ((start.kg - current.kg) / (start.kg - goal)).toFloat().coerceIn(0f, 1f) else null
-
-        // Ritmo: reta que melhor passa pelas pesagens das últimas 6 semanas (mínimo de 7 dias entre a primeira e a última).
-        val since = today.minusDays(42)
-        val recent = ws.mapNotNull { w -> runCatching { LocalDate.parse(w.date) }.getOrNull()?.let { it to w.kg } }
-            .filter { !it.first.isBefore(since) }
-        val rate = if (recent.size >= 2 && ChronoUnit.DAYS.between(recent.first().first, recent.last().first) >= 7) {
-            val x0 = recent.first().first
-            val xs = recent.map { ChronoUnit.DAYS.between(x0, it.first).toDouble() }
-            val ys = recent.map { it.second }
-            val mx = xs.average(); val my = ys.average()
-            val den = xs.sumOf { (it - mx) * (it - mx) }
-            if (den > 0) xs.indices.sumOf { (xs[it] - mx) * (ys[it] - my) } / den * 7 else null
-        } else null
-
-        val reached = if (goal > 0) ws.firstOrNull { if (losing) it.kg <= goal else it.kg >= goal }?.date else null
-        val eta = if (goal > 0 && rate != null && reached == null && kotlin.math.abs(rate) >= 0.05) {
-            val remaining = goal - current.kg
-            if (remaining / rate > 0) {
-                val days = (remaining / (rate / 7)).toLong()
-                if (days in 1..(3 * 365)) today.plusDays(days) else null
-            } else null
-        } else null
-
-        return WeightProgress(
-            start = start, current = current, lowest = ws.minBy { it.kg },
-            change = current.kg - start.kg, goalFraction = fraction,
-            weeklyRate = rate, eta = eta, goalReachedOn = reached
-        )
-    }
-
-    fun deleteWeight(date: String) = act("pesagem") { d -> d.copy(weights = d.weights.filterNot { it.date == date }) }
-
     private const val KEY = "game_data"
 }

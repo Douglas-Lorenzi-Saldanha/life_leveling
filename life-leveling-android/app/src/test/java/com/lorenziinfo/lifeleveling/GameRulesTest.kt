@@ -13,6 +13,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.YearMonth
+import com.lorenziinfo.lifeleveling.data.budgetAlert
+import com.lorenziinfo.lifeleveling.data.daysToExpiry
+import com.lorenziinfo.lifeleveling.data.dueFor
+import com.lorenziinfo.lifeleveling.data.isExpired
+import com.lorenziinfo.lifeleveling.data.proteinTarget
 
 /**
  * Testes das regras do jogo. Rodam no GitHub antes de gerar o APK:

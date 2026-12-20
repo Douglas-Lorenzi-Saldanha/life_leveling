@@ -52,6 +52,32 @@ import com.lorenziinfo.lifeleveling.data.WeightEntry
 import com.lorenziinfo.lifeleveling.health.HealthSync
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import com.lorenziinfo.lifeleveling.data.addMeal
+import com.lorenziinfo.lifeleveling.data.addWater
+import com.lorenziinfo.lifeleveling.data.applyHealth
+import com.lorenziinfo.lifeleveling.data.bmr
+import com.lorenziinfo.lifeleveling.data.calorieTarget
+import com.lorenziinfo.lifeleveling.data.cancelFast
+import com.lorenziinfo.lifeleveling.data.closeCalorieDay
+import com.lorenziinfo.lifeleveling.data.deleteFood
+import com.lorenziinfo.lifeleveling.data.deleteMeal
+import com.lorenziinfo.lifeleveling.data.deleteWeight
+import com.lorenziinfo.lifeleveling.data.endFast
+import com.lorenziinfo.lifeleveling.data.exerciseKcalToday
+import com.lorenziinfo.lifeleveling.data.kcalToday
+import com.lorenziinfo.lifeleveling.data.logWeight
+import com.lorenziinfo.lifeleveling.data.mealPrepDone
+import com.lorenziinfo.lifeleveling.data.proteinTarget
+import com.lorenziinfo.lifeleveling.data.proteinToday
+import com.lorenziinfo.lifeleveling.data.saveDietProfile
+import com.lorenziinfo.lifeleveling.data.saveFood
+import com.lorenziinfo.lifeleveling.data.setWaterGoal
+import com.lorenziinfo.lifeleveling.data.setWeightGoal
+import com.lorenziinfo.lifeleveling.data.startFast
+import com.lorenziinfo.lifeleveling.data.tdee
+import com.lorenziinfo.lifeleveling.data.waterToday
+import com.lorenziinfo.lifeleveling.data.weekId
+import com.lorenziinfo.lifeleveling.data.weightProgress
 
 private fun numFilter(v: String) = v.filter { it.isDigit() || it == ',' || it == '.' }
 

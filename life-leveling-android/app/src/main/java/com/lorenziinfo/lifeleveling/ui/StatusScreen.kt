@@ -28,6 +28,11 @@ import com.lorenziinfo.lifeleveling.data.Stat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
+import com.lorenziinfo.lifeleveling.data.age
+import com.lorenziinfo.lifeleveling.data.calorieTarget
+import com.lorenziinfo.lifeleveling.data.gold
+import com.lorenziinfo.lifeleveling.data.isExpired
+import com.lorenziinfo.lifeleveling.data.money
 
 @Composable
 fun StatusScreen() {

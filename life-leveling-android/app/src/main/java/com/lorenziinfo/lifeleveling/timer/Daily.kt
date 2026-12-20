@@ -25,6 +25,11 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
+import com.lorenziinfo.lifeleveling.data.applyHealth
+import com.lorenziinfo.lifeleveling.data.daysToExpiry
+import com.lorenziinfo.lifeleveling.data.expiringItems
+import com.lorenziinfo.lifeleveling.data.isExpired
+import com.lorenziinfo.lifeleveling.data.money
 
 /**
  * Tarefas diárias do Sistema (todo dia às 9h):
