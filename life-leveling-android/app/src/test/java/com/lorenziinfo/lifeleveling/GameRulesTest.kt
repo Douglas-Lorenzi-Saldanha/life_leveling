@@ -173,4 +173,19 @@ class GameRulesTest {
         assertTrue("despertar" !in d.achievements)
         assertEquals(d, Game.migrate(d)) // aplicar de novo não muda nada
     }
+
+    // ---------------------------------------------------------------- validade
+
+    @Test
+    fun validadeDosAlimentos() {
+        val hoje = java.time.LocalDate.now()
+        fun item(d: Long?) = com.lorenziinfo.lifeleveling.data.Item(
+            1, "Leite", com.lorenziinfo.lifeleveling.data.ItemCategory.ALIMENTOS, expiry = d?.let { hoje.plusDays(it).toString() }
+        )
+        assertEquals(-2L, Game.daysToExpiry(item(-2)))
+        assertTrue(Game.isExpired(item(-1)))
+        assertTrue(!Game.isExpired(item(0)))   // vence hoje ainda não está vencido
+        assertNull(Game.daysToExpiry(item(null)))
+        assertTrue(!Game.isExpired(item(null)))
+    }
 }

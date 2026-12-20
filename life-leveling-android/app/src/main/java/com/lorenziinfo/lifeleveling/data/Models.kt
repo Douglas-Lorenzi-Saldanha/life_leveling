@@ -272,6 +272,7 @@ enum class ItemCategory(val label: String, val glyph: String) {
     TREINO("Equip. de treino", "🥊"),
     MOTO("Moto", "🏍"),
     CASA("Casa", "🏠"),
+    ALIMENTOS("Alimentos", "🍎"),
     COLECAO("Games / coleção", "🎮"),
     DOCUMENTOS("Documentos", "📄"),
     OUTROS("Outros", "✦")
@@ -287,7 +288,9 @@ data class Item(
     val value: Double = 0.0,
     val location: String = "",
     val notes: String = "",
-    val addedAt: String = ""
+    val addedAt: String = "",
+    /** Data de validade (yyyy-MM-dd), usada principalmente em alimentos. */
+    val expiry: String? = null
 )
 
 // ------------------------------------------------------------------ finanças

@@ -72,7 +72,12 @@ fun InventoryScreen() {
             search.isBlank() || it.name.contains(search, ignoreCase = true) ||
                 it.location.contains(search, ignoreCase = true) || it.notes.contains(search, ignoreCase = true)
         }
-        .sortedWith(compareByDescending<Item> { Rarity.of(it).ordinal }.thenBy { it.name.lowercase() })
+        .sortedWith(
+            compareBy<Item> { Game.daysToExpiry(it)?.takeIf { d -> d <= 3 } ?: Long.MAX_VALUE }
+                .thenByDescending { Rarity.of(it).ordinal }
+                .thenBy { it.name.lowercase() }
+        )
+    var discarding by remember { mutableStateOf<Item?>(null) }
 
     Column(
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -104,6 +109,35 @@ fun InventoryScreen() {
             SectionHint("Raridade pelo valor: Comum < R$ 100 · Incomum · Raro ≥ 300 · Épico ≥ 1.000 · Lendário ≥ 3.000")
         }
 
+        // ------------------------------------------- alerta de validade
+        val alert = Game.expiringItems(3)
+        if (alert.isNotEmpty()) {
+            val expired = alert.filter { Game.isExpired(it) }
+            SystemPanel(title = if (expired.isNotEmpty()) "ALERTA: ALIMENTO VENCIDO" else "VALIDADE PRÓXIMA", accent = if (expired.isNotEmpty()) Sys.Red else Sys.Orange) {
+                if (expired.isNotEmpty()) {
+                    Text(
+                        "☠ Não consuma alimentos vencidos: podem causar intoxicação alimentar (vômito, diarreia, febre). Na dúvida, jogue fora.",
+                        color = Sys.Red, fontWeight = FontWeight.Bold, fontSize = 13.sp
+                    )
+                    Spacer(Modifier.height(6.dp))
+                }
+                alert.forEach { item ->
+                    val dd = Game.daysToExpiry(item) ?: 0
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text(item.name, color = Sys.Text, fontWeight = FontWeight.Bold)
+                            Text(expiryText(dd), color = expiryColor(dd), fontSize = 12.sp)
+                        }
+                        if (dd < 0) {
+                            SysButton("🗑 Jogar fora", color = Sys.Red, filled = true) { discarding = item }
+                        } else {
+                            SysButton("Consumi 1", color = Sys.Green) { Game.consumeItem(item.id) }
+                        }
+                    }
+                }
+            }
+        }
+
         OutlinedTextField(
             value = search,
             onValueChange = { search = it },
@@ -123,33 +157,76 @@ fun InventoryScreen() {
         if (shown.isEmpty()) {
             SectionHint(if (d.items.isEmpty()) "Inventário vazio. Comece pelos itens mais valiosos ou pelos que você vive procurando." else "Nada encontrado.")
         }
-        shown.take(shownItems).forEach { item -> ItemSlot(item) { editing = item } }
+        shown.take(shownItems).forEach { item -> ItemSlot(item, onDiscard = { discarding = item }) { editing = item } }
         if (shown.size > shownItems) {
             SysButton("Mostrar mais (${shown.size - shownItems})", Modifier.fillMaxWidth(), color = Sys.Muted) { shownItems += 40 }
         }
         Spacer(Modifier.height(8.dp))
     }
 
-    editing?.let { item -> ItemDialog(item, onDismiss = { editing = null }) }
+    editing?.let { item -> ItemDialog(item, onDismiss = { editing = null }, onDiscard = { editing = null; discarding = item }) }
+    discarding?.let { item -> DiscardDialog(item, onDismiss = { discarding = null }) }
+}
+
+private fun expiryText(days: Long): String = when {
+    days < 0 -> "☠ VENCIDO há ${-days} dia(s): não consuma"
+    days == 0L -> "⚠ Vence HOJE"
+    days == 1L -> "⚠ Vence amanhã"
+    days <= 3 -> "⚠ Vence em $days dias"
+    else -> "Validade: daqui a $days dias"
+}
+
+private fun expiryColor(days: Long) = when {
+    days < 0 -> Sys.Red
+    days <= 1 -> Sys.Red
+    days <= 3 -> Sys.Orange
+    else -> Sys.Muted
 }
 
 @Composable
-private fun ItemSlot(item: Item, onClick: () -> Unit) {
+private fun DiscardDialog(item: Item, onDismiss: () -> Unit) {
+    val expired = Game.isExpired(item)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Sys.PanelDark,
+        title = { Text("Jogar fora ${item.name}?", color = if (expired) Sys.Red else Sys.Text) },
+        text = {
+            Text(
+                if (expired) "Item vencido. Descartar é a escolha segura." else "O item sai do inventário e fica registrado no histórico.",
+                color = Sys.Muted
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { Game.discardItem(item.id); onDismiss() }) { Text("🗑 Jogar fora", color = Sys.Red) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar", color = Sys.Muted) } }
+    )
+}
+
+@Composable
+private fun ItemSlot(item: Item, onDiscard: () -> Unit, onClick: () -> Unit) {
+    val days = Game.daysToExpiry(item)
+    val expired = days != null && days < 0
     val r = Rarity.of(item)
+    val frame = when {
+        expired -> Sys.Red
+        days != null && days <= 3 -> Sys.Orange
+        else -> r.color
+    }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(6.dp))
-            .background(Sys.Panel)
-            .border(1.dp, r.color.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
+            .background(if (expired) Sys.Red.copy(alpha = 0.15f) else Sys.Panel)
+            .border(if (expired) 2.dp else 1.dp, frame.copy(alpha = if (expired) 1f else 0.6f), RoundedCornerShape(6.dp))
             .clickableSfx(onClick)
     ) {
         Box(
             Modifier
                 .width(5.dp)
                 .height(62.dp)
-                .background(r.color)
+                .background(frame)
         )
         Box(
             contentAlignment = Alignment.Center,
@@ -160,25 +237,41 @@ private fun ItemSlot(item: Item, onClick: () -> Unit) {
                 .background(Sys.PanelDark)
                 .border(1.dp, r.color.copy(alpha = 0.4f), RoundedCornerShape(4.dp))
         ) {
-            Text(item.category.glyph, fontSize = 20.sp)
+            Text(if (expired) "☠" else item.category.glyph, fontSize = 20.sp)
         }
         Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-            Text(item.name, color = Sys.Text, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                listOf(r.label, item.location.takeIf { it.isNotBlank() }?.let { "📍 $it" } ?: "")
-                    .filter { it.isNotBlank() }.joinToString(" · "),
-                color = r.color, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
-            )
+            Text(item.name, color = if (expired) Sys.Red else Sys.Text, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (days != null) {
+                Text(expiryText(days), color = expiryColor(days), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            } else {
+                Text(
+                    listOf(r.label, item.location.takeIf { it.isNotBlank() }?.let { "📍 $it" } ?: "")
+                        .filter { it.isNotBlank() }.joinToString(" · "),
+                    color = r.color, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+            }
         }
         Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(end = 12.dp)) {
             if (item.quantity > 1) Text("x${item.quantity}", color = Sys.Text, fontWeight = FontWeight.Bold)
-            if (item.value > 0) Text(Game.money(item.value), color = Sys.Muted, fontSize = 11.sp)
+            if (expired) {
+                Text(
+                    "🗑",
+                    fontSize = 20.sp,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .border(1.dp, Sys.Red, RoundedCornerShape(4.dp))
+                        .clickableSfx(onDiscard)
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                )
+            } else if (item.value > 0) {
+                Text(Game.money(item.value), color = Sys.Muted, fontSize = 11.sp)
+            }
         }
     }
 }
 
 @Composable
-private fun ItemDialog(item: Item, onDismiss: () -> Unit) {
+private fun ItemDialog(item: Item, onDismiss: () -> Unit, onDiscard: () -> Unit) {
     val isNew = item.id == 0L
     var name by remember { mutableStateOf(item.name) }
     var category by remember { mutableStateOf(item.category) }
@@ -187,6 +280,8 @@ private fun ItemDialog(item: Item, onDismiss: () -> Unit) {
     var location by remember { mutableStateOf(item.location) }
     var notes by remember { mutableStateOf(item.notes) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var expiry by remember { mutableStateOf(item.expiry?.let { isoToDateDigits(it) } ?: "") }
+    val expiryDate = dateDigitsToDate(expiry)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -201,6 +296,27 @@ private fun ItemDialog(item: Item, onDismiss: () -> Unit) {
                     ItemCategory.entries.forEach { c -> Chip("${c.glyph} ${c.label}", category == c) { category = c } }
                 }
                 Stepper("Quantidade", quantity, "", min = 1, max = 999) { quantity = it }
+                if (category == ItemCategory.ALIMENTOS || expiry.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        expiry, { v -> expiry = v.filter { it.isDigit() }.take(8) },
+                        label = { Text("Validade") },
+                        placeholder = { Text("dd/mm/aaaa") },
+                        singleLine = true,
+                        visualTransformation = DateMask(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        isError = expiry.length == 8 && expiryDate == null,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text("Atalhos:", color = Sys.Muted, fontSize = 12.sp)
+                    FlowChips {
+                        listOf(3 to "+3 dias", 7 to "+1 semana", 15 to "+15 dias", 30 to "+1 mês", 90 to "+3 meses").forEach { (days, label) ->
+                            Chip(label, false) { expiry = isoToDateDigits(java.time.LocalDate.now().plusDays(days.toLong()).toString()) }
+                        }
+                        if (expiry.isNotEmpty()) Chip("Sem validade", false) { expiry = "" }
+                    }
+                    SectionHint("O Sistema avisa às 9h quando faltar 3 dias ou menos, e quando vencer.")
+                }
                 Spacer(Modifier.height(6.dp))
                 OutlinedTextField(
                     valueText,
@@ -214,12 +330,19 @@ private fun ItemDialog(item: Item, onDismiss: () -> Unit) {
                 OutlinedTextField(notes, { notes = it }, label = { Text("Observações") }, modifier = Modifier.fillMaxWidth())
                 if (!isNew) {
                     Spacer(Modifier.height(10.dp))
-                    SysButton("Apagar item", Modifier.fillMaxWidth(), color = Sys.Red) { confirmDelete = true }
+                    if (item.category == ItemCategory.ALIMENTOS) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SysButton("Consumi 1", Modifier.weight(1f), color = Sys.Green) { Game.consumeItem(item.id); onDismiss() }
+                            SysButton("🗑 Jogar fora", Modifier.weight(1f), color = Sys.Red, filled = true) { onDiscard() }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    SysButton("Apagar item (sem registrar)", Modifier.fillMaxWidth(), color = Sys.Muted) { confirmDelete = true }
                 }
             }
         },
         confirmButton = {
-            TextButton(enabled = name.isNotBlank(), onClick = {
+            TextButton(enabled = name.isNotBlank() && (expiry.isEmpty() || expiryDate != null), onClick = {
                 Game.saveItem(
                     item.copy(
                         name = name.trim(),
@@ -227,7 +350,8 @@ private fun ItemDialog(item: Item, onDismiss: () -> Unit) {
                         quantity = quantity,
                         value = Game.parseMoney(valueText) ?: 0.0,
                         location = location.trim(),
-                        notes = notes.trim()
+                        notes = notes.trim(),
+                        expiry = expiryDate?.toString()
                     )
                 )
                 onDismiss()

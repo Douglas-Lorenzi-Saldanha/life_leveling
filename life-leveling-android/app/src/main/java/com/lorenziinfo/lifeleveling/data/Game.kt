@@ -1013,6 +1013,34 @@ object Game {
 
     fun deleteItem(id: Long) = update { d -> d.copy(items = d.items.filterNot { it.id == id }) }
 
+    // ---- validade dos alimentos
+
+    /** Dias até vencer (negativo = vencido há X dias). null = sem validade. */
+    fun daysToExpiry(item: Item): Long? =
+        item.expiry?.let { runCatching { ChronoUnit.DAYS.between(LocalDate.now(), LocalDate.parse(it)) }.getOrNull() }
+
+    fun isExpired(item: Item): Boolean = (daysToExpiry(item) ?: 1) < 0
+
+    /** Itens vencidos ou que vencem nos próximos [days] dias. */
+    fun expiringItems(days: Int = 3): List<Item> =
+        data.items.filter { (daysToExpiry(it) ?: Long.MAX_VALUE) <= days }.sortedBy { daysToExpiry(it) }
+
+    /** Jogar fora: tira o item do inventário e registra no histórico. */
+    fun discardItem(id: Long) = act("jogar fora") { d ->
+        val item = d.items.find { it.id == id } ?: return@act d
+        val why = if (isExpired(item)) " (vencido)" else ""
+        notify("${item.name} foi para o lixo.$why")
+        addLog(d.copy(items = d.items.filterNot { it.id == id }), "Jogado fora: ${item.name}$why")
+    }
+
+    /** Consumiu uma unidade: diminui a quantidade (some do inventário ao chegar a zero). */
+    fun consumeItem(id: Long) = act("consumir") { d ->
+        val item = d.items.find { it.id == id } ?: return@act d
+        val items = if (item.quantity > 1) d.items.map { if (it.id == id) it.copy(quantity = it.quantity - 1) else it }
+        else d.items.filterNot { it.id == id }
+        addLog(d.copy(items = items), "Consumido: ${item.name}")
+    }
+
     // -------------------------------------------------------- aparência
 
     /** Tema por carreira: evolui com o nível. Depois do Prestígio, fica no tema Rank S. */

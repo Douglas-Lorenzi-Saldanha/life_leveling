@@ -87,6 +87,23 @@ object Daily {
         notify(context, 401, "[SISTEMA] Pagamentos próximos", lines)
     }
 
+    /** Avisa sobre alimentos vencidos e que vencem em até 3 dias. */
+    fun foodReminder(context: Context) {
+        val list = Game.expiringItems(3)
+        if (list.isEmpty()) return
+        val expired = list.count { Game.isExpired(it) }
+        val lines = list.joinToString("\n") { item ->
+            val d = Game.daysToExpiry(item) ?: 0
+            when {
+                d < 0 -> "☠ ${item.name}: VENCIDO há ${-d} dia(s). Não consuma."
+                d == 0L -> "⚠ ${item.name}: vence HOJE"
+                else -> "⚠ ${item.name}: vence em $d dia(s)"
+            }
+        }
+        val title = if (expired > 0) "[SISTEMA] $expired alimento(s) vencido(s)" else "[SISTEMA] Alimentos perto de vencer"
+        notify(context, 403, title, lines)
+    }
+
     fun weeklyReport(context: Context) {
         val r = Game.weekReport()
         val peso = r.weightDelta?.let { (if (it <= 0) " · Peso ▼ " else " · Peso ▲ ") + Game.fmtKg(kotlin.math.abs(it)) } ?: ""
@@ -108,6 +125,7 @@ class DailyReceiver : BroadcastReceiver() {
                 withContext(Dispatchers.Main) {
                     if (t != null) Game.applyHealth(t.steps, t.activeKcal, t.weightKg)
                     Daily.billReminder(context)
+                    Daily.foodReminder(context)
                     if (LocalDate.now().dayOfWeek == DayOfWeek.SUNDAY) Daily.weeklyReport(context)
                 }
                 Backup.autoIfDue(context)

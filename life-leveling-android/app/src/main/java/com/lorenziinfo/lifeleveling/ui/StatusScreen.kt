@@ -54,6 +54,16 @@ fun StatusScreen() {
             }
         }
 
+        val expiredFood = d.items.count { Game.isExpired(it) }
+        if (expiredFood > 0) {
+            SystemPanel(title = "ALIMENTO VENCIDO", accent = Sys.Red) {
+                Text(
+                    "☠ $expiredFood alimento(s) vencido(s) no inventário. Não consuma: jogue fora em Mais → Inventário.",
+                    color = Sys.Red, fontWeight = FontWeight.Bold, fontSize = 13.sp
+                )
+            }
+        }
+
         // ------------------------------------------------------ status
         SystemPanel(title = "STATUS") {
             Row(verticalAlignment = Alignment.CenterVertically) {
