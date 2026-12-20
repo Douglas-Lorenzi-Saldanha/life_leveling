@@ -501,5 +501,19 @@ data class GameData(
     val shieldDays: List<String> = emptyList(),
     val hp: Int = 100,
     val badHabits: List<BadHabit> = Defaults.badHabits(),
-    val pendingTx: List<PendingTx> = emptyList()
+    val pendingTx: List<PendingTx> = emptyList(),
+    /** Quantos registros antigos estão no arquivo histórico (fora deste arquivo principal). */
+    val archivedTx: Int = 0,
+    val archivedMeals: Int = 0
+)
+
+
+/**
+ * Arquivo histórico: lançamentos com mais de 12 meses e refeições com mais de 90 dias.
+ * Fica num arquivo separado para o app abrir rápido; entra no backup.
+ */
+@Serializable
+data class Archive(
+    val transactions: List<Transaction> = emptyList(),
+    val meals: List<Meal> = emptyList()
 )

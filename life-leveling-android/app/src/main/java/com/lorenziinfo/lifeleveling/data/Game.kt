@@ -89,7 +89,7 @@ object Game {
             // Nunca apagar o progresso: guarda o texto original antes de começar do zero.
             prefs.edit().putString("backup_ilegivel_${System.currentTimeMillis()}", raw).apply()
         }
-        data = migrate(decoded ?: GameData(financeVersion = FINANCE_VERSION))
+        data = archiveOld(migrate(decoded ?: GameData(financeVersion = FINANCE_VERSION)))
         prefs.edit().putString(KEY, json.encodeToString(data)).apply()
         initialized = true
         Sfx.init(appContext)
@@ -1423,12 +1423,15 @@ object Game {
 
     // ----------------------------------------------------------------- backup
 
-    fun exportJson(): String = json.encodeToString(data)
+    /** Backup completo: o arquivo principal junto com o arquivo histórico. */
+    fun exportJson(): String = json.encodeToString(withArchive(data, readArchive()))
 
     fun importJson(raw: String): Boolean {
         val parsed = runCatching { json.decodeFromString<GameData>(raw.trim()) }.getOrNull() ?: return false
         TimerAlarm.cancel(appContext)
-        update { migrate(parsed).copy(timer = parsed.timer.copy(phase = TimerPhase.PARADO, endAt = 0, paused = false)) }
+        // O backup já traz o histórico completo: o arquivo antigo é substituído.
+        runCatching { archiveFile().delete() }
+        update { archiveOld(migrate(parsed).copy(archivedTx = 0, archivedMeals = 0, timer = parsed.timer.copy(phase = TimerPhase.PARADO, endAt = 0, paused = false))) }
         Reminder.schedule(appContext, data.settings)
         notify("Backup restaurado.")
         return true
@@ -1436,9 +1439,130 @@ object Game {
 
     fun resetAll() {
         TimerAlarm.cancel(appContext)
+        runCatching { archiveFile().delete() }
         update { GameData(lastDayChecked = today(), financeVersion = FINANCE_VERSION) }
         notify("Progresso zerado. Um novo despertar.")
     }
+
+    // --------------------------------------------------- arquivo histórico
+
+    const val KEEP_TX_DAYS = 365L
+    const val KEEP_MEAL_DAYS = 90L
+
+    /** Separa o que é antigo (vai para o arquivo) do que continua no arquivo principal. */
+    internal fun splitForArchive(d: GameData, today: LocalDate): Pair<GameData, Archive> {
+        val txCut = today.minusDays(KEEP_TX_DAYS).toString()
+        val mealCut = today.minusDays(KEEP_MEAL_DAYS).toString()
+        val (oldTx, keepTx) = d.transactions.partition { it.date < txCut }
+        val (oldMeals, keepMeals) = d.meals.partition { it.date < mealCut }
+        return d.copy(transactions = keepTx, meals = keepMeals) to Archive(oldTx, oldMeals)
+    }
+
+    /** Junta dois arquivos sem repetir registros (mais novos primeiro). */
+    internal fun mergeArchive(a: Archive, b: Archive): Archive = Archive(
+        transactions = (b.transactions + a.transactions).distinctBy { it.id }.sortedByDescending { it.date },
+        meals = (b.meals + a.meals).distinctBy { it.id }.sortedByDescending { it.date }
+    )
+
+    /** Devolve os dados com o histórico arquivado de volta dentro (para o backup). */
+    internal fun withArchive(d: GameData, a: Archive): GameData = d.copy(
+        transactions = (d.transactions + a.transactions).distinctBy { it.id }.sortedByDescending { it.date },
+        meals = (d.meals + a.meals).distinctBy { it.id }.sortedByDescending { it.date },
+        archivedTx = 0,
+        archivedMeals = 0
+    )
+
+    private fun archiveFile(): java.io.File = java.io.File(appContext.filesDir, "arquivo.json")
+
+    /** Lê o arquivo histórico (vazio se não existir). Null se existir mas estiver ilegível. */
+    private fun readArchiveOrNull(): Archive? {
+        val f = archiveFile()
+        if (!f.exists()) return Archive()
+        return runCatching { json.decodeFromString<Archive>(f.readText()) }.getOrNull()
+    }
+
+    fun readArchive(): Archive = if (::appContext.isInitialized) readArchiveOrNull() ?: Archive() else Archive()
+
+    /** Lançamentos arquivados (para ver no extrato). */
+    fun archivedTransactions(): List<Transaction> = readArchive().transactions
+
+    /**
+     * Move os registros antigos para o arquivo histórico.
+     * Grava o arquivo primeiro (em arquivo temporário + troca) e só depois tira do principal:
+     * se algo falhar no meio, nada se perde (no máximo fica repetido, e a junção tira a repetição).
+     */
+    private fun archiveOld(d: GameData): GameData {
+        if (!::appContext.isInitialized) return d
+        val (kept, old) = splitForArchive(d, LocalDate.now())
+        if (old.transactions.isEmpty() && old.meals.isEmpty()) return d
+        val existing = readArchiveOrNull() ?: return d // arquivo ilegível: não mexe em nada
+        val merged = mergeArchive(existing, old)
+        val ok = runCatching {
+            val f = archiveFile()
+            val tmp = java.io.File(f.path + ".tmp")
+            tmp.writeText(json.encodeToString(merged))
+            if (!tmp.renameTo(f)) { f.delete(); check(tmp.renameTo(f)) }
+        }.isSuccess
+        return if (ok) kept.copy(archivedTx = merged.transactions.size, archivedMeals = merged.meals.size) else d
+    }
+
+    // ------------------------------------------------- progresso do peso
+
+    data class WeightProgress(
+        val start: WeightEntry,
+        val current: WeightEntry,
+        val lowest: WeightEntry,
+        /** Quanto mudou desde o início (negativo = perdeu). */
+        val change: Double,
+        /** Fração do caminho até a meta (0 a 1), ou null sem meta. */
+        val goalFraction: Float?,
+        /** kg por semana (negativo = perdendo), pelas pesagens das últimas 6 semanas. */
+        val weeklyRate: Double?,
+        /** Data prevista para chegar na meta no ritmo atual. */
+        val eta: LocalDate?,
+        /** Data da primeira pesagem que alcançou a meta. */
+        val goalReachedOn: String?
+    )
+
+    internal fun weightProgress(weights: List<WeightEntry>, goal: Double, today: LocalDate): WeightProgress? {
+        val ws = weights.sortedBy { it.date }
+        if (ws.isEmpty()) return null
+        val start = ws.first()
+        val current = ws.last()
+        val losing = goal > 0 && goal < start.kg
+        val fraction = if (goal > 0 && kotlin.math.abs(start.kg - goal) > 0.01)
+            ((start.kg - current.kg) / (start.kg - goal)).toFloat().coerceIn(0f, 1f) else null
+
+        // Ritmo: reta que melhor passa pelas pesagens das últimas 6 semanas (mínimo de 7 dias entre a primeira e a última).
+        val since = today.minusDays(42)
+        val recent = ws.mapNotNull { w -> runCatching { LocalDate.parse(w.date) }.getOrNull()?.let { it to w.kg } }
+            .filter { !it.first.isBefore(since) }
+        val rate = if (recent.size >= 2 && ChronoUnit.DAYS.between(recent.first().first, recent.last().first) >= 7) {
+            val x0 = recent.first().first
+            val xs = recent.map { ChronoUnit.DAYS.between(x0, it.first).toDouble() }
+            val ys = recent.map { it.second }
+            val mx = xs.average(); val my = ys.average()
+            val den = xs.sumOf { (it - mx) * (it - mx) }
+            if (den > 0) xs.indices.sumOf { (xs[it] - mx) * (ys[it] - my) } / den * 7 else null
+        } else null
+
+        val reached = if (goal > 0) ws.firstOrNull { if (losing) it.kg <= goal else it.kg >= goal }?.date else null
+        val eta = if (goal > 0 && rate != null && reached == null && kotlin.math.abs(rate) >= 0.05) {
+            val remaining = goal - current.kg
+            if (remaining / rate > 0) {
+                val days = (remaining / (rate / 7)).toLong()
+                if (days in 1..(3 * 365)) today.plusDays(days) else null
+            } else null
+        } else null
+
+        return WeightProgress(
+            start = start, current = current, lowest = ws.minBy { it.kg },
+            change = current.kg - start.kg, goalFraction = fraction,
+            weeklyRate = rate, eta = eta, goalReachedOn = reached
+        )
+    }
+
+    fun deleteWeight(date: String) = act("pesagem") { d -> d.copy(weights = d.weights.filterNot { it.date == date }) }
 
     private const val KEY = "game_data"
 }

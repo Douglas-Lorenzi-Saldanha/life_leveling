@@ -72,6 +72,19 @@ fun FinanceScreen() {
     var shownTx by remember { mutableStateOf(40) }
     var confirming by remember { mutableStateOf<com.lorenziinfo.lifeleveling.data.PendingTx?>(null) }
     var editBudgets by remember { mutableStateOf(false) }
+    var archived by remember { mutableStateOf<List<Transaction>?>(null) }
+    var shownArchived by remember { mutableStateOf(40) }
+
+    // Cálculos guardados em memória: só refazem quando o extrato (ou o mês) muda.
+    val tx = d.transactions
+    val todayIso = Game.today()
+    val thisMonth = remember(todayIso) { YearMonth.now().toString() }
+    val spentByCat = remember(tx, thisMonth) {
+        tx.filter { it.date.startsWith(thisMonth) && !it.income && it.transferTo == null }
+            .groupBy { it.category ?: ExpenseCategory.OUTROS }
+            .mapValues { e -> e.value.sumOf { it.amount } }
+    }
+    val spentToday = remember(tx, todayIso) { Game.spentNonEssentialToday() }
     val context = androidx.compose.ui.platform.LocalContext.current
     val listenerOn = androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
 
@@ -147,7 +160,7 @@ fun FinanceScreen() {
             val budgets = d.settings.budgets.filterValues { it > 0 }
             if (budgets.isEmpty()) SectionHint("Defina quanto quer gastar por categoria. O Sistema avisa aos 80% e quando estourar.")
             budgets.entries.sortedBy { it.key.ordinal }.forEach { (cat, limitCat) ->
-                val spentCat = Game.categorySpentThisMonth(cat)
+                val spentCat = spentByCat[cat] ?: 0.0
                 val ratio = (spentCat / limitCat).toFloat()
                 Row(Modifier.padding(top = 6.dp)) {
                     Text(cat.label, color = Sys.Text, fontSize = 13.sp, modifier = Modifier.weight(1f))
@@ -207,7 +220,6 @@ fun FinanceScreen() {
 
         // ------------------------------------------------ dia sem supérfluo
         val closedToday = d.lastNoSpendDay == Game.today()
-        val spentToday = Game.spentNonEssentialToday()
         SystemPanel(title = "DIA SEM SUPÉRFLUO", accent = if (closedToday) Sys.Green else Sys.Gold) {
             Text("🔥 Sequência: ${Game.currentNoSpendStreak()} dia(s)", color = Sys.Orange)
             Spacer(Modifier.height(6.dp))
@@ -281,8 +293,8 @@ fun FinanceScreen() {
 
         // ----------------------------------------------------------- mês
         val prefix = month.toString()
-        val spending = Game.monthSpending(prefix)
-        val incomeTotal = Game.monthIncome(prefix).sumOf { it.amount }
+        val spending = remember(tx, prefix) { Game.monthSpending(prefix) }
+        val incomeTotal = remember(tx, prefix) { Game.monthIncome(prefix).sumOf { it.amount } }
         val spent = spending.sumOf { it.amount }
         val nonEssential = spending.filter { !it.essential }.sumOf { it.amount }
         val limit = d.settings.monthlyNonEssentialLimit
@@ -337,6 +349,26 @@ fun FinanceScreen() {
                 SysButton("Mostrar mais (${d.transactions.size - shownTx})", Modifier.fillMaxWidth(), color = Sys.Muted) { shownTx += 40 }
             }
             SectionHint("Toque num lançamento para corrigir ou apagar.")
+            if (d.archivedTx > 0) {
+                Spacer(Modifier.height(10.dp))
+                val list = archived
+                if (list == null) {
+                    SectionHint("${d.archivedTx} lançamento(s) com mais de 12 meses estão no arquivo histórico. Eles continuam no backup.")
+                    SysButton("Ver arquivo histórico", Modifier.fillMaxWidth(), color = Sys.Muted) {
+                        archived = Game.archivedTransactions()
+                    }
+                } else {
+                    Text("ARQUIVO HISTÓRICO (só leitura)", color = Sys.Muted, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    list.take(shownArchived).groupBy { it.date }.forEach { (date, items) ->
+                        Text(dayLabel(date), color = Sys.Muted, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp, bottom = 2.dp))
+                        items.forEach { t -> TransactionRow(t, editable = false) }
+                    }
+                    if (list.size > shownArchived) {
+                        SysButton("Mostrar mais (${list.size - shownArchived})", Modifier.fillMaxWidth(), color = Sys.Muted) { shownArchived += 40 }
+                    }
+                    SysButton("Fechar arquivo", Modifier.fillMaxWidth(), color = Sys.Muted) { archived = null; shownArchived = 40 }
+                }
+            }
         }
         SectionHint("Os dados financeiros ficam só neste celular (e no backup que você salvar).")
     }
@@ -448,7 +480,7 @@ private fun DueRow(due: BillDue, onPay: () -> Unit, onEdit: () -> Unit) {
 }
 
 @Composable
-private fun TransactionRow(t: Transaction) {
+private fun TransactionRow(t: Transaction, editable: Boolean = true) {
     var confirm by remember { mutableStateOf(false) }
     val isTransfer = t.transferTo != null
     val title = when {
@@ -476,7 +508,7 @@ private fun TransactionRow(t: Transaction) {
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .clickableSilent { confirm = true }
+            .clickableSilent { if (editable) confirm = true }
             .padding(vertical = 5.dp)
     ) {
         Text(

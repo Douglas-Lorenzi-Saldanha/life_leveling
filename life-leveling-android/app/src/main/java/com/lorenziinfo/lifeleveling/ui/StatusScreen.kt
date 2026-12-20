@@ -213,7 +213,9 @@ fun StatusScreen() {
         }
 
         // --------------------------------------------- relatório da semana
-        val r = Game.weekReport()
+        val r = remember(d.xpByDate, d.dailyClears, d.lastDailyClear, d.transactions, d.workouts, d.studySessions, d.weights, Game.today()) {
+            Game.weekReport()
+        }
         SystemPanel(title = "RELATÓRIO DA SEMANA") {
             // XP por dia (últimos 7 dias)
             val days = (6 downTo 0).map { java.time.LocalDate.now().minusDays(it.toLong()) }

@@ -366,31 +366,28 @@ fun DietScreen() {
 
         // ------------------------------------------------------------- peso
         SystemPanel(title = "PESO") {
-            val last = d.weights.lastOrNull()
-            val first = d.weights.firstOrNull()
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(last?.let { Game.fmtKg(it.kg) } ?: "—", color = Sys.Blue, fontSize = 32.sp, fontWeight = FontWeight.Black)
-                Spacer(Modifier.width(10.dp))
-                if (last != null && first != null && d.weights.size > 1) {
-                    val diff = last.kg - first.kg
-                    Text(
-                        (if (diff <= 0) "▼ " else "▲ ") + Game.fmtKg(kotlin.math.abs(diff)) + " desde o início",
-                        color = if (diff <= 0) Sys.Green else Sys.Orange, fontSize = 13.sp,
-                        modifier = Modifier.padding(bottom = 6.dp)
-                    )
-                }
+            val progress = remember(d.weights, d.weightGoal, today) {
+                Game.weightProgress(d.weights, d.weightGoal, java.time.LocalDate.now())
             }
-            if (d.weightGoal > 0 && last != null) {
-                val rest = last.kg - d.weightGoal
-                Text(
-                    if (rest <= 0) "Meta alcançada! (${Game.fmtKg(d.weightGoal)})"
-                    else "Faltam ${Game.fmtKg(rest)} para a meta de ${Game.fmtKg(d.weightGoal)}",
-                    color = if (rest <= 0) Sys.Green else Sys.Gold, fontSize = 13.sp
-                )
-            }
+            WeightProgressView(progress, d.weightGoal)
             if (d.weights.size >= 2) {
                 Spacer(Modifier.height(10.dp))
-                WeightChart(d.weights.takeLast(30), d.weightGoal)
+                var range by remember { mutableStateOf(90L) }
+                FlowChips {
+                    listOf(30L to "30 dias", 90L to "90 dias", 365L to "1 ano", 0L to "Tudo").forEach { (days, label) ->
+                        Chip(label, range == days) { range = days }
+                    }
+                }
+                val shown = remember(d.weights, range) {
+                    if (range == 0L) d.weights
+                    else java.time.LocalDate.now().minusDays(range).toString().let { cut -> d.weights.filter { it.date >= cut } }
+                }
+                if (shown.size >= 2) WeightChart(shown, d.weightGoal)
+                else SectionHint("Poucas pesagens nesse período para desenhar o gráfico.")
+            }
+            if (d.weights.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                WeightTimeline(d.weights, progress, d.weightGoal)
             }
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -559,6 +556,122 @@ private fun DietProfileDialog(profile: DietProfile, onDismiss: () -> Unit) {
     )
 }
 
+/** Progresso do peso: início → atual → meta, ritmo semanal e previsão. */
+@Composable
+private fun WeightProgressView(p: Game.WeightProgress?, goal: Double) {
+    if (p == null) {
+        Text("—", color = Sys.Blue, fontSize = 32.sp, fontWeight = FontWeight.Black)
+        SectionHint("Registre seu peso para começar a linha do tempo.")
+        return
+    }
+    val losingGoal = goal > 0 && goal < p.start.kg
+    Row(verticalAlignment = Alignment.Bottom) {
+        Text(Game.fmtKg(p.current.kg), color = Sys.Blue, fontSize = 32.sp, fontWeight = FontWeight.Black)
+        Spacer(Modifier.width(10.dp))
+        if (p.start.date != p.current.date) {
+            val good = if (goal > 0) (if (losingGoal) p.change <= 0 else p.change >= 0) else p.change <= 0
+            Text(
+                (if (p.change <= 0) "▼ " else "▲ ") + Game.fmtKg(kotlin.math.abs(p.change)) + " desde ${shortDateBr(p.start.date)}",
+                color = if (good) Sys.Green else Sys.Orange, fontSize = 13.sp,
+                modifier = Modifier.padding(bottom = 6.dp)
+            )
+        }
+    }
+
+    val fraction = p.goalFraction
+    if (goal > 0 && fraction != null) {
+        Spacer(Modifier.height(8.dp))
+        Row {
+            Text("PROGRESSO DA META", color = Sys.Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.weight(1f))
+            Text("${(fraction * 100).toInt()}%", color = Sys.Gold, fontWeight = FontWeight.Black, fontSize = 13.sp)
+        }
+        ProgressBar(fraction, color = if (p.goalReachedOn != null) Sys.Green else Sys.Gold)
+        Row {
+            Text("Início ${Game.fmtKg(p.start.kg)}", color = Sys.Muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+            Text("Meta ${Game.fmtKg(goal)}", color = Sys.Muted, fontSize = 11.sp)
+        }
+        val rest = kotlin.math.abs(p.current.kg - goal)
+        Text(
+            when {
+                p.goalReachedOn != null && rest < 0.05 -> "🎯 Meta alcançada em ${shortDateBr(p.goalReachedOn)}!"
+                p.goalReachedOn != null -> "🎯 Meta alcançada em ${shortDateBr(p.goalReachedOn)}. Agora é manter."
+                else -> "Faltam ${Game.fmtKg(rest)} para a meta."
+            },
+            color = if (p.goalReachedOn != null) Sys.Green else Sys.Text, fontSize = 13.sp
+        )
+    } else if (goal <= 0) {
+        SectionHint("Defina um peso-meta abaixo para ver a barra de progresso e a previsão.")
+    }
+
+    p.weeklyRate?.let { rate ->
+        Spacer(Modifier.height(6.dp))
+        val weekly = kotlin.math.abs(rate)
+        val dir = when {
+            weekly < 0.05 -> "Estável"
+            rate < 0 -> "▼ ${"%.1f".format(weekly)} kg por semana"
+            else -> "▲ ${"%.1f".format(weekly)} kg por semana"
+        }
+        Text("Ritmo (últimas 6 semanas): $dir", color = Sys.Text, fontSize = 13.sp)
+        // Perder mais de 1% do peso por semana costuma ser rápido demais.
+        if (rate < 0 && weekly > p.current.kg * 0.01) {
+            Text("⚠ Ritmo rápido demais. Perder mais de 1% do peso por semana costuma custar músculo e energia.", color = Sys.Orange, fontSize = 12.sp)
+        }
+    }
+    p.eta?.let { eta ->
+        val months = arrayOf("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")
+        Text("No ritmo atual, a meta chega por volta de ${eta.dayOfMonth} de ${months[eta.monthValue - 1]}/${eta.year}.", color = Sys.Muted, fontSize = 12.sp)
+    }
+    if (p.weeklyRate == null && p.start.date != p.current.date) {
+        SectionHint("Pese-se pelo menos 1 vez por semana para o Sistema calcular o ritmo e a previsão.")
+    }
+}
+
+/** Linha do tempo das pesagens: mais recentes primeiro, com a diferença para a anterior e os marcos. */
+@Composable
+private fun WeightTimeline(weights: List<WeightEntry>, p: Game.WeightProgress?, goal: Double) {
+    var shown by remember { mutableStateOf(6) }
+    val sorted = remember(weights) { weights.sortedBy { it.date } }
+    Text("LINHA DO TEMPO", color = Sys.Blue, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+    val rows = sorted.indices.reversed().take(shown)
+    rows.forEach { i ->
+        val w = sorted[i]
+        val prev = sorted.getOrNull(i - 1)
+        val delta = prev?.let { w.kg - it.kg }
+        val marks = buildList {
+            if (i == 0) add("🏁 Início")
+            if (p != null && sorted.size > 2 && w.date == p.lowest.date && i != 0) add("⭐ Menor peso")
+            if (p?.goalReachedOn == w.date) add("🎯 Meta")
+        }.joinToString("  ")
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+            Text("●", color = if (marks.isNotEmpty()) Sys.Gold else Sys.BlueDim, fontSize = 12.sp)
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(shortDateBr(w.date), color = Sys.Muted, fontSize = 12.sp, modifier = Modifier.width(52.dp))
+                    Text(Game.fmtKg(w.kg), color = Sys.Text, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    if (delta != null && kotlin.math.abs(delta) >= 0.05) {
+                        val good = if (goal > 0 && goal > (p?.start?.kg ?: 0.0)) delta > 0 else delta < 0
+                        Text(
+                            (if (delta < 0) "  ▼ " else "  ▲ ") + "%.1f".format(kotlin.math.abs(delta)),
+                            color = if (good) Sys.Green else Sys.Orange, fontSize = 12.sp
+                        )
+                    } else if (delta != null) {
+                        Text("  = igual", color = Sys.Muted, fontSize = 12.sp)
+                    }
+                }
+                if (marks.isNotEmpty()) Text(marks, color = Sys.Gold, fontSize = 11.sp)
+            }
+            Text(
+                "✕", color = Sys.Muted, fontSize = 14.sp,
+                modifier = Modifier.padding(start = 8.dp).clickableSilent { Game.deleteWeight(w.date) }
+            )
+        }
+    }
+    if (sorted.size > shown) {
+        SysButton("Ver mais pesagens (${sorted.size - shown})", Modifier.fillMaxWidth(), color = Sys.Muted) { shown += 10 }
+    }
+}
+
 @Composable
 private fun WeightChart(entries: List<WeightEntry>, goal: Double) {
     val accent = Sys.Blue
@@ -576,7 +689,11 @@ private fun WeightChart(entries: List<WeightEntry>, goal: Double) {
         val w = size.width
         val h = size.height
         fun y(v: Double) = (h - ((v - min) / (max - min) * h)).toFloat()
-        fun x(i: Int) = if (values.size == 1) w / 2 else w * i / (values.size - 1)
+        // Posição pela data (não pela ordem): pesagens espaçadas aparecem espaçadas.
+        val days = entries.map { runCatching { java.time.LocalDate.parse(it.date).toEpochDay() }.getOrDefault(0L) }
+        val d0 = days.first()
+        val span = (days.last() - d0).coerceAtLeast(1L)
+        fun x(i: Int) = if (values.size == 1) w / 2 else (w * (days[i] - d0) / span).toFloat()
         for (k in 0..3) {
             val gy = h * k / 3
             drawLine(grid.copy(alpha = 0.4f), Offset(0f, gy), Offset(w, gy), 1f)

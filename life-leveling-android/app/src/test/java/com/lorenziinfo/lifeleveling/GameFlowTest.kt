@@ -504,6 +504,113 @@ class GameFlowTest {
         assertTrue(CrashLog.build(null, Thread.currentThread(), grande).length < 7_000)
     }
 
+    // ------------------------------------------------------ arquivo histórico
+
+    private fun tx(id: Long, date: String) =
+        com.lorenziinfo.lifeleveling.data.Transaction(id, date, 10.0, income = false, walletId = null)
+
+    @Test
+    fun registrosAntigosVaoProArquivo() {
+        val hojeFixo = LocalDate.of(2026, 12, 20)
+        val estado = base().copy(
+            transactions = listOf(tx(1, "2026-12-01"), tx(2, "2025-12-21"), tx(3, "2025-12-19"), tx(4, "2024-05-01")),
+            meals = listOf(
+                Meal(1, "2026-12-01", MealType.ALMOCO, healthy = true),
+                Meal(2, "2026-08-01", MealType.ALMOCO, healthy = true)
+            )
+        )
+        val (fica, vai) = Game.splitForArchive(estado, hojeFixo)
+        assertEquals(listOf(1L, 2L), fica.transactions.map { it.id }) // até 365 dias continua
+        assertEquals(listOf(3L, 4L), vai.transactions.map { it.id })
+        assertEquals(listOf(1L), fica.meals.map { it.id })            // refeições: 90 dias
+        assertEquals(listOf(2L), vai.meals.map { it.id })
+    }
+
+    @Test
+    fun arquivoNaoRepeteRegistros() {
+        val a = com.lorenziinfo.lifeleveling.data.Archive(transactions = listOf(tx(3, "2025-01-01"), tx(4, "2024-01-01")))
+        val b = com.lorenziinfo.lifeleveling.data.Archive(transactions = listOf(tx(3, "2025-01-01"), tx(5, "2025-06-01")))
+        val m = Game.mergeArchive(a, b)
+        assertEquals(listOf(5L, 3L, 4L), m.transactions.map { it.id })
+    }
+
+    @Test
+    fun backupDevolveOHistoricoCompleto() {
+        val hojeFixo = LocalDate.of(2026, 12, 20)
+        val estado = base().copy(transactions = listOf(tx(1, "2026-12-01"), tx(2, "2024-01-01")))
+        val (fica, vai) = Game.splitForArchive(estado, hojeFixo)
+        val completo = Game.withArchive(fica.copy(archivedTx = 1), vai)
+        assertEquals(listOf(1L, 2L), completo.transactions.map { it.id })
+        assertEquals(0, completo.archivedTx)
+        // Ler de novo o backup e arquivar dá o mesmo resultado
+        assertEquals(fica.transactions, Game.splitForArchive(completo, hojeFixo).first.transactions)
+    }
+
+    // -------------------------------------------------------- progresso do peso
+
+    @Test
+    fun progressoDaMetaDePeso() {
+        val hojeFixo = LocalDate.of(2026, 12, 20)
+        val pesos = listOf(WeightEntry("2026-10-01", 120.0), WeightEntry("2026-12-20", 110.0))
+        val p = Game.weightProgress(pesos, 100.0, hojeFixo)!!
+        assertEquals(0.5f, p.goalFraction!!, 0.001f)
+        assertEquals(-10.0, p.change, 0.001)
+        assertNull(p.goalReachedOn)
+    }
+
+    @Test
+    fun ritmoEPrevisaoPelasUltimasSemanas() {
+        val hojeFixo = LocalDate.of(2026, 12, 20)
+        // perdendo 0,5 kg por semana nas últimas 4 semanas
+        val pesos = (0..4).map { w -> WeightEntry(hojeFixo.minusWeeks((4 - w).toLong()).toString(), 112.0 - 0.5 * w) }
+        val p = Game.weightProgress(pesos, 100.0, hojeFixo)!!
+        assertEquals(-0.5, p.weeklyRate!!, 0.01)
+        // faltam 10 kg a 0,5 kg/semana = 20 semanas
+        assertEquals(hojeFixo.plusWeeks(20).toEpochDay().toDouble(), p.eta!!.toEpochDay().toDouble(), 2.0)
+    }
+
+    @Test
+    fun semPrevisaoSeEstaIndoProLadoContrario() {
+        val hojeFixo = LocalDate.of(2026, 12, 20)
+        val pesos = listOf(WeightEntry("2026-12-01", 110.0), WeightEntry("2026-12-20", 112.0))
+        val p = Game.weightProgress(pesos, 100.0, hojeFixo)!!
+        assertTrue(p.weeklyRate!! > 0)
+        assertNull(p.eta)
+        assertEquals(0f, p.goalFraction!!, 0.001f) // não fica negativo
+    }
+
+    @Test
+    fun metaAlcancadaGuardaADataEMenorPeso() {
+        val hojeFixo = LocalDate.of(2026, 12, 20)
+        val pesos = listOf(
+            WeightEntry("2026-06-01", 105.0), WeightEntry("2026-09-01", 99.0), WeightEntry("2026-12-01", 101.0)
+        )
+        val p = Game.weightProgress(pesos, 100.0, hojeFixo)!!
+        assertEquals("2026-09-01", p.goalReachedOn)
+        assertEquals("2026-09-01", p.lowest.date)
+        assertNull(p.weeklyRate) // só uma pesagem nas últimas 6 semanas
+    }
+
+    @Test
+    fun metaDeGanharMassaTambemMedeProgresso() {
+        val hojeFixo = LocalDate.of(2026, 12, 20)
+        val pesos = listOf(WeightEntry("2026-10-01", 60.0), WeightEntry("2026-12-20", 63.0))
+        val p = Game.weightProgress(pesos, 66.0, hojeFixo)!!
+        assertEquals(0.5f, p.goalFraction!!, 0.001f)
+    }
+
+    @Test
+    fun semPesagemNaoTemProgresso() {
+        assertNull(Game.weightProgress(emptyList(), 90.0, LocalDate.of(2026, 12, 20)))
+    }
+
+    @Test
+    fun apagarPesagem() {
+        start(base().copy(weights = listOf(WeightEntry("2026-12-01", 100.0), WeightEntry("2026-12-02", 99.0))))
+        Game.deleteWeight("2026-12-01")
+        assertEquals(listOf("2026-12-02"), d.weights.map { it.date })
+    }
+
     @Test
     fun alimentoProximoDoVencimentoApareceNoAviso() {
         val amanha = LocalDate.now().plusDays(1).toString()
