@@ -982,13 +982,13 @@ object Game {
         p.level >= 50 -> "MONARCA"
         p.level >= 35 -> "PORTAL_VERMELHO"
         p.level >= 20 -> "MANHWA"
-        // O começo já é a janela azul clássica do Sistema (Rank E continua como tema opcional)
-        else -> "SISTEMA"
+        p.level >= 10 -> "SISTEMA"
+        else -> "RANK_E"
     }
 
     /** Faixas de nível de cada tema da carreira (para mostrar nas Configurações). */
     val careerSteps = listOf(
-        1 to "SISTEMA", 20 to "MANHWA", 35 to "PORTAL_VERMELHO", 50 to "MONARCA", 70 to "RANK_S"
+        1 to "RANK_E", 10 to "SISTEMA", 20 to "MANHWA", 35 to "PORTAL_VERMELHO", 50 to "MONARCA", 70 to "RANK_S"
     )
 
     fun effectiveTheme(): String = if (data.settings.careerTheme) careerTheme() else data.settings.theme

@@ -18,7 +18,7 @@ html {
 }
 .subbox { border: 1px solid color-mix(in srgb, var(--blue) 45%, transparent); background: color-mix(in srgb, var(--panel-dark) 80%, transparent); padding: 10px; margin: 0 0 10px; box-shadow: inset 0 0 12px -8px var(--blue); }
 body {
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  font-family: Roboto, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-size: 15px; line-height: 1.35; overscroll-behavior-y: none;
   -webkit-user-select: none; user-select: none; -webkit-text-size-adjust: 100%;
 }
@@ -294,22 +294,55 @@ html.a11y-rm .pfx .glow { display: none; }
 .sys-icon.bare svg { filter: drop-shadow(0 0 2px currentColor); }
 html.a11y-hc .sys-icon svg { filter: none; }
 
-/* ---- fonte do Sistema (títulos, botões, números), igual no Android */
-:root { --font-sys: "Rajdhani", "Segoe UI", system-ui, sans-serif; }
-.sys-title .t, .panel-title, .topbar h1, .tabs::before, .btn, .tab, .dialog h2, .big, .timer, .levelup, .cell .v, .cell .k, .splash .t {
-  font-family: var(--font-sys); font-weight: 700;
-}
-.sys-title .t { font-size: 17px; letter-spacing: 4px; }
-.panel-title { font-size: 14px; letter-spacing: 3px; }
-.topbar h1 { font-size: 24px; letter-spacing: 3px; text-shadow: 0 0 10px var(--blue); }
-.btn { font-size: 16px; letter-spacing: .6px; }
-.btn.sm { font-size: 14px; }
-.tab { font-size: 13px; letter-spacing: .5px; }
-.dialog h2 { font-size: 20px; letter-spacing: 2px; text-transform: uppercase; text-shadow: 0 0 8px var(--blue); }
-.cell { clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px); border-color: color-mix(in srgb, var(--blue) 45%, transparent); background: color-mix(in srgb, var(--blue) 6%, transparent); }
-.cell .v { font-size: 22px; text-shadow: 0 0 8px var(--blue); }
-.cell .k { font-size: 12px; letter-spacing: 2px; }
 .veteran-link { display: block; margin: 4px auto 18px; background: none; border: 0; color: var(--muted); font-size: 14px; text-decoration: underline; text-underline-offset: 3px; padding: 8px; }
 .veteran-link:hover { color: var(--gold); }
 .a11y-quick { margin-top: 18px; opacity: .85; }
 @media (min-width: 900px) { .screen.onb { margin-left: auto; margin-right: auto; max-width: 760px; } }
+
+/* ---- Status (igual ao Android) */
+.sheet { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 6px; margin-top: 12px; }
+.sheet-cell .k { color: var(--muted); font-size: 10px; letter-spacing: 1.5px; font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+.sheet-cell .v { color: var(--text); font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gold-box {
+  display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 10px 14px; border-radius: 6px; cursor: pointer;
+  background: color-mix(in srgb, var(--gold) 10%, transparent); border: 1px solid color-mix(in srgb, var(--gold) 60%, transparent);
+}
+
+
+/* ================================================================
+   Componentes iguais aos do app Android (Material 3 + estilo do Sistema)
+   ================================================================ */
+.btn { border-radius: 4px; padding: 10px 14px; font-size: 14px; font-weight: 700; letter-spacing: 0; background: transparent; min-height: 42px; }
+.btn.solid { background: color-mix(in srgb, var(--c, var(--blue)) 22%, transparent); color: var(--c, var(--blue)); }
+.btn.sm { padding: 6px 12px; min-height: 34px; }
+.chip { background: var(--panel-dark); border: 1px solid var(--blue-dim); border-radius: 14px; padding: 6px 12px; font-size: 13px; color: var(--muted); }
+.chip.on { background: color-mix(in srgb, var(--c, var(--blue)) 25%, transparent); border-color: var(--c, var(--blue)); color: var(--c, var(--blue)); }
+.bar { height: 10px; background: var(--panel-dark); border: 1px solid var(--blue-dim); border-radius: 3px; margin: 2px 0; }
+.bar > i { background: var(--c, var(--blue)); box-shadow: none; border-radius: 0; }
+.check { border: 1.5px solid var(--blue); border-radius: 4px; color: var(--green); font-size: 16px; }
+.check.on { background: color-mix(in srgb, var(--green) 20%, transparent); border-color: var(--green); box-shadow: none; }
+.task.done .t { text-decoration: none; }
+.task .t { font-weight: 400; font-size: 15px; }
+/* interruptor (Switch do Material 3) */
+.switch { width: 52px; height: 32px; border-radius: 16px; background: var(--panel-dark); border: 2px solid var(--blue-dim); }
+.switch::after { top: 6px; left: 6px; width: 16px; height: 16px; background: var(--muted); }
+.switch.on { background: var(--blue); border-color: var(--blue); }
+.switch.on::after { top: 2px; left: 22px; width: 24px; height: 24px; background: var(--bg); }
+/* barra de abas (NavigationBar do Material 3) */
+.tabs { background: var(--panel-dark); backdrop-filter: none; -webkit-backdrop-filter: none; border-top: 0; }
+.tab { padding: 12px 0 14px; gap: 4px; font-size: 12px; font-weight: 500; }
+.tab .ico { display: grid; place-items: center; width: 64px; height: 32px; border-radius: 16px; font-weight: 700; transition: background .2s; }
+.tab.on { color: var(--blue); text-shadow: none; }
+.tab.on .ico { background: color-mix(in srgb, var(--blue-dim) 40%, transparent); }
+/* janelas (AlertDialog do Material 3) */
+.overlay { align-items: center; padding: 20px; }
+.dialog { border: 0; border-radius: 28px; padding: 24px; box-shadow: 0 10px 40px rgba(0,0,0,.6); max-height: 86vh; }
+.dialog h2 { font-size: 22px; font-weight: 400; letter-spacing: 0; color: var(--dc, var(--blue)); text-transform: none; margin-bottom: 16px; }
+.dialog .actions { justify-content: flex-end; gap: 4px; margin-top: 20px; }
+.dialog .actions .btn { flex: none; background: none; border: 0; min-height: 40px; padding: 10px 12px; border-radius: 20px; font-weight: 500; }
+.dialog .actions .btn:not([style*="--c"]) { color: var(--blue); }
+.input, select.input, textarea.input { border-radius: 4px; }
+/* chamado do Sistema (boas-vindas), igual ao Android */
+.sys-call { margin-top: 40px; margin-bottom: 18px; background: var(--panel); border: 1.5px solid var(--blue); border-radius: 6px; padding: 20px; }
+.sys-call-bang { width: 26px; height: 26px; border: 1.5px solid var(--blue); border-radius: 50%; display: grid; place-items: center; color: var(--blue); font-weight: 900; }
+.sys-call-text { margin-top: 14px; font-size: 16px; line-height: 23px; white-space: pre-line; min-height: 184px; }

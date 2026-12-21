@@ -54,12 +54,6 @@ import com.lorenziinfo.lifeleveling.timer.Sfx
  * Cores do app. As principais vêm do tema escolhido nas Configurações;
  * vermelho, laranja e verde são fixos porque têm significado (perigo, atenção, ok).
  */
-/** Fonte do Sistema (títulos, botões e números), a mesma da versão web. */
-val SysFont = androidx.compose.ui.text.font.FontFamily(
-    androidx.compose.ui.text.font.Font(com.lorenziinfo.lifeleveling.R.font.rajdhani_semibold, FontWeight.SemiBold),
-    androidx.compose.ui.text.font.Font(com.lorenziinfo.lifeleveling.R.font.rajdhani_bold, FontWeight.Bold)
-)
-
 object Sys {
     private val t: AppTheme get() = AppTheme.from(Game.effectiveTheme())
     val Bg: Color get() = t.bg
@@ -189,9 +183,8 @@ fun SystemTitle(title: String, accent: Color = Sys.Blue) {
                 title.uppercase(),
                 color = Sys.Text,
                 fontWeight = FontWeight.Bold,
-                fontFamily = SysFont,
-                letterSpacing = 4.sp,
-                fontSize = 16.sp,
+                letterSpacing = 3.sp,
+                fontSize = 13.sp,
                 textAlign = TextAlign.Center,
                 style = glow(accent, 10f)
             )
@@ -205,7 +198,7 @@ fun SystemDivider(title: String, accent: Color = Sys.Blue) {
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f).height(1.dp).background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.Transparent, accent))))
         Text(
-            " $title ", color = accent, fontWeight = FontWeight.Bold, fontFamily = SysFont, letterSpacing = 3.sp, fontSize = 14.sp,
+            " $title ", color = accent, fontWeight = FontWeight.Bold, letterSpacing = 2.sp, fontSize = 12.sp,
             style = glow(accent, 8f)
         )
         Box(Modifier.weight(1f).height(1.dp).background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(accent, Color.Transparent))))
@@ -272,8 +265,7 @@ fun SysButton(
             text,
             color = color,
             fontWeight = FontWeight.Bold,
-            fontFamily = SysFont,
-            fontSize = 16.sp,
+            fontSize = 14.sp,
             textAlign = TextAlign.Center,
             modifier = Modifier
                 .then(if (Game.data.settings.a11y.largeTouch) Modifier.heightIn(min = 56.dp) else Modifier)

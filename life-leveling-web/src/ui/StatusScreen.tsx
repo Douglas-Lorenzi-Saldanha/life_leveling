@@ -5,7 +5,8 @@ import { STATS, STAT_INFO } from '../game/models'
 import { ACHIEVEMENTS } from '../game/achievements'
 import { addDays, parseIso, todayIso } from '../game/dates'
 import { gold, maskMoney, showMoney as money } from '../game/finance'
-import { expiringItems, isExpired } from '../game/diet'
+import { age as ageOf, calorieTarget, currentWeight, expiringItems, isExpired } from '../game/diet'
+import { GOAL_INFO } from '../game/models'
 import { AvatarDialog, AvatarImg } from './Avatar'
 import { Bar, Btn, Confirm, MoneyEye, Panel, useGame } from './components'
 
@@ -41,37 +42,65 @@ export function StatusScreen(p: { goTo: (tab: string) => void; open: (m: string)
       )}
 
       <Panel title="STATUS" right={G.prestigeStars(pl) || undefined}>
-        <div class="row top">
+        <div class="row top" style={{ gap: '14px' }}>
           <div onClick={() => setPhoto(true)}><AvatarImg version={d.settings.avatarVersion} /></div>
           <div class="grow">
-            <div class="bold" style={{ fontSize: '19px' }}>{pl.name}</div>
-            <div class="muted small">Título: {G.displayTitle()}</div>
-            <div class="row" style={{ alignItems: 'baseline', marginTop: '4px' }}>
-              <span class="muted small">NÍVEL</span>
-              <span class="big blue">{pl.level}</span>
+            <div style={{ fontSize: '21px', fontWeight: 700 }}>{pl.name}</div>
+            <div class="purple" style={{ fontSize: '13px' }}>Título: {G.displayTitle()}</div>
+            <div class="row" style={{ alignItems: 'baseline', gap: '4px', marginTop: '4px' }}>
+              <span class="muted" style={{ fontSize: '11px', letterSpacing: '2px' }}>NÍVEL</span>
+              <span class="blue" style={{ fontSize: '34px', fontWeight: 900, lineHeight: 1 }}>{pl.level}</span>
             </div>
-            <div class="small">Rank {G.rank(pl.level)} · Poder {G.totalPower(pl)}</div>
+            <div class="gold bold" style={{ fontSize: '13px' }}>Rank {G.rank(pl.level)} · Poder {G.totalPower(pl)}</div>
+            {pl.prestige > 0 && <div class="gold" style={{ fontSize: '12px' }}>{G.prestigeStars(pl)}  Prestígio {pl.prestige} (+{pl.prestige * 10}% XP)</div>}
           </div>
         </div>
-        <div class="gap" />
-        <div class="row small"><span class="grow">XP</span><span class="muted">{pl.xp}/{G.xpToNext(pl.level)}</span></div>
-        <Bar value={pl.level >= G.MAX_LEVEL ? 1 : pl.xp / G.xpToNext(pl.level)} />
-        <div class="row small"><span class="grow red">HP</span><span class="muted">{d.hp}/{MAX_HP}</span></div>
-        <Bar value={d.hp / MAX_HP} color="var(--red)" />
-        <div class="row small" style={{ marginTop: '6px' }}>
-          <span class="grow">💎 {d.crystals} cristais</span>
-          <span>🛡 {d.streakShields}/{MAX_SHIELDS} escudo(s)</span>
+        <div class="row" style={{ marginTop: '10px' }}>
+          <span class="red bold mono" style={{ width: '32px' }}>HP</span>
+          <div class="grow"><Bar value={d.hp / MAX_HP} color={d.hp > 30 ? 'var(--red)' : 'var(--orange)'} /></div>
+          <span class="muted mono" style={{ fontSize: '12px' }}> {d.hp}/{MAX_HP}</span>
+        </div>
+        <div style={{ marginTop: '6px' }}><Bar value={pl.level >= G.MAX_LEVEL ? 1 : pl.xp / G.xpToNext(pl.level)} /></div>
+        <div class="muted mono" style={{ fontSize: '12px', marginTop: '4px' }}>XP {pl.xp} / {G.xpToNext(pl.level)}  ·  total {pl.totalXp}</div>
+        <div class="row" style={{ marginTop: '6px' }}>
+          <span class="grow purple bold" style={{ fontSize: '13px' }}>💎 {d.crystals} cristais</span>
+          <span class="blue bold" style={{ fontSize: '13px' }}>🛡 {d.streakShields} escudo(s)</span>
         </div>
         {(() => {
           const today = d.xpByDate[G.today()] ?? 0
-          return <div class={`tiny ${today >= G.FATIGUE_FULL ? 'orange' : 'muted'}`}>XP de hoje: {today} · {today < G.FATIGUE_FULL ? `XP cheio até ${G.FATIGUE_FULL}` : 'cansaço: o XP rende menos até amanhã'}</div>
+          return <div class={today >= G.FATIGUE_FULL ? 'orange' : 'muted'} style={{ fontSize: '11px' }}>XP de hoje: {today} · {today < G.FATIGUE_FULL ? `XP cheio até ${G.FATIGUE_FULL}` : 'cansaço: o XP rende menos até amanhã'}</div>
         })()}
-        <div class="cells">
-          {STATS.map(s => (
-            <div class="cell"><div class="k">{STAT_INFO[s].short}</div><div class="v">{pl.stats[s] ?? 1}</div></div>
-          ))}
-          <div class="cell"><div class="k row" style={{ justifyContent: 'center', gap: '2px' }}>GOLD <MoneyEye small /></div><div class="v gold small" onClick={() => p.open('FINANCAS')}>{money(gold(d))}</div></div>
-        </div>
+        {(() => {
+          // Ficha do Jogador, como na janela de status do anime
+          const prof = d.dietProfile
+          const age = ageOf(prof)
+          const w = currentWeight(d)
+          const hm = prof.heightCm / 100
+          const imc = w !== null && prof.heightCm > 0 ? w / (hm * hm) : null
+          const target = calorieTarget(d)
+          const cell = (k: string, v: string) => <div class="sheet-cell"><div class="k">{k}</div><div class="v">{v}</div></div>
+          return <>
+            <div class="sheet">
+              {cell('IDADE', age !== null ? `${age} anos` : '—')}
+              {cell('ALTURA', prof.heightCm > 0 ? `${hm.toFixed(2).replace('.', ',')} m` : '—')}
+              {cell('PESO', w !== null ? G.fmtKg(w) : '—')}
+              {cell('OBJETIVO', GOAL_INFO[prof.goal].label)}
+              {cell('META', target !== null ? `${target} kcal` : '—')}
+              {cell('IMC', imc !== null ? imc.toFixed(1).replace('.', ',') : '—')}
+            </div>
+            <div class="gold-box" onClick={() => p.open('FINANCAS')}>
+              <span style={{ fontSize: '22px' }}>🪙</span>
+              <div class="grow">
+                <div class="gold bold" style={{ fontSize: '11px', letterSpacing: '2px' }}>GOLD</div>
+                <div class="muted" style={{ fontSize: '11px' }}>{d.wallets.length === 0 ? 'Cadastre suas contas em Mais → Finanças' : `${d.wallets.length} conta(s) e caixinha(s)`}</div>
+              </div>
+              <span onClick={e => e.stopPropagation()}><MoneyEye /></span>
+              <span class="gold" style={{ fontSize: '20px', fontWeight: 900 }}>{money(gold(d))}</span>
+            </div>
+            {(age === null || prof.heightCm === 0 || w === null) && <div class="hint">Dados incompletos: preencha em Mais → Dieta (perfil e peso).</div>}
+          </>
+        })()}
+        <div class="hint">Toque na foto para trocar.</div>
         {titles.length > 0 && (
           <div class="chips" style={{ marginTop: '8px' }}>
             <button type="button" class={`chip${d.equippedTitle === '' ? ' on' : ''}`} onClick={() => G.equipTitle('')}>{G.title(pl.level)}</button>
@@ -82,35 +111,38 @@ export function StatusScreen(p: { goTo: (tab: string) => void; open: (m: string)
 
       {G.canPrestige() && (
         <Panel title="PRESTÍGIO DISPONÍVEL" accent="var(--gold)">
-          <p>Você chegou ao nível máximo!</p>
-          <p class="small muted">Volte ao nível 1 mantendo seus atributos, ganhe uma estrela e +10% de XP para sempre.</p>
-          <Btn color="var(--gold)" full onClick={() => setPrestige(true)}>Fazer Prestígio {pl.prestige + 1}</Btn>
+          <div class="gold bold">Você chegou ao nível máximo!</div>
+          <div class="hint">Ao fazer o Prestígio você volta ao nível 1, mantém todos os atributos, ganha uma estrela, e +10% de XP permanente.</div>
+          <Btn color="var(--gold)" full solid onClick={() => setPrestige(true)}>★ Fazer Prestígio</Btn>
         </Panel>
       )}
 
-      <Panel title="MISSÃO DIÁRIA" right={`${doneDaily}/${daily.length}`}>
-        <Bar value={daily.length ? doneDaily / daily.length : 0} />
-        <div class="small">{doneDaily} de {daily.length} concluídas hoje</div>
-        <div class="small">🔥 Sequência: {pl.streak} dia(s) · recorde {pl.bestStreak}</div>
-        <div class="gap" />
-        <Btn sm onClick={() => p.goTo('quests')}>Abrir Quests</Btn>
+      <Panel title="MISSÃO DIÁRIA" accent={daily.length > 0 && doneDaily === daily.length ? 'var(--green)' : undefined}>
+        <div>{doneDaily} de {daily.length} concluídas hoje</div>
+        <div style={{ marginTop: '6px' }}><Bar value={daily.length ? doneDaily / daily.length : 0} color="var(--green)" /></div>
+        <div class="orange" style={{ marginTop: '8px' }}>🔥 Sequência: {pl.streak} dia(s)  ·  recorde {pl.bestStreak}</div>
       </Panel>
 
       <Panel title="ATRIBUTOS">
-        {STATS.map(s => (
-          <div style={{ margin: '6px 0' }}>
-            <div class="row small"><span class="grow"><b>{STAT_INFO[s].label}</b> <span class="muted">· {STAT_INFO[s].description}</span></span><b>{pl.stats[s] ?? 1}</b></div>
-            <Bar value={(pl.statXp[s] ?? 0) / 100} height={5} color="var(--purple)" />
-            {(() => {
-              const idle = G.daysWithoutXp(s, d)
-              if (!d.settings.statDecay || idle === null || idle < 4) return null
-              return idle < G.DECAY_GRACE_DAYS
-                ? <div class="orange tiny">⚠ {idle} dias sem uso: começa a enfraquecer em {G.DECAY_GRACE_DAYS - idle} dia(s)</div>
-                : <div class="red tiny">▼ Enfraquecendo: {idle} dias sem uso (-{G.DECAY_PER_DAY} XP por dia)</div>
-            })()}
-          </div>
-        ))}
-        <div class="hint">Os atributos sobem com o que você faz: cada 100 XP num atributo vira +1.{d.settings.statDecay ? ` Sem uso por ${G.DECAY_GRACE_DAYS} dias, o atributo começa a enfraquecer.` : ''}</div>
+        <div class="hint">Atributos só sobem com atividades reais: cada 100 XP ganho num atributo = +1 ponto.{d.settings.statDecay ? ` Sem uso por ${G.DECAY_GRACE_DAYS} dias, o atributo começa a enfraquecer.` : ''}</div>
+        {STATS.map(s => {
+          const idle = G.daysWithoutXp(s, d)
+          return (
+            <div class="row" style={{ margin: '5px 0', gap: 0 }}>
+              <span class="blue bold mono" style={{ width: '44px', flex: 'none' }}>{STAT_INFO[s].short}</span>
+              <div class="grow">
+                <div class="row"><span class="grow">{STAT_INFO[s].label}</span><b>{pl.stats[s] ?? 1}</b></div>
+                <Bar value={(pl.statXp[s] ?? 0) / 100} height={5} color="var(--purple)" />
+                {!d.settings.statDecay || idle === null || idle < 4
+                  ? <div class="muted" style={{ fontSize: '11px' }}>{STAT_INFO[s].description}</div>
+                  : idle < G.DECAY_GRACE_DAYS
+                    ? <div class="orange" style={{ fontSize: '11px' }}>⚠ {idle} dias sem uso: começa a enfraquecer em {G.DECAY_GRACE_DAYS - idle} dia(s)</div>
+                    : <div class="red" style={{ fontSize: '11px' }}>▼ Enfraquecendo: {idle} dias sem uso (-{G.DECAY_PER_DAY} XP por dia)</div>}
+              </div>
+              <span class="muted mono" style={{ fontSize: '11px', marginLeft: '10px' }}>{pl.statXp[s] ?? 0}/100</span>
+            </div>
+          )
+        })}
       </Panel>
 
       <Heatmap />

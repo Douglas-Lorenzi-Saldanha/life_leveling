@@ -119,7 +119,7 @@ fun AppRoot() {
                                     tab = t
                                 },
                                 icon = { Text(t.glyph, fontSize = 20.sp, fontWeight = FontWeight.Bold) },
-                                label = { Text(t.label, fontFamily = SysFont, fontWeight = FontWeight.Bold) },
+                                label = { Text(t.label) },
                                 colors = NavigationBarItemDefaults.colors(
                                     selectedIconColor = Sys.Blue,
                                     selectedTextColor = Sys.Blue,

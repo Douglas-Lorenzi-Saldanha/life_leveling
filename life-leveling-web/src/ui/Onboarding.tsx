@@ -85,7 +85,7 @@ export function Onboarding() {
   }
   const [refused, setRefused] = useState(false)
 
-  useEffect(() => { applyTheme(career ? 'SISTEMA' : theme) }, [career, theme])
+  useEffect(() => { applyTheme(career ? 'RANK_E' : theme) }, [career, theme])
   useEffect(() => () => applyTheme(effectiveTheme()), [])
 
   const next = () => { play('notice'); setStep(s => s + 1); window.scrollTo(0, 0) }
@@ -101,17 +101,8 @@ export function Onboarding() {
   return (
     <div class="screen onb" style={{ paddingBottom: 'calc(var(--safe-bottom) + 30px)' }}>
       {step === 0 && (
-        <div style={{ marginTop: '18vh' }}>
-          <Panel title="NOTIFICAÇÃO">
-            <p style={{ whiteSpace: 'pre-line' }}>
-              {'Você cumpriu as condições para se tornar um Jogador.\n\nA partir de agora, o Sistema vai registrar suas missões, seus hábitos e sua evolução. Cada tarefa cumprida te deixa mais forte. Cada missão ignorada tem consequências.\n\nDeseja aceitar?'}
-            </p>
-            {refused && <p class="red small">Recusar não é uma opção. O Sistema já escolheu você.</p>}
-            <div class="row">
-              <Btn color="var(--muted)" onClick={() => { play('penalty', 0.6); setRefused(true) }}>Recusar</Btn>
-              <div class="grow"><Btn full solid onClick={() => { unlockAudio(); next() }}>Aceitar</Btn></div>
-            </div>
-          </Panel>
+        <div style={{ marginTop: '2vh' }}>
+          <SystemCall refused={refused} onRefuse={() => { play('penalty', 0.7); setRefused(true) }} onAccept={() => { unlockAudio(); next() }} />
           {!veteran ? (
             <button class="link veteran-link" onClick={() => { play('click', 0.4); setVeteran(true) }}>Você já é Jogador?</button>
           ) : (
@@ -202,7 +193,7 @@ export function Onboarding() {
           <p>Como o Sistema deve aparecer para você?</p>
           <div class="col">
             <Chip label="Tema por carreira (recomendado)" on={career} onClick={() => setCareer(true)} />
-            <Hint>Começa na janela azul clássica do Sistema e o visual evolui conforme você sobe de nível: ciano do manhwa, portal vermelho, monarca das sombras e o dourado do Rank S.</Hint>
+            <Hint>Começa no Rank E e o visual evolui conforme você sobe de nível, até o dourado do Rank S.</Hint>
             <Chip label="Escolher um tema fixo" on={!career} onClick={() => setCareer(false)} />
           </div>
           {!career && (
@@ -232,6 +223,41 @@ export function Onboarding() {
           </div>
         </Panel>
       )}
+    </div>
+  )
+}
+
+const CALL_MESSAGE = 'Você cumpriu as condições para se tornar um Jogador.\n\n' +
+  'A partir de agora, o Sistema vai registrar suas missões, seus hábitos e sua evolução. ' +
+  'Cada tarefa cumprida te deixa mais forte. Cada missão ignorada tem consequências.\n\n' +
+  'Deseja aceitar?'
+
+/** Chamado do Sistema: o texto aparece letra por letra, como no app Android. */
+function SystemCall(p: { refused: boolean; onRefuse: () => void; onAccept: () => void }) {
+  const [shown, setShown] = useState(0)
+  useEffect(() => {
+    if (shown >= CALL_MESSAGE.length) return
+    const t = setTimeout(() => setShown(n => n + 1), shown === 0 ? 400 : CALL_MESSAGE[shown - 1] === '\n' ? 180 : 22)
+    return () => clearTimeout(t)
+  }, [shown])
+  useEffect(() => { const t = setTimeout(() => play('notice'), 400); return () => clearTimeout(t) }, [])
+  const done = shown >= CALL_MESSAGE.length
+  return (
+    <div>
+      <div class="sys-call" onClick={() => setShown(CALL_MESSAGE.length)}>
+        <div class="row" style={{ gap: '10px' }}>
+          <span class="sys-call-bang">!</span>
+          <span class="blue bold mono" style={{ letterSpacing: '3px' }}>NOTIFICAÇÃO</span>
+        </div>
+        <div class="sys-call-text">{CALL_MESSAGE.substring(0, shown)}</div>
+      </div>
+      {done ? <>
+        {p.refused && <div class="red bold center" style={{ margin: '0 0 10px' }}>Recusar não é uma opção. O Sistema já escolheu você.</div>}
+        <div class="row" style={{ gap: '10px' }}>
+          <div class="grow"><Btn full solid onClick={p.onAccept}>Aceitar</Btn></div>
+          <div class="grow"><Btn full color="var(--red)" disabled={p.refused} onClick={p.onRefuse}>Recusar</Btn></div>
+        </div>
+      </> : <button class="link center" style={{ width: '100%', textAlign: 'center', fontSize: '12px' }} onClick={() => setShown(CALL_MESSAGE.length)}>Toque para pular</button>}
     </div>
   )
 }

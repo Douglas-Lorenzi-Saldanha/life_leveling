@@ -255,7 +255,7 @@ fun OnboardingScreen() {
                             Spacer(Modifier.height(10.dp))
                             ChoiceCard(
                                 title = "Tema por carreira (recomendado)",
-                                text = "Começa na janela azul clássica do Sistema e o visual evolui conforme você sobe de nível: ciano do manhwa, portal vermelho, monarca das sombras e o dourado do Rank S.",
+                                text = "Começa no Rank E e o visual evolui conforme você sobe de nível, até o dourado do Rank S.",
                                 selected = career
                             ) { career = true }
                             Spacer(Modifier.height(8.dp))

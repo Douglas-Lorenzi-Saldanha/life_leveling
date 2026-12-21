@@ -887,11 +887,11 @@ export function careerTheme(p: Player = S.data.player): string {
   if (p.level >= 50) return 'MONARCA'
   if (p.level >= 35) return 'PORTAL_VERMELHO'
   if (p.level >= 20) return 'MANHWA'
-  // o começo já é a janela azul clássica do Sistema (Rank E continua como tema opcional)
-  return 'SISTEMA'
+  if (p.level >= 10) return 'SISTEMA'
+  return 'RANK_E'
 }
 
-export const CAREER_STEPS: [number, string][] = [[1, 'SISTEMA'], [20, 'MANHWA'], [35, 'PORTAL_VERMELHO'], [50, 'MONARCA'], [70, 'RANK_S']]
+export const CAREER_STEPS: [number, string][] = [[1, 'RANK_E'], [10, 'SISTEMA'], [20, 'MANHWA'], [35, 'PORTAL_VERMELHO'], [50, 'MONARCA'], [70, 'RANK_S']]
 
 export const effectiveTheme = () => (S.data.settings.careerTheme ? careerTheme() : S.data.settings.theme)
 export const setCareerTheme = (on: boolean) => update(d => ({ ...d, settings: { ...d.settings, careerTheme: on } }))
