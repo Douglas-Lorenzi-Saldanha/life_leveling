@@ -3,6 +3,7 @@ import type { DietProfile, ExpenseCategory, GameData, Item, MealType } from './m
 import { ACTIVITY_INFO, GOAL_INFO, MEAL_LABEL } from './models'
 import { S, act, addLog, clamp, fmtKg, gainXp, gainXpSplit, nextId, notify, today, update, hooks } from './game'
 import { daysBetween, weekId, yearsBetween } from './dates'
+import { deficitBlocked, fastingBlockReason } from './health'
 
 // ------------------------------------------------------------------- peso
 
@@ -113,7 +114,9 @@ export const exerciseKcalToday = (d: GameData = S.data) => (d.hcDate === today()
 export function calorieTarget(d: GameData = S.data): number | null {
   const t = tdee(d)
   if (t === null) return null
-  let target = t + GOAL_INFO[d.dietProfile.goal].delta
+  // Gestação, amamentação ou histórico de transtorno alimentar: sem déficit (meta = manter).
+  const noDeficit = deficitBlocked(d) && d.dietProfile.goal === 'EMAGRECER'
+  let target = t + (noDeficit ? 0 : GOAL_INFO[d.dietProfile.goal].delta)
   if (d.dietProfile.goal === 'EMAGRECER') target = Math.max(target, calorieFloor(d))
   if (d.dietProfile.addExerciseKcal) target += exerciseKcalToday(d)
   return target
@@ -124,6 +127,8 @@ export const proteinToday = (d: GameData = S.data) => d.meals.filter(m => m.date
 
 /** Meta de proteína (g/dia), sem superestimar com sobrepeso. */
 export function proteinTarget(d: GameData = S.data): number | null {
+  // Doença nos rins: a proteína precisa ser definida pelo médico/nutricionista.
+  if (d.dietProfile.conditions.includes('DOENCA_RENAL')) return null
   const current = currentWeight(d)
   if (current === null) return null
   const h = d.dietProfile.heightCm / 100
@@ -157,9 +162,9 @@ export function closeCalorieDay() {
   })
 }
 
-export function addMeal(type: MealType, description: string, healthy: boolean, kcal = 0, protein = 0) {
+export function addMeal(type: MealType, description: string, healthy: boolean, kcal = 0, protein = 0, carbs = 0) {
   act('refeição', d0 => {
-    const m = { id: nextId(), date: today(), type, description: description.trim(), healthy, kcal: Math.max(0, kcal), protein: Math.max(0, protein) }
+    const m = { id: nextId(), date: today(), type, description: description.trim(), healthy, kcal: Math.max(0, kcal), protein: Math.max(0, protein), carbs: Math.max(0, carbs) }
     const d = { ...d0, meals: [m, ...d0.meals] }
     return healthy
       ? gainXp(d, 10, 'VITALIDADE', `Refeição de verdade: ${MEAL_LABEL[type]}`)
@@ -181,6 +186,8 @@ export function mealPrepDone() {
 export function startFast(hours: number) {
   update(d => {
     if (d.activeFast) return d
+    const block = fastingBlockReason(d)
+    if (block) { notify(block); return d }
     const h = clamp(hours, 12, 18)
     notify(`Jejum de ${h}h iniciado.`)
     return { ...d, activeFast: { id: nextId(), start: Date.now(), end: null, targetHours: h } }

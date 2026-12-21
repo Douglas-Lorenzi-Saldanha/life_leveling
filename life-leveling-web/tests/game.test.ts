@@ -6,7 +6,8 @@ import * as D from '../src/game/diet'
 import { newGameData, normalize } from '../src/game/defaults'
 import { addDays, todayIso, weekId, dayOfYear, daysBetween, monthsBetween, lengthOfMonth, dateDigitsToIso, maskDate } from '../src/game/dates'
 import { ACHIEVEMENTS } from '../src/game/achievements'
-import { QUEST_TEMPLATES, GOAL_TEMPLATES } from '../src/game/templates'
+import { QUEST_TEMPLATES, GOAL_TEMPLATES, ACTIVITY_TEMPLATES } from '../src/game/templates'
+import * as H from '../src/game/health'
 import type { GameData, Quest } from '../src/game/models'
 import { decrypt, encrypt } from '../src/game/storage'
 
@@ -284,7 +285,7 @@ describe('finanças', () => {
 
 describe('dieta', () => {
   const perfil = (goal: 'EMAGRECER' | 'MANTER' = 'EMAGRECER') => base({
-    dietProfile: { sex: 'MASCULINO', birthDate: addDays(String(+hoje().substring(0, 4) - 35) + hoje().substring(4), -1), heightCm: 169, activity: 'SEDENTARIO', goal, addExerciseKcal: false, stepGoal: 8000 },
+    dietProfile: { sex: 'MASCULINO', birthDate: addDays(String(+hoje().substring(0, 4) - 35) + hoje().substring(4), -1), heightCm: 169, activity: 'SEDENTARIO', goal, addExerciseKcal: false, stepGoal: 8000, conditions: [], style: 'EQUILIBRADA' },
     weights: [{ date: '2026-01-01', kg: 90 }]
   })
   it('TMB de Mifflin e piso', () => {
@@ -296,7 +297,7 @@ describe('dieta', () => {
   it('fechar o dia dentro e acima da meta', () => {
     G.setDataForTest(perfil('MANTER'))
     const alvo = D.calorieTarget()!
-    G.setDataForTest({ ...d(), meals: [{ id: 1, date: hoje(), type: 'ALMOCO', description: '', healthy: true, kcal: alvo, protein: 0 }] })
+    G.setDataForTest({ ...d(), meals: [{ id: 1, date: hoje(), type: 'ALMOCO', description: '', healthy: true, kcal: alvo, protein: 0, carbs: 0 }] })
     D.closeCalorieDay()
     expect(d().player.totalXp).toBe(30)
   })
@@ -456,5 +457,63 @@ describe('arquivo histórico, backup e dados do Android', () => {
   it('semana de dados não quebra o relatório', () => {
     const r = G.weekReport(base())
     expect(r.xp).toBe(0)
+  })
+})
+
+describe('saúde e lesões', () => {
+  const perfil = (...conditions: GameData['dietProfile']['conditions']) => base({
+    dietProfile: { sex: 'MASCULINO', birthDate: '1990-01-01', heightCm: 169, activity: 'SEDENTARIO', goal: 'EMAGRECER', addExerciseKcal: false, stepGoal: 8000, conditions, style: 'EQUILIBRADA' },
+    weights: [{ date: '2026-01-01', kg: 90 }]
+  })
+  it('gestante: jejum bloqueado e sem déficit', () => {
+    G.setDataForTest(perfil('GESTANTE'))
+    expect(H.fastingBlockReason()).not.toBeNull()
+    D.startFast(16)
+    expect(d().activeFast).toBeNull()
+    expect(D.calorieTarget()).toBe(Math.max(D.tdee()!, D.calorieFloor()))
+  })
+  it('diabetes: pede liberação médica e conta carboidratos', () => {
+    G.setDataForTest(perfil('DIABETES_2'))
+    expect(H.fastingBlockReason()).toBeNull()
+    expect(H.fastingNeedsDoctor()).toBe(true)
+    expect(H.tracksCarbs()).toBe(true)
+    expect(H.healthTips().some(t => t[0] === 'Diabetes')).toBe(true)
+    D.addMeal('ALMOCO', 'Arroz e feijão', true, 600, 30, 70)
+    expect(H.carbsToday()).toBe(70)
+  })
+  it('doença renal desliga a meta de proteína', () => {
+    G.setDataForTest(perfil('DOENCA_RENAL'))
+    expect(D.proteinTarget()).toBeNull()
+    G.setDataForTest(perfil())
+    expect(D.proteinTarget()).not.toBeNull()
+  })
+  it('lesão no joelho avisa no agachamento e não no supino', () => {
+    G.setDataForTest(base())
+    H.addInjury('JOELHO', null, 'Direito', '')
+    const agacho = { name: 'Agachamento', sets: 4, reps: '10', weightKg: 0, muscles: ['QUADRICEPS', 'GLUTEOS'] as const }
+    const supino = { name: 'Supino', sets: 4, reps: '10', weightKg: 0, muscles: ['PEITO', 'TRICEPS'] as const }
+    expect(H.injuriesFor({ ...agacho, muscles: [...agacho.muscles] })).toHaveLength(1)
+    expect(H.injuriesFor({ ...supino, muscles: [...supino.muscles] })).toHaveLength(0)
+    H.healInjury(d().injuries[0].id)
+    expect(H.activeInjuries()).toHaveLength(0)
+  })
+  it('músculo específico exige escolher o músculo', () => {
+    G.setDataForTest(base())
+    H.addInjury('MUSCULO', null, '', '')
+    expect(d().injuries).toHaveLength(0)
+    H.addInjury('MUSCULO', 'LOMBAR', '', '')
+    expect([...H.injuredMuscles()]).toEqual(['LOMBAR'])
+  })
+  it('atividades prontas somam 100% e muay thai não é fixo', () => {
+    const todas = ACTIVITY_TEMPLATES.flatMap(c => c.items)
+    expect(todas.length).toBeGreaterThanOrEqual(20)
+    for (const a of todas) expect(Object.values(a.split).reduce((x, y) => x + (y ?? 0), 0)).toBe(100)
+    expect(newGameData().plans.some(p => /muay/i.test(p.name))).toBe(false)
+  })
+  it('backup antigo ganha os campos novos', () => {
+    const n = normalize({ dietProfile: { sex: 'FEMININO', conditions: ['DIABETES_1', 'XYZ'] }, injuries: [{ id: 1, area: 'JOELHO', since: '2026-01-01' }, { id: 2, area: 'NADA' }] })
+    expect(n.dietProfile.conditions).toEqual(['DIABETES_1'])
+    expect(n.dietProfile.style).toBe('EQUILIBRADA')
+    expect(n.injuries.map(i => i.id)).toEqual([1])
   })
 })

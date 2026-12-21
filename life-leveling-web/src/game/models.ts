@@ -5,7 +5,7 @@ export type Stat = 'FORCA' | 'AGILIDADE' | 'VITALIDADE' | 'INTELIGENCIA' | 'DISC
 export const STATS: Stat[] = ['FORCA', 'AGILIDADE', 'VITALIDADE', 'INTELIGENCIA', 'DISCIPLINA']
 export const STAT_INFO: Record<Stat, { label: string; short: string; description: string }> = {
   FORCA: { label: 'Força', short: 'FOR', description: 'Musculação e cargas' },
-  AGILIDADE: { label: 'Agilidade', short: 'AGI', description: 'Muay thai e artes marciais' },
+  AGILIDADE: { label: 'Agilidade', short: 'AGI', description: 'Esportes, lutas, dança e coordenação' },
   VITALIDADE: { label: 'Vitalidade', short: 'VIT', description: 'Cardio, saúde e resistência' },
   INTELIGENCIA: { label: 'Inteligência', short: 'INT', description: 'Estudos e aprendizado' },
   DISCIPLINA: { label: 'Disciplina', short: 'DIS', description: 'Limpeza, rotina e foco' }
@@ -97,13 +97,16 @@ export interface CleanTask { id: number; room: string; title: string; everyDays:
 export interface DungeonStep { id: number; title: string; tip: string; blocks: number; done: boolean }
 
 export type WorkoutType = 'MUSCULACAO' | 'MUAY_THAI' | 'CARDIO' | 'CALISTENIA' | 'OUTRO'
-export type TrainPlace = 'ACADEMIA' | 'CASA' | 'LUTA' | 'RUA'
-export const TRAIN_PLACES: TrainPlace[] = ['ACADEMIA', 'CASA', 'LUTA', 'RUA']
+export type TrainPlace = 'ACADEMIA' | 'CASA' | 'LUTA' | 'RUA' | 'QUADRA' | 'PISCINA' | 'ESTUDIO'
+export const TRAIN_PLACES: TrainPlace[] = ['ACADEMIA', 'CASA', 'LUTA', 'RUA', 'QUADRA', 'PISCINA', 'ESTUDIO']
 export const PLACE_INFO: Record<TrainPlace, { label: string; glyph: string }> = {
   ACADEMIA: { label: 'Academia', glyph: '🏋' },
   CASA: { label: 'Casa', glyph: '🏠' },
-  LUTA: { label: 'Muay thai / luta', glyph: '🥊' },
-  RUA: { label: 'Rua / ar livre', glyph: '🏃' }
+  LUTA: { label: 'Luta / artes marciais', glyph: '🥊' },
+  RUA: { label: 'Rua / ar livre', glyph: '🏃' },
+  QUADRA: { label: 'Quadra / esporte', glyph: '⚽' },
+  PISCINA: { label: 'Piscina', glyph: '🏊' },
+  ESTUDIO: { label: 'Estúdio (yoga, dança)', glyph: '🧘' }
 }
 
 export type Muscle = 'PEITO' | 'OMBROS' | 'BICEPS' | 'TRICEPS' | 'ANTEBRACO' | 'ABDOMEN' | 'OBLIQUOS' | 'COSTAS' | 'TRAPEZIO' | 'LOMBAR' | 'GLUTEOS' | 'QUADRICEPS' | 'POSTERIORES' | 'PANTURRILHAS'
@@ -135,7 +138,7 @@ export interface WeightEntry { date: string; kg: number }
 export type MealType = 'CAFE' | 'ALMOCO' | 'LANCHE' | 'JANTA'
 export const MEAL_TYPES: MealType[] = ['CAFE', 'ALMOCO', 'LANCHE', 'JANTA']
 export const MEAL_LABEL: Record<MealType, string> = { CAFE: 'Café da manhã', ALMOCO: 'Almoço', LANCHE: 'Lanche', JANTA: 'Janta' }
-export interface Meal { id: number; date: string; type: MealType; description: string; healthy: boolean; kcal: number; protein: number }
+export interface Meal { id: number; date: string; type: MealType; description: string; healthy: boolean; kcal: number; protein: number; carbs: number }
 
 export type Sex = 'MASCULINO' | 'FEMININO'
 export type ActivityLevel = 'SEDENTARIO' | 'LEVE' | 'MODERADO' | 'INTENSO'
@@ -154,7 +157,42 @@ export const GOAL_INFO: Record<DietGoal, { label: string; delta: number }> = {
 export interface DietProfile {
   sex: Sex; birthDate: string; heightCm: number; activity: ActivityLevel; goal: DietGoal
   addExerciseKcal: boolean; stepGoal: number
+  /** Condições de saúde (ficam só no aparelho). */
+  conditions: HealthCondition[]
+  style: DietStyle
 }
+
+export type HealthCondition = 'DIABETES_1' | 'DIABETES_2' | 'PRE_DIABETES' | 'HIPERTENSAO' | 'COLESTEROL' | 'DOENCA_RENAL' |
+  'GESTANTE' | 'LACTANTE' | 'CELIACO' | 'INTOLERANCIA_LACTOSE' | 'TRANSTORNO_ALIMENTAR'
+export const HEALTH_CONDITIONS: HealthCondition[] = ['DIABETES_1', 'DIABETES_2', 'PRE_DIABETES', 'HIPERTENSAO', 'COLESTEROL',
+  'DOENCA_RENAL', 'GESTANTE', 'LACTANTE', 'CELIACO', 'INTOLERANCIA_LACTOSE', 'TRANSTORNO_ALIMENTAR']
+export const CONDITION_LABEL: Record<HealthCondition, string> = {
+  DIABETES_1: 'Diabetes tipo 1', DIABETES_2: 'Diabetes tipo 2', PRE_DIABETES: 'Pré-diabetes', HIPERTENSAO: 'Pressão alta',
+  COLESTEROL: 'Colesterol alto', DOENCA_RENAL: 'Doença nos rins', GESTANTE: 'Gestante', LACTANTE: 'Amamentando',
+  CELIACO: 'Doença celíaca', INTOLERANCIA_LACTOSE: 'Intolerância à lactose', TRANSTORNO_ALIMENTAR: 'Histórico de transtorno alimentar'
+}
+export type DietStyle = 'EQUILIBRADA' | 'LOW_CARB' | 'VEGETARIANA' | 'VEGANA' | 'MEDITERRANEA' | 'SEM_GLUTEN' | 'SEM_LACTOSE'
+export const DIET_STYLES: DietStyle[] = ['EQUILIBRADA', 'LOW_CARB', 'VEGETARIANA', 'VEGANA', 'MEDITERRANEA', 'SEM_GLUTEN', 'SEM_LACTOSE']
+export const STYLE_LABEL: Record<DietStyle, string> = {
+  EQUILIBRADA: 'Equilibrada', LOW_CARB: 'Low carb', VEGETARIANA: 'Vegetariana', VEGANA: 'Vegana',
+  MEDITERRANEA: 'Mediterrânea', SEM_GLUTEN: 'Sem glúten', SEM_LACTOSE: 'Sem lactose'
+}
+
+export type BodyArea = 'PESCOCO' | 'OMBRO' | 'COTOVELO' | 'PUNHO' | 'COLUNA' | 'QUADRIL' | 'JOELHO' | 'TORNOZELO' | 'MUSCULO'
+export const BODY_AREAS: BodyArea[] = ['PESCOCO', 'OMBRO', 'COTOVELO', 'PUNHO', 'COLUNA', 'QUADRIL', 'JOELHO', 'TORNOZELO', 'MUSCULO']
+export const AREA_INFO: Record<BodyArea, { label: string; muscles: Muscle[] }> = {
+  PESCOCO: { label: 'Pescoço', muscles: ['TRAPEZIO'] },
+  OMBRO: { label: 'Ombro', muscles: ['OMBROS'] },
+  COTOVELO: { label: 'Cotovelo', muscles: ['BICEPS', 'TRICEPS', 'ANTEBRACO'] },
+  PUNHO: { label: 'Punho / mão', muscles: ['ANTEBRACO'] },
+  COLUNA: { label: 'Coluna / lombar', muscles: ['LOMBAR', 'COSTAS'] },
+  QUADRIL: { label: 'Quadril', muscles: ['GLUTEOS'] },
+  JOELHO: { label: 'Joelho', muscles: ['QUADRICEPS', 'POSTERIORES'] },
+  TORNOZELO: { label: 'Tornozelo / pé', muscles: ['PANTURRILHAS'] },
+  MUSCULO: { label: 'Músculo específico', muscles: [] }
+}
+/** Lesão ou limitação registrada (mesmo formato do Android). */
+export interface Injury { id: number; area: BodyArea; muscle: Muscle | null; side: string; note: string; since: string; healedOn: string | null }
 export interface SavedFood { id: number; name: string; kcal: number; protein: number }
 export interface Fast { id: number; start: number; end: number | null; targetHours: number }
 export interface StudySession { id: number; date: string; subject: string; minutes: number; questions: number }
@@ -269,6 +307,7 @@ export interface GameData {
   /** Água de hoje em ml (substitui os copos). */
   waterMl: number
   waterGoalMl: number
+  injuries: Injury[]
 }
 
 export interface Archive { transactions: Transaction[]; meals: Meal[] }

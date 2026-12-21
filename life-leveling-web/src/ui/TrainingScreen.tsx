@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'preact/hooks'
 import * as G from '../game/game'
-import type { Exercise, Muscle, Stat, WorkoutPlan } from '../game/models'
-import { MUSCLE_LABEL, PLACE_INFO, STATS, STAT_INFO, TRAIN_PLACES, oneRepMax } from '../game/models'
+import type { BodyArea, Exercise, Muscle, Stat, WorkoutPlan } from '../game/models'
+import { AREA_INFO, BODY_AREAS, MUSCLE_LABEL, PLACE_INFO, STATS, STAT_INFO, TRAIN_PLACES, oneRepMax } from '../game/models'
+import * as H from '../game/health'
+import { ACTIVITY_TEMPLATES } from '../game/templates'
 import { BodyMap, MusclePicker } from './BodyMap'
 import { addDays, daysBetween, todayIso } from '../game/dates'
 import { EXERCISE_SUGGESTIONS } from '../game/defaults'
@@ -16,6 +18,7 @@ export function TrainingScreen() {
   const [lift, setLift] = useState(false)
   const [chart, setChart] = useState<string | null>(null)
   const [showAll, setShowAll] = useState(false)
+  const [activities, setActivities] = useState(false)
   const exercises = [...new Set(d.lifts.map(l => l.exercise))]
 
   return (
@@ -32,11 +35,16 @@ export function TrainingScreen() {
           </div>
         ))}
         <div class="gap" />
-        <Btn full onClick={() => setEditing({ id: 0, name: '', place: 'ACADEMIA', exercises: [], statSplit: { FORCA: 100 }, notes: '' })}>+ Montar treino</Btn>
-        <Hint>XP do treino: metade dos minutos (10 a 60), dividido entre os atributos do plano.</Hint>
+        <div class="row">
+          <div class="grow"><Btn full onClick={() => setEditing({ id: 0, name: '', place: 'ACADEMIA', exercises: [], statSplit: { FORCA: 100 }, notes: '' })}>+ Montar treino</Btn></div>
+          <div class="grow"><Btn full color="var(--gold)" onClick={() => setActivities(true)}>📦 Atividades prontas</Btn></div>
+        </div>
+        <Hint>Academia, luta, corrida, natação, esporte, yoga, dança... escolha as suas atividades. XP do treino: metade dos minutos (10 a 60), dividido entre os atributos do plano.</Hint>
       </Panel>
 
       <MuscleMapPanel />
+
+      <InjuryPanel />
 
       <Panel title="RECORDES DE CARGA">
         {exercises.length === 0 && <Hint>Registre uma série (exercício, peso e repetições) para acompanhar sua força.</Hint>}
@@ -68,6 +76,7 @@ export function TrainingScreen() {
       {logging && <LogPlanDialog plan={logging} onClose={() => setLogging(null)} />}
       {editing && <PlanEditor plan={editing} onClose={() => setEditing(null)} />}
       {lift && <LiftDialog onClose={() => setLift(false)} />}
+      {activities && <ActivityDialog onClose={() => setActivities(false)} />}
       {chart && <LiftChartDialog exercise={chart} onClose={() => setChart(null)} />}
     </div>
   )
@@ -92,11 +101,15 @@ function LogPlanDialog(p: { plan: WorkoutPlan; onClose: () => void }) {
   return (
     <Dialog title={`${PLACE_INFO[p.plan.place].glyph} ${p.plan.name}`} onClose={p.onClose}
       actions={<><Btn color="var(--muted)" onClick={p.onClose}>Cancelar</Btn><Btn solid onClick={() => { G.logPlan(p.plan, minutes, done, notes); p.onClose() }}>Concluir (+{G.workoutXp(minutes)} XP)</Btn></>}>
+      {(() => {
+        const hurt = [...new Map(p.plan.exercises.flatMap(e => H.injuriesFor(e)).map(i => [i.id, i])).values()]
+        return hurt.length > 0 && <div class="red small" style={{ marginBottom: '8px' }}>⚠ Este treino usa regiões com lesão: {hurt.map(H.injuryLabel).join(', ')}. Reduza carga ou amplitude, ou pule o exercício. Se doer, pare.</div>
+      })()}
       {p.plan.exercises.map(e => (
         <TaskRow title={e.name} subtitle={`${e.sets} x ${e.reps}${e.weightKg ? ` · ${G.fmtKg(e.weightKg)}` : ''}`} done={done.includes(e.name)}
           onCheck={() => { setDone([...done, e.name]); setRestEnd(Date.now() + rest * 1000) }} />
       ))}
-      <div class="panel" style={{ marginTop: '10px' }}>
+      <div class="subbox" style={{ marginTop: '10px' }}>
         <div class="row"><b class="grow">Descanso entre séries</b>{restEnd ? <span class="blue big" style={{ fontSize: '22px' }}>{left}s</span> : null}</div>
         <Chips>{[45, 60, 90, 120, 180].map(s => <Chip label={`${s}s`} on={rest === s} onClick={() => setRest(s)} />)}</Chips>
         <div class="row">
@@ -137,6 +150,7 @@ function PlanEditor(p: { plan: WorkoutPlan; onClose: () => void }) {
           <div class="grow" onClick={() => setPickIndex(i)}>
             <div>{e.name} · {e.sets} x {e.reps}</div>
             {e.muscles.length ? <div class="purple tiny">{e.muscles.map(m => MUSCLE_LABEL[m]).join(', ')}</div> : <div class="orange tiny">Toque para marcar os músculos</div>}
+            {H.injuriesFor(e).length > 0 && <div class="red tiny">⚠ Cuidado: {H.injuriesFor(e).map(H.injuryLabel).join(', ')}</div>}
           </div>
           <button class="icon-btn" onClick={() => setExs(exs.filter((_, j) => j !== i))}>✕</button>
         </div>
@@ -221,12 +235,91 @@ function MuscleMapPanel() {
   return (
     <Panel title="MAPA MUSCULAR" accent="var(--purple)">
       {used.length === 0 && <Hint>Marque os grupos musculares dos exercícios (Meus treinos → ✎) para o mapa acender conforme você treina.</Hint>}
-      <BodyMap intensity={intensity} />
-      <div class="tiny muted">Últimos 7 dias: quanto mais treinado, mais brilha (azul → dourado).</div>
+      <BodyMap intensity={intensity} injured={H.injuredMuscles(d)} />
+      <div class="tiny muted">Últimos 7 dias: quanto mais treinado, mais brilha (azul → dourado). Contorno vermelho = lesão registrada.</div>
       {forgotten.length > 0 && <>
         <div class="orange small bold" style={{ marginTop: '6px' }}>ESQUECIDOS</div>
         {forgotten.slice(0, 6).map(([m, days]) => <div class="small">• {MUSCLE_LABEL[m]}: {days === null ? 'ainda não treinado' : `${days} dias sem treinar`}</div>)}
       </>}
     </Panel>
+  )
+}
+
+/** Biblioteca de atividades prontas: corrida, natação, futebol, lutas, yoga, dança... */
+function ActivityDialog(p: { onClose: () => void }) {
+  const d = useGame()
+  const [cat, setCat] = useState(0)
+  return (
+    <Dialog title="Atividades prontas" onClose={p.onClose} actions={<Btn color="var(--muted)" onClick={p.onClose}>Fechar</Btn>}>
+      <Chips>{ACTIVITY_TEMPLATES.map((c, i) => <Chip label={`${c.icon} ${c.name}`} on={cat === i} color="var(--gold)" onClick={() => setCat(i)} />)}</Chips>
+      {ACTIVITY_TEMPLATES[cat].items.map(t => {
+        const have = d.plans.some(pl => pl.name === t.name)
+        return (
+          <div class="task">
+            <div class="grow">
+              <div class="bold">{PLACE_INFO[t.place].glyph} {t.name}</div>
+              <div class="muted tiny">{G.splitLabel(t.split)} · {[...new Set(t.exercises.flatMap(e => e.muscles))].map(m => MUSCLE_LABEL[m]).join(', ')}</div>
+            </div>
+            <Btn sm solid disabled={have} onClick={() => {
+              G.savePlan({ id: 0, name: t.name, place: t.place, exercises: t.exercises.map(e => ({ ...e, muscles: [...e.muscles] })), statSplit: { ...t.split }, notes: '' })
+              G.notify(`Treino "${t.name}" adicionado em Meus treinos.`)
+            }}>{have ? 'Já tem' : 'Adicionar'}</Btn>
+          </div>
+        )
+      })}
+      <Hint>Depois de adicionar, toque em ✎ para ajustar exercícios, músculos e atributos do seu jeito.</Hint>
+    </Dialog>
+  )
+}
+
+/** Lesões e limitações: o app avisa nos treinos que usam essas regiões. */
+function InjuryPanel() {
+  const d = useGame()
+  const [adding, setAdding] = useState(false)
+  const active = H.activeInjuries(d)
+  const healed = d.injuries.filter(i => i.healedOn !== null).slice(-3)
+  return (
+    <Panel title="LESÕES E LIMITAÇÕES" accent="var(--red)">
+      {active.length === 0 && <Hint>Tem joelho, ombro, coluna ou outra região que precisa de cuidado? Registre aqui: ela fica marcada em vermelho no mapa e os treinos que usam essa região mostram um aviso.</Hint>}
+      {active.map(i => (
+        <div class="task">
+          <div class="grow">
+            <div class="red bold">✚ {H.injuryLabel(i)}</div>
+            <div class="muted tiny">{[i.note, i.since ? `desde ${i.since.split('-').reverse().join('/')}` : ''].filter(Boolean).join(' · ')}</div>
+          </div>
+          <Btn sm color="var(--green)" onClick={() => H.healInjury(i.id)}>Recuperei</Btn>
+          <button class="icon-btn" onClick={() => H.deleteInjury(i.id)}>✕</button>
+        </div>
+      ))}
+      {healed.length > 0 && <div class="green small" style={{ marginTop: '6px' }}>Recuperadas: {healed.map(H.injuryLabel).join(', ')}</div>}
+      <div class="gap" />
+      <Btn full color="var(--red)" onClick={() => setAdding(true)}>+ Registrar lesão ou limitação</Btn>
+      <div class="muted tiny" style={{ marginTop: '6px' }}>⚕ {H.INJURY_ALERT}</div>
+      {adding && <InjuryDialog onClose={() => setAdding(false)} />}
+    </Panel>
+  )
+}
+
+function InjuryDialog(p: { onClose: () => void }) {
+  const [area, setArea] = useState<BodyArea>('JOELHO')
+  const [muscle, setMuscle] = useState<Muscle | null>(null)
+  const [side, setSide] = useState('')
+  const [note, setNote] = useState('')
+  return (
+    <Dialog title="Lesão ou limitação" onClose={p.onClose}
+      actions={<><Btn color="var(--muted)" onClick={p.onClose}>Cancelar</Btn><Btn solid color="var(--red)" disabled={area === 'MUSCULO' && !muscle}
+        onClick={() => { H.addInjury(area, muscle, side, note); p.onClose() }}>Registrar</Btn></>}>
+      <div class="muted small">Região</div>
+      <Chips>{BODY_AREAS.map(a => <Chip label={AREA_INFO[a].label} on={area === a} color="var(--red)" onClick={() => setArea(a)} />)}</Chips>
+      {area === 'MUSCULO' && <>
+        <div class="muted small">Toque no músculo</div>
+        <BodyMap selected={muscle ? [muscle] : []} onToggle={m => setMuscle(m)} />
+        {muscle && <div class="red bold">{MUSCLE_LABEL[muscle]}</div>}
+      </>}
+      <div class="muted small">Lado</div>
+      <Chips>{['', 'Esquerdo', 'Direito', 'Ambos'].map(s => <Chip label={s || 'Não se aplica'} on={side === s} onClick={() => setSide(s)} />)}</Chips>
+      <Field label="Observação (ex.: tendinite, evitar agachamento fundo)" value={note} onInput={v => setNote(v.substring(0, 120))} />
+      <Hint>Se ainda não foi avaliado, procure um ortopedista ou fisioterapeuta antes de voltar a treinar essa região.</Hint>
+    </Dialog>
   )
 }

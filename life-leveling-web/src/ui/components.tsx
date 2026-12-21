@@ -15,13 +15,26 @@ export function useGame(): GameData {
   return S.data
 }
 
+/** Janela do Sistema (estilo Solo Leveling): cantos cortados, contorno duplo brilhante e título com o ícone "!". */
 export function Panel(p: { title?: string; right?: ComponentChildren; accent?: string; children: ComponentChildren; id?: string }) {
   return (
-    <section class="panel" id={p.id} style={p.accent ? { '--accent': p.accent, borderColor: `color-mix(in srgb, ${p.accent} 55%, transparent)` } as CSS : undefined}>
-      {p.title && <div class="panel-title">{p.title}{p.right && <span class="right">{p.right}</span>}</div>}
+    <section class="panel" id={p.id} style={p.accent ? { '--accent': p.accent } as CSS : undefined}>
+      <div class="pfx" aria-hidden="true"><div class="glow"><i /></div><div class="frame" /></div>
+      {p.title && (
+        <div class="sys-title">
+          <span class="bang">!</span>
+          <span class="t">{p.title}</span>
+          {p.right && <span class="right">{p.right}</span>}
+        </div>
+      )}
       {p.children}
     </section>
   )
+}
+
+/** Separador com título no meio, como nas janelas do Sistema. */
+export function Divider(p: { title: string; accent?: string }) {
+  return <div class="panel-title" style={p.accent ? { '--accent': p.accent } as CSS : undefined}>{p.title}</div>
 }
 
 export function Hint(p: { children: ComponentChildren }) {

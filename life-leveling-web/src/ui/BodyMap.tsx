@@ -6,7 +6,7 @@ import { BODY_SILHOUETTE, MUSCLE_SHAPES } from './bodyMapData'
 import { Btn, Chip, Chips, Dialog, Hint } from './components'
 import { play } from './sfx'
 
-export function BodyMap(p: { selected?: Muscle[]; intensity?: Partial<Record<Muscle, number>>; onToggle?: (m: Muscle) => void }) {
+export function BodyMap(p: { selected?: Muscle[]; intensity?: Partial<Record<Muscle, number>>; injured?: Set<Muscle>; onToggle?: (m: Muscle) => void }) {
   const sel = new Set(p.selected ?? [])
   return (
     <div>
@@ -32,6 +32,9 @@ export function BodyMap(p: { selected?: Muscle[]; intensity?: Partial<Record<Mus
                   <title>{MUSCLE_LABEL[s.muscle]}</title>
                 </path>
               )
+            })}
+            {p.injured && MUSCLE_SHAPES.filter(s => s.back === back && p.injured!.has(s.muscle)).map(s => {
+              return <path d={s.d} fill="none" stroke="var(--red)" stroke-width="1.3" stroke-linejoin="round" filter="url(#glow)" pointer-events="none" />
             })}
           </g>
         ))}

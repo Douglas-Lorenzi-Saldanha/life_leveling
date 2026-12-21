@@ -1,8 +1,9 @@
 import type {
+  Injury,
   Exercise, BadHabit, Bill, CleanTask, DietProfile, DungeonStep, Exam, Fast, GameData, Goal, Item, LiftRecord, Meal,
   Player, Quest, Reward, SavedFood, Settings, StudySession, TimerState, Transaction, Wallet, Workout, WorkoutPlan
 } from './models'
-import { STATS } from './models'
+import { STATS, HEALTH_CONDITIONS, DIET_STYLES, BODY_AREAS } from './models'
 
 // Conteúdo inicial: o mesmo do app Android.
 
@@ -94,11 +95,6 @@ export const defaultPlans = (): WorkoutPlan[] => [
     statSplit: { FORCA: 50, VITALIDADE: 30, AGILIDADE: 20 }
   },
   {
-    id: 4, name: 'Muay thai', place: 'LUTA', notes: '',
-    exercises: [ex('Corda', 3, '3 min'), ex('Sombra', 3, '3 min'), ex('Saco / manopla', 5, '3 min')],
-    statSplit: { AGILIDADE: 60, VITALIDADE: 30, FORCA: 10 }
-  },
-  {
     id: 5, name: 'Caminhada / corrida', place: 'RUA', notes: '',
     exercises: [ex('Caminhada ou corrida leve', 1, '30 min')],
     statSplit: { VITALIDADE: 70, AGILIDADE: 30 }
@@ -126,7 +122,8 @@ export const defaultTimer = (): TimerState => ({
 })
 
 export const defaultDietProfile = (): DietProfile => ({
-  sex: 'MASCULINO', birthDate: '', heightCm: 0, activity: 'SEDENTARIO', goal: 'EMAGRECER', addExerciseKcal: false, stepGoal: 8000
+  sex: 'MASCULINO', birthDate: '', heightCm: 0, activity: 'SEDENTARIO', goal: 'EMAGRECER', addExerciseKcal: false, stepGoal: 8000,
+  conditions: [], style: 'EQUILIBRADA'
 })
 
 export function newGameData(over: Partial<GameData> = {}): GameData {
@@ -186,6 +183,7 @@ export function newGameData(over: Partial<GameData> = {}): GameData {
     statDecayedThrough: {},
     waterMl: 0,
     waterGoalMl: 2000,
+    injuries: [],
     ...over
   }
 }
@@ -229,7 +227,7 @@ const billD: Bill = {
   id: 0, name: '', amount: 0, kind: 'FIXA', dueDay: 10, startMonth: '', installments: 1, paidMonths: [],
   category: 'CONTAS', walletId: null, active: true
 }
-export const mealD: Meal = { id: 0, date: '', type: 'ALMOCO', description: '', healthy: true, kcal: 0, protein: 0 }
+export const mealD: Meal = { id: 0, date: '', type: 'ALMOCO', description: '', healthy: true, kcal: 0, protein: 0, carbs: 0 }
 const foodD: SavedFood = { id: 0, name: '', kcal: 0, protein: 0 }
 const fastD: Fast = { id: 0, start: 0, end: null, targetHours: 16 }
 const studyD: StudySession = { id: 0, date: '', subject: '', minutes: 0, questions: 0 }
@@ -249,6 +247,11 @@ export function normalize(raw: unknown): GameData {
   d.settings = fill(defaultSettings(), raw.settings)
   d.timer = fill(defaultTimer(), raw.timer)
   d.dietProfile = fill(defaultDietProfile(), raw.dietProfile)
+  d.dietProfile.conditions = Array.isArray(d.dietProfile.conditions)
+    ? d.dietProfile.conditions.filter(c => (HEALTH_CONDITIONS as string[]).includes(c)) : []
+  if (!(DIET_STYLES as string[]).includes(d.dietProfile.style)) d.dietProfile.style = 'EQUILIBRADA'
+  d.injuries = list(raw.injuries, r => fill<Injury>({ id: 0, area: 'JOELHO', muscle: null, side: '', note: '', since: '', healedOn: null }, r))
+    .filter(i => (BODY_AREAS as string[]).includes(i.area))
   if ('quests' in raw) d.quests = list(raw.quests, r => fill(questD, r))
   if ('cleanTasks' in raw) d.cleanTasks = list(raw.cleanTasks, r => fill(cleanD, r))
   if ('dungeon' in raw) d.dungeon = list(raw.dungeon, r => fill({ id: 0, title: '', tip: '', blocks: 1, done: false }, r))

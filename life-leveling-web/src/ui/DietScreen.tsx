@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import * as G from '../game/game'
 import * as D from '../game/diet'
-import type { ActivityLevel, DietGoal, MealType, Sex } from '../game/models'
-import { ACTIVITY_INFO, GOAL_INFO, MEAL_LABEL, MEAL_TYPES } from '../game/models'
+import type { ActivityLevel, DietGoal, DietStyle, HealthCondition, MealType, Sex } from '../game/models'
+import { ACTIVITY_INFO, CONDITION_LABEL, DIET_STYLES, GOAL_INFO, HEALTH_CONDITIONS, MEAL_LABEL, MEAL_TYPES, STYLE_LABEL } from '../game/models'
+import * as H from '../game/health'
 import { MONTHS_SHORT, addDays, parseIso, shortDateBr, todayIso, weekId, WEEKDAYS } from '../game/dates'
-import { Bar, Btn, Chip, Chips, DateField, Dialog, Field, Hint, LineChart, Panel, Stepper, SwitchRow, useGame } from './components'
+import { Bar, Btn, Chip, Chips, DateField, Dialog, Divider, Field, Hint, LineChart, Panel, Stepper, SwitchRow, useGame } from './components'
 
 const num = (s: string) => { const v = Number(s.replace(',', '.')); return s.trim() && isFinite(v) ? v : null }
 const kg1 = (v: number) => v.toFixed(1).replace('.', ',')
@@ -24,6 +25,8 @@ export function DietScreen() {
 
   return (
     <div>
+      <HealthPanel onProfile={() => setProfile(true)} />
+
       <Panel title="CALORIAS DE HOJE" right={<button class="link" style={{ padding: 0 }} onClick={() => setProfile(true)}>perfil</button>}>
         {target === null ? (
           <><Hint>Complete seu perfil (data de nascimento, altura e um peso registrado) para o Sistema calcular sua meta.</Hint><Btn full onClick={() => setProfile(true)}>Completar perfil</Btn></>
@@ -44,11 +47,15 @@ export function DietScreen() {
       </Panel>
 
       <Panel title="REFEIÇÕES DE HOJE">
+        {H.tracksCarbs(d) && <>
+          <div class="gold" style={{ fontWeight: 800 }}>Carboidratos hoje: {H.carbsToday(d)} g</div>
+          <Hint>A meta de carboidratos é individual: combine com seu médico ou nutricionista.</Hint>
+        </>}
         {meals.length === 0 && <Hint>Registre o que comeu. Comida de verdade: +10 XP. Besteira registrada com honestidade: +2 XP.</Hint>}
         {meals.map(m => (
           <div class="task">
             <span>{m.healthy ? '🥗' : '🍟'}</span>
-            <div class="grow"><div>{MEAL_LABEL[m.type]}{m.description ? `: ${m.description}` : ''}</div><div class="muted tiny">{m.kcal} kcal{m.protein ? ` · ${m.protein} g proteína` : ''}</div></div>
+            <div class="grow"><div>{MEAL_LABEL[m.type]}{m.description ? `: ${m.description}` : ''}</div><div class="muted tiny">{m.kcal} kcal{m.protein ? ` · ${m.protein} g proteína` : ''}{m.carbs ? ` · ${m.carbs} g carboidrato` : ''}</div></div>
             <button class="icon-btn" onClick={() => D.deleteMeal(m.id)}>✕</button>
           </div>
         ))}
@@ -85,12 +92,19 @@ export function DietScreen() {
 function FastPanel() {
   const d = useGame()
   const [hours, setHours] = useState(16)
+  const [confirm, setConfirm] = useState(false)
   const f = d.activeFast
+  const block = H.fastingBlockReason(d)
   if (!f) return (
-    <Panel title="JEJUM">
-      <Chips>{[12, 14, 16, 18].map(h => <Chip label={`${h}h`} on={hours === h} onClick={() => setHours(h)} />)}</Chips>
-      <Btn full onClick={() => D.startFast(hours)}>Iniciar jejum de {hours}h</Btn>
-      <Hint>Concluir a meta: +30 XP. Jejum é opcional: se sentir mal-estar, coma.</Hint>
+    <Panel title="JEJUM" accent="var(--purple)">
+      {block ? <div class="orange small">⛔ {block}</div> : <>
+        <Chips>{[12, 14, 16, 18].map(h => <Chip label={`${h}h`} on={hours === h} onClick={() => setHours(h)} />)}</Chips>
+        <Btn full onClick={() => setConfirm(true)}>Iniciar jejum de {hours}h</Btn>
+        <Hint>Concluir a meta: +30 XP. Jejum é opcional.</Hint>
+      </>}
+      <div class="orange small" style={{ marginTop: '8px' }}>⚠ {H.FAST_STOP_SIGNS}</div>
+      <div class="muted tiny" style={{ marginTop: '4px' }}>Jejum não é indicado sem acompanhamento para quem tem diabetes, doença nos rins, pressão descontrolada, histórico de transtorno alimentar, gestantes, quem amamenta e menores de 18 anos. Na dúvida, fale com um médico ou nutricionista.</div>
+      {confirm && <FastConfirmDialog hours={hours} onClose={() => setConfirm(false)} />}
     </Panel>
   )
   const elapsed = (G.S.now - f.start) / 3_600_000
@@ -104,6 +118,7 @@ function FastPanel() {
         <div class="grow"><Btn full solid onClick={D.endFast}>Encerrar jejum</Btn></div>
         <Btn color="var(--muted)" onClick={D.cancelFast}>Cancelar</Btn>
       </div>
+      <div class="orange small" style={{ marginTop: '8px' }}>⚠ {H.FAST_STOP_SIGNS}</div>
     </Panel>
   )
 }
@@ -240,13 +255,14 @@ function MealDialog(p: { onClose: () => void }) {
   const [healthy, setHealthy] = useState(true)
   const [kcal, setKcal] = useState('')
   const [protein, setProtein] = useState('')
+  const [carbs, setCarbs] = useState('')
   const [save, setSave] = useState(false)
   const [scan, setScan] = useState(false)
   const k = Math.round(num(kcal) ?? 0), pr = Math.round(num(protein) ?? 0)
   return (
     <Dialog title="Refeição" onClose={p.onClose}
       actions={<><Btn color="var(--muted)" onClick={p.onClose}>Cancelar</Btn><Btn solid onClick={() => {
-        D.addMeal(type, desc, healthy, k, pr)
+        D.addMeal(type, desc, healthy, k, pr, Math.round(num(carbs) ?? 0))
         if (save && desc.trim()) D.saveFood(desc, k, pr)
         p.onClose()
       }}>Registrar</Btn></>}>
@@ -261,6 +277,7 @@ function MealDialog(p: { onClose: () => void }) {
         <div class="grow"><Field label="Calorias (kcal)" value={kcal} inputMode="numeric" onInput={v => setKcal(v.replace(/[^\d]/g, ''))} /></div>
         <div class="grow"><Field label="Proteína (g)" value={protein} inputMode="numeric" onInput={v => setProtein(v.replace(/[^\d]/g, ''))} /></div>
       </div>
+      {H.tracksCarbs(d) && <Field label="Carboidratos (g)" value={carbs} inputMode="numeric" onInput={v => setCarbs(v.replace(/[^\d]/g, '').substring(0, 3))} />}
       <SwitchRow title="Comida de verdade" subtitle="Desligado = besteira (registre mesmo assim)" on={healthy} onChange={setHealthy} />
       <SwitchRow title="Salvar nas comidas frequentes" on={save} onChange={setSave} />
       {scan && <ScanDialog onClose={() => setScan(false)} onFood={(name, kc, pt) => { setDesc(name); setKcal(String(kc)); setProtein(String(pt)); setScan(false) }} />}
@@ -340,10 +357,13 @@ function ProfileDialog(p: { onClose: () => void }) {
   const [height, setHeight] = useState(pr.heightCm ? String(pr.heightCm) : '')
   const [activity, setActivity] = useState<ActivityLevel>(pr.activity)
   const [goal, setGoal] = useState<DietGoal>(pr.goal)
+  const [conditions, setConditions] = useState<HealthCondition[]>(pr.conditions)
+  const [style, setStyle] = useState<DietStyle>(pr.style)
   return (
     <Dialog title="Perfil da dieta" onClose={p.onClose}
       actions={<><Btn color="var(--muted)" onClick={p.onClose}>Cancelar</Btn><Btn solid disabled={!birthOk} onClick={() => {
-        D.saveDietProfile({ ...pr, sex, birthDate: birth ?? '', heightCm: Number(height) || 0, activity, goal }); p.onClose()
+        D.saveDietProfile({ ...pr, sex, birthDate: birth ?? '', heightCm: Number(height) || 0, activity, goal,
+          conditions: HEALTH_CONDITIONS.filter(c => conditions.includes(c)), style }); p.onClose()
       }}>Salvar</Btn></>}>
       <Chips><Chip label="Masculino" on={sex === 'MASCULINO'} onClick={() => setSex('MASCULINO')} /><Chip label="Feminino" on={sex === 'FEMININO'} onClick={() => setSex('FEMININO')} /></Chips>
       <DateField label="Data de nascimento" iso={birth} onChange={(iso, ok) => { setBirth(iso); setBirthOk(ok) }} />
@@ -352,6 +372,12 @@ function ProfileDialog(p: { onClose: () => void }) {
       <Chips>{(Object.keys(GOAL_INFO) as DietGoal[]).map(g => <Chip label={GOAL_INFO[g].label} on={goal === g} onClick={() => setGoal(g)} />)}</Chips>
       <div class="muted small">Nível de atividade</div>
       <div class="col">{(Object.keys(ACTIVITY_INFO) as ActivityLevel[]).map(a => <Chip label={ACTIVITY_INFO[a].label} on={activity === a} onClick={() => setActivity(a)} />)}</div>
+      <div class="muted small">Tipo de alimentação</div>
+      <Chips>{DIET_STYLES.map(s => <Chip label={STYLE_LABEL[s]} on={style === s} color="var(--green)" onClick={() => setStyle(s)} />)}</Chips>
+      <div class="muted small">Condições de saúde (opcional)</div>
+      <Chips>{HEALTH_CONDITIONS.map(c => <Chip label={CONDITION_LABEL[c]} on={conditions.includes(c)} color="var(--orange)"
+        onClick={() => setConditions(conditions.includes(c) ? conditions.filter(x => x !== c) : [...conditions, c])} />)}</Chips>
+      <Hint>Fica só neste aparelho. Serve para o app mostrar orientações e travar o que pode ser perigoso (jejum, déficit de calorias).</Hint>
       <Hint>A meta usa a fórmula de Mifflin-St Jeor e nunca fica abaixo da sua taxa metabólica basal (nem de 1500 kcal para homens / 1200 para mulheres).</Hint>
     </Dialog>
   )
@@ -420,5 +446,42 @@ function BmiPanel() {
       {info.alert && <div class="small" style={{ color, marginTop: '6px' }}>⚠ {info.alert}</div>}
       <Hint>O IMC é uma referência geral: não separa músculo de gordura. Quem treina pesado pode ter IMC alto com saúde.</Hint>
     </Panel>
+  )
+}
+
+/** Saúde: aviso geral, orientações pela condição/tipo de dieta e atalho para o perfil. */
+function HealthPanel(p: { onProfile: () => void }) {
+  const d = useGame()
+  const tips = H.healthTips(d)
+  return (
+    <Panel title="SAÚDE" accent="var(--orange)">
+      <div class="small">⚕ {H.HEALTH_DISCLAIMER}</div>
+      {H.deficitBlocked(d) && d.dietProfile.goal === 'EMAGRECER' &&
+        <div class="orange small" style={{ marginTop: '6px' }}>A meta de calorias está em "manter" por segurança (sem déficit) por causa do seu perfil.</div>}
+      {tips.length > 0 ? <>
+        <div class="gap" />
+        <Divider title="ORIENTAÇÕES" accent="var(--orange)" />
+        {tips.map(([t, text]) => <div style={{ marginBottom: '8px' }}><div class="gold small" style={{ fontWeight: 800 }}>{t}</div><div class="small">{text}</div></div>)}
+        <Hint>Orientações gerais. Quem define a sua dieta é o seu médico ou nutricionista.</Hint>
+      </> : <Hint>Tem diabetes, pressão alta, é vegetariano ou outra situação? Informe no perfil para o app mostrar orientações e travas de segurança.</Hint>}
+      <Btn full color="var(--orange)" onClick={p.onProfile}>Condições e tipo de dieta</Btn>
+    </Panel>
+  )
+}
+
+/** Confirmação antes do jejum, com os sinais de alerta e liberação médica quando preciso. */
+function FastConfirmDialog(p: { hours: number; onClose: () => void }) {
+  const d = useGame()
+  const needsDoctor = H.fastingNeedsDoctor(d)
+  const [ok, setOk] = useState(!needsDoctor)
+  return (
+    <Dialog title={`Começar jejum de ${p.hours}h?`} onClose={p.onClose}
+      actions={<><Btn color="var(--muted)" onClick={p.onClose}>Cancelar</Btn><Btn solid disabled={!ok} onClick={() => { D.startFast(p.hours); p.onClose() }}>Começar</Btn></>}>
+      {needsDoctor && <>
+        <div class="orange small">Seu perfil indica uma condição em que o jejum pode ser perigoso (por exemplo, hipoglicemia no diabetes). Só faça com liberação e orientação do seu médico.</div>
+        <SwitchRow title="Meu médico liberou o jejum" on={ok} onChange={setOk} />
+      </>}
+      <div class="small">{H.FAST_STOP_SIGNS}</div>
+    </Dialog>
   )
 }
