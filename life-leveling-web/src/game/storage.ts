@@ -62,6 +62,8 @@ function archiveOld(d: GameData): GameData {
 
 export function init() {
   if (S.initialized) return
+  // Pede ao navegador para não apagar os dados sozinho quando o espaço estiver acabando.
+  try { navigator.storage?.persist?.().catch(() => {}) } catch { /* navegador antigo */ }
   let raw: string | null = null
   try { raw = localStorage.getItem(KEY) } catch { /* modo privado */ }
   let decoded: GameData | null = null
