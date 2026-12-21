@@ -982,8 +982,9 @@ class GameFlowTest {
 
     @Test
     fun atividadesProntasSomam100EMuayThaiNaoEFixo() {
-        assertTrue(Templates.activities.size >= 20)
-        Templates.activities.forEach { a ->
+        val todas = Templates.activities.flatMap { it.items }
+        assertTrue(todas.size >= 20)
+        todas.forEach { a ->
             assertEquals(a.name, 100, a.split.values.sum())
             assertTrue(a.name, a.exercises.isNotEmpty())
         }
