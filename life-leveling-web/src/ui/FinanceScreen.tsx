@@ -130,9 +130,9 @@ export function FinanceScreen() {
 
       <Panel title="RESUMO" right={
         <span class="row" style={{ gap: '4px' }}>
-          <button class="icon-btn" onClick={() => setMonth(addMonths(month, -1))}>‹</button>
+          <button class="icon-btn" onClick={() => setMonth(addMonths(month, -1))} aria-label="Anterior">‹</button>
           <span class="small">{monthLabel(month)}</span>
-          <button class="icon-btn" onClick={() => setMonth(addMonths(month, 1))}>›</button>
+          <button class="icon-btn" onClick={() => setMonth(addMonths(month, 1))} aria-label="Próximo">›</button>
         </span>}>
         <div class="cells">
           <div class="cell"><div class="k">ENTRADAS</div><div class="v green small">{money(summary.income)}</div></div>

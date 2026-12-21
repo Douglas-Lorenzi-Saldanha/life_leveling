@@ -31,7 +31,7 @@ export function TrainingScreen() {
               <div class="muted small">{p.exercises.length} exercício(s) · {G.splitLabel(p.statSplit)}</div>
             </div>
             <Btn sm solid onClick={() => setLogging(p)}>Treinar</Btn>
-            <button class="icon-btn" onClick={() => setEditing(p)}>✎</button>
+            <button class="icon-btn" onClick={() => setEditing(p)} aria-label="Editar">✎</button>
           </div>
         ))}
         <div class="gap" />
@@ -67,7 +67,7 @@ export function TrainingScreen() {
           <div class="row small" style={{ margin: '5px 0' }}>
             <span class="muted" style={{ width: '84px' }}>{dayLabel(w.date)}</span>
             <span class="grow">{w.planName || w.type} · {w.minutes} min</span>
-            <button class="icon-btn" onClick={() => G.deleteWorkout(w.id)}>✕</button>
+            <button class="icon-btn" onClick={() => G.deleteWorkout(w.id)} aria-label="Apagar">✕</button>
           </div>
         ))}
         {d.workouts.length > 6 && <button class="link" onClick={() => setShowAll(!showAll)}>{showAll ? '▾ Menos' : '▸ Ver mais'}</button>}
@@ -152,7 +152,7 @@ function PlanEditor(p: { plan: WorkoutPlan; onClose: () => void }) {
             {e.muscles.length ? <div class="purple tiny">{e.muscles.map(m => MUSCLE_LABEL[m]).join(', ')}</div> : <div class="orange tiny">Toque para marcar os músculos</div>}
             {H.injuriesFor(e).length > 0 && <div class="red tiny">⚠ Cuidado: {H.injuriesFor(e).map(H.injuryLabel).join(', ')}</div>}
           </div>
-          <button class="icon-btn" onClick={() => setExs(exs.filter((_, j) => j !== i))}>✕</button>
+          <button class="icon-btn" onClick={() => setExs(exs.filter((_, j) => j !== i))} aria-label="Apagar">✕</button>
         </div>
       ))}
       <Field label="Exercício" value={exName} onInput={setExName} list="ex-sug" />
@@ -216,7 +216,7 @@ function LiftChartDialog(p: { exercise: string; onClose: () => void }) {
       {pts.length >= 2 ? <LineChart points={pts} fmt={v => `${v.toFixed(0)}kg`} /> : <Hint>Registre em pelo menos 2 dias para ver a evolução.</Hint>}
       <Hint>Linha: 1RM estimado (carga máxima para 1 repetição) do melhor dia.</Hint>
       {lifts.slice().reverse().slice(0, 15).map(l => (
-        <div class="row small"><span class="muted grow">{dayLabel(l.date)}</span><span>{G.fmtKg(l.weightKg)} x {l.reps}</span><button class="icon-btn" onClick={() => G.deleteLift(l.id)}>✕</button></div>
+        <div class="row small"><span class="muted grow">{dayLabel(l.date)}</span><span>{G.fmtKg(l.weightKg)} x {l.reps}</span><button class="icon-btn" onClick={() => G.deleteLift(l.id)} aria-label="Apagar">✕</button></div>
       ))}
     </Dialog>
   )
@@ -288,7 +288,7 @@ function InjuryPanel() {
             <div class="muted tiny">{[i.note, i.since ? `desde ${i.since.split('-').reverse().join('/')}` : ''].filter(Boolean).join(' · ')}</div>
           </div>
           <Btn sm color="var(--green)" onClick={() => H.healInjury(i.id)}>Recuperei</Btn>
-          <button class="icon-btn" onClick={() => H.deleteInjury(i.id)}>✕</button>
+          <button class="icon-btn" onClick={() => H.deleteInjury(i.id)} aria-label="Apagar">✕</button>
         </div>
       ))}
       {healed.length > 0 && <div class="green small" style={{ marginTop: '6px' }}>Recuperadas: {healed.map(H.injuryLabel).join(', ')}</div>}

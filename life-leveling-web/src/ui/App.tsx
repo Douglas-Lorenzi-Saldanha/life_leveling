@@ -4,6 +4,7 @@ import { S, clearLevelUp, dismissNotice, effectiveTheme } from '../game/game'
 import { applyTheme } from './theme'
 import { maskMoney } from '../game/finance'
 import { Btn, Panel, useGame } from './components'
+import type { GameData } from '../game/models'
 import { Onboarding, Splash } from './Onboarding'
 import { StatusScreen } from './StatusScreen'
 import { QuestsScreen } from './QuestsScreen'
@@ -32,6 +33,7 @@ const MODULE_TITLE: Record<Module, string> = { LOJA: 'LOJA', FINANCAS: 'FINANÇA
 
 export function App() {
   const d = useGame()
+  useA11y(d.settings.a11y)
   const [splash, setSplash] = useState(true)
   const [tab, setTab] = useState<Tab>('status')
   const [module, setModule] = useState<Module | null>(null)
@@ -136,7 +138,8 @@ function Notices() {
   useEffect(() => {
     if (list.length === 0) return
     const first = list[0]
-    const t = setTimeout(() => dismissNotice(first.id), list.length > 1 ? 1800 : 3000)
+    const long = S.data.settings.a11y.longNotices
+    const t = setTimeout(() => dismissNotice(first.id), long ? 6000 : list.length > 1 ? 1800 : 3000)
     return () => clearTimeout(t)
   }, [list.map(n => n.id).join(',')])
   return (
@@ -173,4 +176,15 @@ function LevelUp() {
       </div>
     </div>
   )
+}
+
+/** Aplica as opções de acessibilidade na página inteira (classes no <html> e zoom do texto). */
+function useA11y(a: GameData['settings']['a11y']) {
+  useEffect(() => {
+    const el = document.documentElement
+    el.style.setProperty('--zoom', String(a.fontScale))
+    const flags: [string, boolean][] = [['a11y-bold', a.bold], ['a11y-hc', a.highContrast], ['a11y-rm', a.reduceMotion],
+      ['a11y-touch', a.largeTouch], ['a11y-cb', a.colorBlind], ['a11y-space', a.wideSpacing], ['a11y-zoom', a.fontScale !== 1]]
+    for (const [c, on] of flags) el.classList.toggle(c, on)
+  }, [a.fontScale, a.bold, a.highContrast, a.reduceMotion, a.largeTouch, a.colorBlind, a.wideSpacing])
 }

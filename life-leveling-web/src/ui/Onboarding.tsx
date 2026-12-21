@@ -1,6 +1,7 @@
 // Abertura animada e boas-vindas ("Bem-vindo, Jogador"), iguais às do Android.
 import { useEffect, useState } from 'preact/hooks'
 import { S, completeOnboarding, effectiveTheme, markSplash, prestigeStars, rank, today } from '../game/game'
+import * as G from '../game/game'
 import type { ActivityLevel, DietGoal, Sex } from '../game/models'
 import { ACTIVITY_INFO, GOAL_INFO } from '../game/models'
 import { defaultDietProfile } from '../game/defaults'
@@ -96,6 +97,10 @@ export function Onboarding() {
               <div class="grow"><Btn full solid onClick={() => { unlockAudio(); next() }}>Aceitar</Btn></div>
             </div>
           </Panel>
+          <div class="muted small">Aa  Tamanho do texto</div>
+          <Chips>{([[1, 'Normal'], [1.3, 'Grande'], [1.5, 'Muito grande'], [2, 'Máximo']] as [number, string][]).map(([v, l]) =>
+            <Chip label={l} on={Math.abs(G.S.data.settings.a11y.fontScale - v) < 0.01} color="var(--green)" onClick={() => G.setA11y({ ...G.S.data.settings.a11y, fontScale: v })} />)}</Chips>
+          <div class="muted tiny">Mais opções de acessibilidade em Mais → Configurações.</div>
         </div>
       )}
 

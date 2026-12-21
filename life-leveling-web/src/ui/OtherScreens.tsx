@@ -44,7 +44,7 @@ export function StudyScreen() {
             <div class="task">
               <div class="grow"><div>{e.title}</div><div class={`tiny ${days < 0 ? 'red' : days <= 3 ? 'orange' : 'muted'}`}>{e.subject} · {shortDateBr(e.date)} · {days < 0 ? `passou há ${-days} dia(s)` : days === 0 ? 'hoje!' : `em ${days} dia(s)`}</div></div>
               <Btn sm color="var(--green)" onClick={() => D.completeExam(e.id)}>Feito</Btn>
-              <button class="icon-btn" onClick={() => D.deleteExam(e.id)}>✕</button>
+              <button class="icon-btn" onClick={() => D.deleteExam(e.id)} aria-label="Apagar">✕</button>
             </div>
           )
         })}
@@ -57,7 +57,7 @@ export function StudyScreen() {
           <div class="row small" style={{ margin: '4px 0' }}>
             <span class="muted" style={{ width: '84px' }}>{dayLabel(s.date)}</span>
             <span class="grow">{s.subject} · {s.minutes} min{s.questions ? ` · ${s.questions} questões` : ''}</span>
-            <button class="icon-btn" onClick={() => D.deleteStudy(s.id)}>✕</button>
+            <button class="icon-btn" onClick={() => D.deleteStudy(s.id)} aria-label="Apagar">✕</button>
           </div>
         ))}
         {d.studySessions.length === 0 && <Hint>Nenhum estudo registrado ainda.</Hint>}
@@ -195,7 +195,7 @@ export function ShopScreen() {
             <span style={{ fontSize: '22px' }}>{r.glyph}</span>
             <div class="grow"><div>{r.name}</div><div class="purple small">{r.cost} 💎</div></div>
             <Btn sm color="var(--purple)" disabled={d.crystals < r.cost} onClick={() => setBuy(r)}>Comprar</Btn>
-            <button class="icon-btn" onClick={() => setEditing(r)}>✎</button>
+            <button class="icon-btn" onClick={() => setEditing(r)} aria-label="Editar">✎</button>
           </div>
         ))}
         <div class="gap" />

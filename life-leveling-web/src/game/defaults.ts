@@ -3,7 +3,7 @@ import type {
   Exercise, BadHabit, Bill, CleanTask, DietProfile, DungeonStep, Exam, Fast, GameData, Goal, Item, LiftRecord, Meal,
   Player, Quest, Reward, SavedFood, Settings, StudySession, TimerState, Transaction, Wallet, Workout, WorkoutPlan
 } from './models'
-import { STATS, HEALTH_CONDITIONS, DIET_STYLES, BODY_AREAS } from './models'
+import { STATS, HEALTH_CONDITIONS, DIET_STYLES, BODY_AREAS, defaultA11y } from './models'
 
 // Conteúdo inicial: o mesmo do app Android.
 
@@ -113,7 +113,8 @@ export const defaultPlayer = (): Player => ({
 export const defaultSettings = (): Settings => ({
   reminderEnabled: true, reminderHour: 19, reminderMinute: 30, monthlyNonEssentialLimit: 0,
   theme: 'SISTEMA', soundEnabled: true, avatarVersion: 0, onboarded: false, sfxVolume: 0.8,
-  careerTheme: true, lastSplashDate: '', bankReading: true, budgets: {}, hideMoney: false, statDecay: true, cupMl: 250
+  careerTheme: true, lastSplashDate: '', bankReading: true, budgets: {}, hideMoney: false, statDecay: true, cupMl: 250,
+  a11y: defaultA11y()
 })
 
 export const defaultTimer = (): TimerState => ({
@@ -245,6 +246,8 @@ export function normalize(raw: unknown): GameData {
   d.player.stats = { ...allStats(1), ...(isObj(raw.player) && isObj(raw.player.stats) ? raw.player.stats as Obj : {}) }
   d.player.statXp = { ...allStats(0), ...(isObj(raw.player) && isObj(raw.player.statXp) ? raw.player.statXp as Obj : {}) }
   d.settings = fill(defaultSettings(), raw.settings)
+  d.settings.a11y = fill(defaultA11y(), isObj(raw.settings) ? raw.settings.a11y : undefined)
+  d.settings.a11y.fontScale = Math.min(2, Math.max(0.85, d.settings.a11y.fontScale))
   d.timer = fill(defaultTimer(), raw.timer)
   d.dietProfile = fill(defaultDietProfile(), raw.dietProfile)
   d.dietProfile.conditions = Array.isArray(d.dietProfile.conditions)

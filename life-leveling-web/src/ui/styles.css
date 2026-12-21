@@ -224,3 +224,59 @@ canvas.chart { width: 100%; height: 150px; display: block; }
 .eye { background: none; border: 0; color: var(--gold); padding: 4px 6px; display: inline-grid; place-items: center; filter: drop-shadow(0 0 4px color-mix(in srgb, var(--gold) 60%, transparent)); }
 .eye.off { opacity: .55; filter: none; }
 .eye:active { transform: scale(.9); }
+
+/* ---- janelas antigas sem moldura (menu Mais, cronômetro) */
+.panel:not(:has(> .pfx)) {
+  border: 1px solid color-mix(in srgb, var(--blue) 50%, transparent); background: linear-gradient(180deg, color-mix(in srgb, var(--panel) 88%, var(--blue) 12%), var(--panel-dark));
+  box-shadow: 0 0 14px -8px var(--blue), inset 0 0 0 3px var(--panel-dark), inset 0 0 0 4px color-mix(in srgb, var(--blue) 25%, transparent);
+}
+
+/* ================================================================ acessibilidade */
+/* tamanho do texto: aumenta letras, botões e espaços juntos */
+html.a11y-zoom body { zoom: var(--zoom, 1); }
+/* negrito */
+html.a11y-bold body :where(*) { font-weight: 600; }
+/* alto contraste */
+html.a11y-hc { --text: #FFFFFF !important; --muted: #D3DCE8 !important; --blue-dim: color-mix(in srgb, var(--blue) 75%, #fff) !important; }
+html.a11y-hc *, html.a11y-hc *::before, html.a11y-hc *::after { text-shadow: none !important; }
+html.a11y-hc .pfx .glow { display: none; }
+html.a11y-hc .pfx .frame::before { background: var(--panel-dark); }
+html.a11y-hc .chip.on, html.a11y-hc .tab.on { font-weight: 800; }
+html.a11y-hc .hint, html.a11y-hc .muted { opacity: 1; }
+/* daltonismo (Okabe-Ito): ruim = vermelhão, atenção = amarelo, bom = azul-céu */
+html.a11y-cb { --red: #FF7A3D !important; --orange: #F0E442 !important; --green: #56B4E9 !important; }
+html.a11y-cb .chip.on::before, html.a11y-hc .chip.on::before { content: '✓ '; }
+/* botões maiores */
+html.a11y-touch .btn { min-height: 52px; padding: 14px 16px; }
+html.a11y-touch .btn.sm { min-height: 44px; padding: 10px 14px; }
+html.a11y-touch .chip { padding: 11px 16px; }
+html.a11y-touch .icon-btn { min-width: 48px; min-height: 48px; }
+html.a11y-touch .check { width: 36px; height: 36px; }
+html.a11y-touch .tab { padding: 12px 0 10px; }
+/* espaçamento */
+html.a11y-space body { letter-spacing: .05em; word-spacing: .12em; line-height: 1.6; }
+/* menos movimento (também segue a opção do sistema) */
+html.a11y-rm *, html.a11y-rm *::before, html.a11y-rm *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
+html.a11y-rm .pfx .glow { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
+}
+/* foco visível para quem usa teclado (computador) */
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+/* ================================================================ computador */
+@media (min-width: 900px) {
+  .tabs {
+    top: 0; bottom: 0; right: auto; width: 200px; flex-direction: column; justify-content: flex-start; gap: 4px;
+    padding: 24px 10px; border-top: 0; border-right: 1px solid var(--blue-dim);
+  }
+  .tabs::before { content: 'LIFE LEVELING'; color: var(--blue); font-weight: 900; letter-spacing: 3px; font-size: 14px; padding: 0 10px 18px; text-shadow: 0 0 10px var(--blue); }
+  .tab { flex: none; flex-direction: row; justify-content: flex-start; gap: 12px; padding: 12px 14px; font-size: 15px; border-radius: 6px; }
+  .tab.on { background: color-mix(in srgb, var(--blue) 14%, transparent); }
+  .tab .ico { font-size: 20px; width: 24px; text-align: center; }
+  .screen { margin-left: 200px; margin-right: 0; max-width: none; padding: 24px 32px 40px; }
+  .screen > * { max-width: 820px; margin-left: auto; margin-right: auto; }
+  .overlay { align-items: center; }
+  .dialog { border-radius: 12px; border-bottom: 1px solid var(--blue); max-height: 86vh; }
+  .notices { left: 220px; }
+}

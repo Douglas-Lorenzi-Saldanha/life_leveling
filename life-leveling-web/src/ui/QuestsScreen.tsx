@@ -125,14 +125,17 @@ function QuestTemplates(p: { onClose: () => void }) {
         <div class="task">
           <div class="grow">
             <div>{t.times > 1 ? `${t.title} (${t.times}x)` : t.title}</div>
-            <div class="muted tiny">{STAT_INFO[t.stat].short} · Rank {t.difficulty} · {t.daily ? 'diária' : 'avulsa'}</div>
+            <div class="muted tiny">{STAT_INFO[t.stat].short} · Rank {t.difficulty} · sugestão: {t.daily ? 'diária' : 'única'}</div>
           </div>
           {existing.has(t.title)
             ? <span class="green small">✓ já tem</span>
-            : <Btn sm color="var(--gold)" onClick={() => { G.addQuest(t.title, t.stat, t.difficulty, t.daily, t.times); G.notify(`Quest adicionada: ${t.title}`) }}>+</Btn>}
+            : <>
+              <Btn sm color="var(--gold)" solid={!t.daily} onClick={() => { G.addQuest(t.title, t.stat, t.difficulty, false, t.times); G.notify(`Quest única adicionada: ${t.title}`) }}>Única</Btn>
+              <Btn sm color="var(--blue)" solid={t.daily} onClick={() => { G.addQuest(t.title, t.stat, t.difficulty, true, t.times); G.notify(`Missão diária adicionada: ${t.title}`) }}>Diária</Btn>
+            </>}
         </div>
       ))}
-      <Hint>Depois de adicionar, toque em ⋯ na quest para ajustar.</Hint>
+      <Hint>Única: aparece uma vez e sai da lista quando você conclui. Diária: volta todo dia nas Missões diárias. O botão aceso é a sugestão. Depois dá para ajustar em ⋯ na quest.</Hint>
     </Dialog>
   )
 }
@@ -159,7 +162,7 @@ function GoalsPanel() {
         const days = g.deadline ? daysBetween(todayIso(), g.deadline) : null
         return (
           <div style={{ margin: '8px 0' }}>
-            <div class="row"><b class="grow">{g.title}</b><button class="icon-btn" onClick={() => setEditing(g)}>⋯</button></div>
+            <div class="row"><b class="grow">{g.title}</b><button class="icon-btn" onClick={() => setEditing(g)} aria-label="Mais opções">⋯</button></div>
             <Bar value={frac} color="var(--gold)" />
             <div class="row">
               <div class="grow">
@@ -177,7 +180,7 @@ function GoalsPanel() {
       })}
       {done.length > 0 && <button class="link" onClick={() => setShowDone(!showDone)}>{showDone ? '▾' : '▸'} Conquistados ({done.length})</button>}
       {showDone && done.map(g => (
-        <div class="row small"><span class="grow green">🏆 {g.title}</span><span class="muted">{shortDateBr(g.doneOn!)}</span><button class="icon-btn" onClick={() => G.deleteGoal(g.id)}>✕</button></div>
+        <div class="row small"><span class="grow green">🏆 {g.title}</span><span class="muted">{shortDateBr(g.doneOn!)}</span><button class="icon-btn" onClick={() => G.deleteGoal(g.id)} aria-label="Apagar">✕</button></div>
       ))}
       <div class="gap" />
       <Btn full color="var(--gold)" onClick={() => setCreating(true)}>+ Novo objetivo</Btn>
@@ -266,7 +269,7 @@ function HabitsPanel() {
         <div class="task">
           <div class="grow"><div>{h.name}</div><div class="muted tiny">-{h.damage} HP</div></div>
           <Btn sm color="var(--red)" onClick={() => G.registerBadHabit(h.id)}>Caí</Btn>
-          <button class="icon-btn" onClick={() => setEditing(h)}>⋯</button>
+          <button class="icon-btn" onClick={() => setEditing(h)} aria-label="Mais opções">⋯</button>
         </div>
       ))}
       <Hint>Marque com honestidade. Missões recuperam HP; se zerar, vem penalidade (-50 💎).</Hint>

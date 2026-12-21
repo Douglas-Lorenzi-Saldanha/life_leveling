@@ -6,6 +6,8 @@ import { THEMES, THEME_KEYS } from './theme'
 import { Btn, Chip, Chips, Confirm, Dialog, Field, Hint, Panel, SwitchRow, useGame } from './components'
 import { play } from './sfx'
 import { checkForUpdate } from './pwa'
+import { ReceiveTransferDialog, SendTransferDialog } from './Transfer'
+import { FONT_SCALES, defaultA11y } from '../game/models'
 
 declare const __APP_VERSION__: string
 
@@ -16,6 +18,8 @@ export function SettingsScreen() {
   const [restore, setRestore] = useState<string | null>(null)
   const [reset, setReset] = useState(false)
   const [reset2, setReset2] = useState(false)
+  const [send, setSend] = useState(false)
+  const [receive, setReceive] = useState(false)
 
   async function pickFile(e: Event) {
     const f = (e.target as HTMLInputElement).files?.[0]
@@ -29,10 +33,21 @@ export function SettingsScreen() {
   return (
     <div>
       <Panel title="VERSÃO">
-        <div>Life Leveling para iPhone · versão {__APP_VERSION__}</div>
+        <div>Life Leveling para iPhone e computador · versão {__APP_VERSION__}</div>
         <Hint>O app se atualiza sozinho quando abre com internet.</Hint>
         <Btn sm onClick={checkForUpdate}>Procurar atualização</Btn>
         <Hint>📱 Para usar como app: no Safari, toque em Compartilhar ⬆ → "Adicionar à Tela de Início". Abra sempre pelo ícone da tela de início: os dados ficam guardados lá.</Hint>
+        <Hint>💻 No computador: abra o endereço no Chrome ou no Edge e clique no ícone de instalar na barra de endereço (ou menu ⋮ → "Instalar Life Leveling"). Ele abre numa janela própria, como um programa.</Hint>
+      </Panel>
+
+      <A11yPanel />
+
+      <Panel title="SINCRONIZAR APARELHOS" accent="var(--blue)">
+        <Hint>Leve o progresso entre celular e computador por QR code, sem internet e sem conta. Quem recebe fica com o progresso de quem enviou.</Hint>
+        <Btn full solid onClick={() => setReceive(true)}>📷 Receber por QR code</Btn>
+        <div class="gap" />
+        <Btn full onClick={() => setSend(true)}>📲 Enviar por QR code</Btn>
+        <Hint>Do Android: Configurações → "Levar para o computador ou iPhone". Também funciona pelo arquivo de backup (abaixo).</Hint>
       </Panel>
 
       <Panel title="TEMA">
@@ -68,7 +83,7 @@ export function SettingsScreen() {
       </Panel>
 
       <Panel title="BACKUP" accent="var(--gold)">
-        <Hint>Seus dados ficam só neste iPhone. Faça backup de vez em quando: se o app for apagado, o progresso vai junto.</Hint>
+        <Hint>Seus dados ficam só neste aparelho. Faça backup de vez em quando: se o app for apagado, o progresso vai junto.</Hint>
         <Btn full color="var(--gold)" onClick={() => setBackup(true)}>💾 Fazer backup</Btn>
         <div class="gap" />
         <label class="btn full" style={{ display: 'block', textAlign: 'center' }}>
@@ -88,6 +103,8 @@ export function SettingsScreen() {
       </Panel>
 
       {backup && <BackupDialog onClose={() => setBackup(false)} />}
+      {send && <SendTransferDialog onClose={() => setSend(false)} />}
+      {receive && <ReceiveTransferDialog onClose={() => setReceive(false)} />}
       {restore && <RestoreDialog text={restore} onClose={() => setRestore(null)} />}
       {reset && <Confirm title="Zerar tudo?" text="Nível, quests, finanças, dieta: tudo volta ao começo. Faça um backup antes." danger okLabel="Continuar" onOk={() => setReset2(true)} onClose={() => setReset(false)} />}
       {reset2 && <Confirm title="Tem certeza mesmo?" text="Não dá para desfazer." danger okLabel="Zerar" onOk={() => { resetStorage(); G.resetAll() }} onClose={() => setReset2(false)} />}
@@ -146,5 +163,29 @@ function RestoreDialog(p: { text: string; onClose: () => void }) {
       {err && <div class="red small">Senha errada.</div>}
       <Hint>Restaurar substitui tudo o que está neste aparelho.</Hint>
     </Dialog>
+  )
+}
+
+/** Acessibilidade: texto maior, contraste, menos animação, toque maior, daltonismo, espaçamento e avisos. */
+function A11yPanel() {
+  const d = useGame()
+  const a = d.settings.a11y
+  const set = (patch: Partial<typeof a>) => G.setA11y({ ...a, ...patch })
+  const changed = JSON.stringify(a) !== JSON.stringify(defaultA11y())
+  return (
+    <Panel title="ACESSIBILIDADE" accent="var(--green)">
+      <div class="bold">Tamanho do texto</div>
+      <Chips>{FONT_SCALES.map(([v, label]) => <Chip label={`${label} (${Math.round(v * 100)}%)`} on={Math.abs(a.fontScale - v) < 0.01} color="var(--green)" onClick={() => set({ fontScale: v })} />)}</Chips>
+      <div style={{ fontSize: '15px' }}>Aa  Exemplo de texto do Sistema</div>
+      <SwitchRow title="Texto em negrito" subtitle="Letras mais grossas, mais fáceis de ler." on={a.bold} onChange={v => set({ bold: v })} />
+      <SwitchRow title="Alto contraste" subtitle="Texto branco, contornos fortes e sem brilho atrás das letras." on={a.highContrast} onChange={v => set({ highContrast: v })} />
+      <SwitchRow title="Cores para daltonismo" subtitle="Bom = azul, atenção = amarelo, ruim = laranja-avermelhado. Opções marcadas ganham ✓." on={a.colorBlind} onChange={v => set({ colorBlind: v })} />
+      <SwitchRow title="Botões maiores" subtitle="Botões e opções mais altos, para tocar sem errar (tremor, dedos grandes, pressa)." on={a.largeTouch} onChange={v => set({ largeTouch: v })} />
+      <SwitchRow title="Mais espaço entre letras e linhas" subtitle="Ajuda quem tem dislexia ou baixa visão." on={a.wideSpacing} onChange={v => set({ wideSpacing: v })} />
+      <SwitchRow title="Reduzir animações" subtitle="Abertura quase instantânea, sem piscar nem pulsar (enjoo, epilepsia fotossensível, foco)." on={a.reduceMotion} onChange={v => set({ reduceMotion: v })} />
+      <SwitchRow title="Avisos ficam mais tempo" subtitle="As mensagens do Sistema ficam 6 segundos na tela." on={a.longNotices} onChange={v => set({ longNotices: v })} />
+      <Hint>Também funciona com o VoiceOver do iPhone e com o zoom do navegador (Ctrl + no computador). No computador dá para usar tudo pelo teclado (Tab e Enter).</Hint>
+      {changed && <Btn full sm color="var(--muted)" onClick={() => G.setA11y(defaultA11y())}>Voltar ao padrão</Btn>}
+    </Panel>
   )
 }

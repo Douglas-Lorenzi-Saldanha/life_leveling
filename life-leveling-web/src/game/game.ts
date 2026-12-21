@@ -1018,3 +1018,9 @@ export function resetAll() {
   update(() => newGameData({ lastDayChecked: today() }))
   notify('Progresso zerado. Um novo despertar.')
 }
+
+// ---------------------------------------------------------- acessibilidade
+
+export function setA11y(a: import('./models').Accessibility) {
+  update(d => ({ ...d, settings: { ...d.settings, a11y: { ...a, fontScale: Math.min(2, Math.max(0.85, a.fontScale)) } } }))
+}

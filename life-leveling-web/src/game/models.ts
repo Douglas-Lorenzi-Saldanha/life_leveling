@@ -88,7 +88,25 @@ export interface Settings {
   statDecay: boolean
   /** Tamanho do copo de água, em ml. */
   cupMl: number
+  /** Opções de acessibilidade (mesmo formato do Android). */
+  a11y: Accessibility
 }
+
+export interface Accessibility {
+  /** Tamanho do texto: 1 = normal, até 2. */
+  fontScale: number
+  bold: boolean
+  highContrast: boolean
+  reduceMotion: boolean
+  largeTouch: boolean
+  colorBlind: boolean
+  wideSpacing: boolean
+  longNotices: boolean
+}
+export const defaultA11y = (): Accessibility => ({
+  fontScale: 1, bold: false, highContrast: false, reduceMotion: false, largeTouch: false, colorBlind: false, wideSpacing: false, longNotices: false
+})
+export const FONT_SCALES: [number, string][] = [[1, 'Normal'], [1.15, 'Grande'], [1.3, 'Maior'], [1.5, 'Muito grande'], [1.75, 'Enorme'], [2, 'Máximo']]
 
 export interface PendingTx { id: number; at: number; amount: number; income: boolean; merchant: string; source: string }
 export interface Reward { id: number; name: string; cost: number; glyph: string }

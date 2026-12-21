@@ -56,7 +56,7 @@ export function DietScreen() {
           <div class="task">
             <span>{m.healthy ? '🥗' : '🍟'}</span>
             <div class="grow"><div>{MEAL_LABEL[m.type]}{m.description ? `: ${m.description}` : ''}</div><div class="muted tiny">{m.kcal} kcal{m.protein ? ` · ${m.protein} g proteína` : ''}{m.carbs ? ` · ${m.carbs} g carboidrato` : ''}</div></div>
-            <button class="icon-btn" onClick={() => D.deleteMeal(m.id)}>✕</button>
+            <button class="icon-btn" onClick={() => D.deleteMeal(m.id)} aria-label="Apagar">✕</button>
           </div>
         ))}
         <div class="gap" />
@@ -190,7 +190,7 @@ function WeightPanel(p: { onWeigh: () => void }) {
                   : <span class="small muted">  = igual</span>)}
                 {marks && <div class="gold tiny">{marks}</div>}
               </div>
-              <button class="icon-btn" onClick={() => G.deleteWeight(w.date)}>✕</button>
+              <button class="icon-btn" onClick={() => G.deleteWeight(w.date)} aria-label="Apagar">✕</button>
             </div>
           )
         })}

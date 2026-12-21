@@ -517,3 +517,27 @@ describe('saúde e lesões', () => {
     expect(n.injuries.map(i => i.id)).toEqual([1])
   })
 })
+
+describe('acessibilidade e transferência', () => {
+  it('tamanho do texto fica entre limites e backup antigo ganha o padrão', () => {
+    G.setDataForTest(base())
+    G.setA11y({ ...d().settings.a11y, fontScale: 5, bold: true })
+    expect(d().settings.a11y.fontScale).toBe(2)
+    expect(d().settings.a11y.bold).toBe(true)
+    const n = normalize({ settings: { theme: 'SISTEMA' } })
+    expect(n.settings.a11y.fontScale).toBe(1)
+    expect(n.settings.a11y.highContrast).toBe(false)
+  })
+  it('QR code: volta igual, fora de ordem; código errado ou parte faltando falha', async () => {
+    const T = await import('../src/game/transfer')
+    const json = JSON.stringify({ log: Array.from({ length: 400 }, (_, i) => ({ date: '2026-12-21', text: `linha ${i}` })) })
+    const s = await T.encodeTransfer(json, 'ABC234')
+    expect(s.frames.length).toBeGreaterThan(1)
+    expect(s.frames.every(f => f.startsWith('LLT1:') && f.length < 420)).toBe(true)
+    const frames = s.frames.map(T.parseFrame).filter(f => f !== null).reverse()
+    expect(await T.decodeTransfer(frames, T.cleanCode('abc 234'))).toBe(json)
+    expect(await T.decodeTransfer(frames, 'ZZZ999')).toBeNull()
+    expect(await T.decodeTransfer(frames.slice(1), 'ABC234')).toBeNull()
+    expect(T.parseFrame('qualquer coisa')).toBeNull()
+  })
+})
