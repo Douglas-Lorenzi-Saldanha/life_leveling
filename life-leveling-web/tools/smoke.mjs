@@ -31,6 +31,8 @@ const tap = async (text, opts = {}) => {
   await dismissLevelUp()
   const loc = page.getByRole('button', { name: text, exact: opts.exact ?? false }).first()
   await loc.scrollIntoViewIfNeeded({ timeout: 8000 })
+  // centraliza: barras fixas (abas e "Desfazer") podem cobrir o botão na borda de baixo
+  await loc.evaluate(el => el.scrollIntoView({ block: 'center' })).catch(() => {})
   await loc.tap({ timeout: 8000 })
   await page.waitForTimeout(350)
   check()
