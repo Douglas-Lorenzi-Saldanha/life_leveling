@@ -5,7 +5,7 @@ import type { Item, ItemCategory, Reward } from '../game/models'
 import { ITEM_CATEGORIES, ITEM_INFO } from '../game/models'
 import { addDays, dayLabel, shortDateBr, todayIso } from '../game/dates'
 import { showMoney as money, parseMoney } from '../game/finance'
-import { Btn, Chip, Chips, Confirm, DateField, Dialog, Field, Hint, Panel, Stepper, SysIcon, useGame } from './components'
+import { Btn, Chip, Chips, Confirm, DateField, Dialog, Field, Hint, Panel, Stepper, SysIcon, REWARD_ICONS, rewardIcon, useGame } from './components'
 
 // ------------------------------------------------------------------- estudos
 
@@ -122,7 +122,7 @@ export function InventoryScreen() {
               <div class={`slot${days !== null && days < 0 ? ' bad' : days !== null && days <= 3 ? ' warn' : ''}`} onClick={() => setEditing(i)}>
                 <span class="g">{days !== null && days < 0
                   ? <SysIcon name="caveira" frame={false} size={26} color="var(--red)" label="Vencido" />
-                  : <SysIcon name={ITEM_INFO[i.category].icon} frame={false} size={26} color={days !== null && days <= 3 ? 'var(--orange)' : 'var(--blue)'} label={ITEM_INFO[i.category].label} />}</span>
+                  : <SysIcon name={ITEM_INFO[i.category].icon} frame={false} size={26} color={days !== null && days <= 3 ? 'var(--orange)' : undefined} label={ITEM_INFO[i.category].label} />}</span>
                 <span class="n">{i.name}</span>
                 {i.quantity > 1 && <span class="q">x{i.quantity}</span>}
               </div>
@@ -190,30 +190,29 @@ export function ShopScreen() {
   const [buy, setBuy] = useState<Reward | null>(null)
   return (
     <div>
-      <Panel title="LOJA DO SISTEMA" accent="var(--purple)" right={`💎 ${d.crystals}`}>
+      <Panel title="LOJA DO SISTEMA" accent="var(--purple)" right={<><SysIcon name="cristal" size={15} glow="var(--purple)" /> {d.crystals}</>}>
         <Hint>Cristais vêm do XP (1 a cada 5 XP). Troque por recompensas reais, sem culpa: você mereceu.</Hint>
         {d.rewards.map(r => (
           <div class="task">
-            <span style={{ fontSize: '22px' }}>{r.glyph}</span>
-            <div class="grow"><div>{r.name}</div><div class="purple small">{r.cost} 💎</div></div>
+            <SysIcon name={rewardIcon(r.glyph)} size={28} glow="var(--purple)" />
+            <div class="grow"><div>{r.name}</div><div class="purple small"><SysIcon name="cristal" size={13} glow="var(--purple)" /> {r.cost}</div></div>
             <Btn sm color="var(--purple)" disabled={d.crystals < r.cost} onClick={() => setBuy(r)}>Comprar</Btn>
             <button class="icon-btn" onClick={() => setEditing(r)} aria-label="Editar">✎</button>
           </div>
         ))}
         <div class="gap" />
-        <Btn full color="var(--purple)" onClick={() => setEditing({ id: 0, name: '', cost: 50, glyph: '🎁' })}>+ Recompensa</Btn>
+        <Btn full color="var(--purple)" onClick={() => setEditing({ id: 0, name: '', cost: 50, glyph: 'presente' })}>+ Recompensa</Btn>
       </Panel>
-      <Panel title="ESCUDO DE SEQUÊNCIA" right={`🛡 ${d.streakShields}/${G.MAX_SHIELDS}`}>
+      <Panel title="ESCUDO DE SEQUÊNCIA" right={<><SysIcon name="escudo" size={15} /> {d.streakShields}/{G.MAX_SHIELDS}</>}>
         <Hint>Se você falhar um dia da Missão Diária, o escudo é usado sozinho e a sequência continua. Você ganha 1 a cada 7 dias seguidos.</Hint>
-        <Btn full disabled={d.streakShields >= G.MAX_SHIELDS} onClick={G.buyShield}>Comprar escudo ({G.SHIELD_COST} 💎)</Btn>
+        <Btn full disabled={d.streakShields >= G.MAX_SHIELDS} onClick={G.buyShield}>Comprar escudo (<SysIcon name="cristal" size={14} glow="var(--purple)" /> {G.SHIELD_COST})</Btn>
       </Panel>
       {editing && <RewardDialog reward={editing} onClose={() => setEditing(null)} />}
-      {buy && <Confirm title={`${buy.glyph} ${buy.name}`} text={`Gastar ${buy.cost} 💎?`} okLabel="Comprar" onOk={() => G.buyReward(buy.id)} onClose={() => setBuy(null)} />}
+      {buy && <Confirm title={buy.name} text={`Gastar ${buy.cost} 💎?`} okLabel="Comprar" onOk={() => G.buyReward(buy.id)} onClose={() => setBuy(null)} />}
     </div>
   )
 }
 
-const GLYPHS = ['🎁', '📺', '🎮', '🍫', '🍔', '🛋', '🎬', '☕', '🍕', '🛍', '🏍', '😴']
 
 function RewardDialog(p: { reward: Reward; onClose: () => void }) {
   const [name, setName] = useState(p.reward.name)
@@ -228,7 +227,7 @@ function RewardDialog(p: { reward: Reward; onClose: () => void }) {
       </>}>
       <Field label="Recompensa (ex.: 1 episódio de série)" value={name} onInput={setName} />
       <Stepper label="Preço" value={cost} unit="💎" min={5} max={2000} step={5} onChange={setCost} />
-      <Chips>{GLYPHS.map(g => <Chip label={g} on={glyph === g} onClick={() => setGlyph(g)} />)}</Chips>
+      <Chips>{REWARD_ICONS.map(g => <Chip label={<SysIcon name={g} size={20} />} on={rewardIcon(glyph) === g} onClick={() => setGlyph(g)} />)}</Chips>
     </Dialog>
   )
 }

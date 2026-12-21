@@ -5,7 +5,7 @@ import type { Bill, BillDue, BillKind, ExpenseCategory, Transaction, Wallet, Wal
 import { BILL_LABEL, CATEGORY_INFO, EXPENSE_CATEGORIES, WALLET_INFO, WALLET_KINDS } from '../game/models'
 import { addMonths, dayLabel, monthLabel, shortDateBr, thisMonth } from '../game/dates'
 import { archivedTransactions } from '../game/storage'
-import { Bar, Btn, Chip, Chips, Confirm, Dialog, Field, Hint, MoneyEye, Panel, Select, Stepper, SwitchRow, useGame } from './components'
+import { Bar, Btn, Chip, Chips, Confirm, Dialog, Field, Hint, MoneyEye, Panel, Select, Stepper, SwitchRow, SysIcon, useGame } from './components'
 
 const money = F.showMoney
 
@@ -18,7 +18,7 @@ function WalletChips(p: { value: number | null; onChange: (id: number | null) =>
   return (
     <Chips>
       {p.allowNone !== false && <Chip label="Sem conta" on={p.value === null} onClick={() => p.onChange(null)} />}
-      {d.wallets.map(w => <Chip label={`${WALLET_INFO[w.kind].glyph} ${w.name}`} on={p.value === w.id} onClick={() => p.onChange(w.id)} />)}
+      {d.wallets.map(w => <Chip label={<><SysIcon name={WALLET_INFO[w.kind].icon} size={15} /> {w.name}</>} on={p.value === w.id} onClick={() => p.onChange(w.id)} />)}
     </Chips>
   )
 }
@@ -67,7 +67,7 @@ export function FinanceScreen() {
         {roots.map(w => (
           <div>
             <div class="task" onClick={() => setWallet(w)}>
-              <span>{WALLET_INFO[w.kind].glyph}</span>
+              <SysIcon name={WALLET_INFO[w.kind].icon} size={22} glow="var(--gold)" />
               <div class="grow"><b>{w.name}</b><div class="muted tiny">{WALLET_INFO[w.kind].label}</div></div>
               <div class="right"><div class="bold">{money(F.walletTotal(w))}</div>{d.wallets.some(x => x.parentId === w.id) && <div class="muted tiny">livre {money(w.balance)}</div>}</div>
             </div>
@@ -118,7 +118,7 @@ export function FinanceScreen() {
         })}
       </Panel>
 
-      <Panel title="DIA SEM SUPÉRFLUO" right={`🔥 ${F.currentNoSpendStreak()}`}>
+      <Panel title="DIA SEM SUPÉRFLUO" right={<><SysIcon name="fogo" size={15} glow="var(--orange)" /> {F.currentNoSpendStreak()}</>}>
         {d.lastNoSpendDay === G.today() ? <div class="green">Dia de hoje fechado sem supérfluo. 👊</div>
           : spentToday ? <div class="orange small">Hoje teve gasto supérfluo. Amanhã tem outra chance.</div>
             : <Btn full color="var(--green)" onClick={F.closeNoSpendDay}>Fechar o dia sem supérfluo (+25 XP)</Btn>}
@@ -227,7 +227,7 @@ function WalletDialog(p: { wallet: Wallet; onClose: () => void }) {
         F.saveWallet({ ...w, name: name.trim(), kind, balance: v ?? 0, parentId: kind === 'CAIXINHA' ? parent : null }); p.onClose()
       }}>Salvar</Btn></>}>
       <Field label="Nome (ex.: Nubank, Caixa, Reserva)" value={name} onInput={setName} />
-      <Chips>{WALLET_KINDS.map(k => <Chip label={`${WALLET_INFO[k].glyph} ${WALLET_INFO[k].label}`} on={kind === k} onClick={() => setKind(k)} />)}</Chips>
+      <Chips>{WALLET_KINDS.map(k => <Chip label={<><SysIcon name={WALLET_INFO[k].icon} size={15} /> {WALLET_INFO[k].label}</>} on={kind === k} onClick={() => setKind(k)} />)}</Chips>
       {kind === 'CAIXINHA' && banks.length > 0 && <>
         <div class="muted small">Dentro de qual conta?</div>
         <Chips><Chip label="Nenhuma" on={parent === null} onClick={() => setParent(null)} />{banks.map(b => <Chip label={b.name} on={parent === b.id} onClick={() => setParent(b.id)} />)}</Chips>

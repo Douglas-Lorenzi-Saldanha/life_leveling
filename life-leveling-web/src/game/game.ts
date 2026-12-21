@@ -429,7 +429,7 @@ export function buyReward(id: number) {
       return d
     }
     hooks.play('complete')
-    notify(`${r.glyph} Recompensa liberada: ${r.name}. Aproveite sem culpa!`)
+    notify(`Recompensa liberada: ${r.name}. Aproveite sem culpa!`)
     return addLog({ ...d, crystals: d.crystals - r.cost }, `Recompensa: ${r.name} (-${r.cost} 💎)`)
   })
 }

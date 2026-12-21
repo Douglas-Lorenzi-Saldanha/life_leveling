@@ -4,7 +4,7 @@ import type { BadHabit, Difficulty, Goal, Quest, Stat } from '../game/models'
 import { DIFFICULTIES, DIFF_XP, STATS, STAT_INFO } from '../game/models'
 import { GOAL_TEMPLATES, QUEST_TEMPLATES } from '../game/templates'
 import { daysBetween, shortDateBr, todayIso } from '../game/dates'
-import { Bar, Btn, Chip, Chips, Confirm, DateField, Dialog, Field, Hint, Panel, Stepper, SwitchRow, TaskRow, useGame } from './components'
+import { Bar, Btn, Chip, Chips, Confirm, DateField, Dialog, Field, Hint, Panel, Stepper, SwitchRow, TaskRow, SysIcon, useGame } from './components'
 
 export function QuestsScreen() {
   const d = useGame()
@@ -28,7 +28,7 @@ export function QuestsScreen() {
         </Panel>
       )}
 
-      <Panel title="MISSÃO DIÁRIA" right={`🔥 ${d.player.streak}`}>
+      <Panel title="MISSÃO DIÁRIA" right={<><SysIcon name="fogo" size={15} glow="var(--orange)" /> {d.player.streak}</>}>
         {daily.map(q => <QuestRow q={q} short onMore={() => setOptions(q)} />)}
         {daily.length === 0 && <Hint>Nenhuma quest diária. Crie uma marcando "Repetir todo dia".</Hint>}
         <Hint>Cumpra todas hoje: +100 XP, +20 HP e a sequência sobe. Se falhar, vem uma penalidade.</Hint>
@@ -180,7 +180,7 @@ function GoalsPanel() {
       })}
       {done.length > 0 && <button class="link" onClick={() => setShowDone(!showDone)}>{showDone ? '▾' : '▸'} Conquistados ({done.length})</button>}
       {showDone && done.map(g => (
-        <div class="row small"><span class="grow green">🏆 {g.title}</span><span class="muted">{shortDateBr(g.doneOn!)}</span><button class="icon-btn" onClick={() => G.deleteGoal(g.id)} aria-label="Apagar">✕</button></div>
+        <div class="row small"><span class="grow green"><SysIcon name="trofeu" size={15} glow="var(--gold)" /> {g.title}</span><span class="muted">{shortDateBr(g.doneOn!)}</span><button class="icon-btn" onClick={() => G.deleteGoal(g.id)} aria-label="Apagar">✕</button></div>
       ))}
       <div class="gap" />
       <Btn full color="var(--gold)" onClick={() => setCreating(true)}>+ Novo objetivo</Btn>

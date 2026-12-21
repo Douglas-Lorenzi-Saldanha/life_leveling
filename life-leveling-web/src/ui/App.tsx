@@ -3,7 +3,7 @@ import * as G from '../game/game'
 import { S, clearLevelUp, dismissNotice, effectiveTheme } from '../game/game'
 import { applyTheme } from './theme'
 import { maskMoney } from '../game/finance'
-import { Btn, Panel, useGame } from './components'
+import { Btn, Panel, SysIcon, useGame } from './components'
 import type { GameData } from '../game/models'
 import { Onboarding, Splash } from './Onboarding'
 import { StatusScreen } from './StatusScreen'
@@ -20,14 +20,14 @@ import { play } from './sfx'
 type Tab = 'status' | 'quests' | 'limpeza' | 'treino' | 'mais'
 type Module = 'LOJA' | 'FINANCAS' | 'DIETA' | 'ESTUDOS' | 'INVENTARIO' | 'CONFIG' | 'TIMER'
 
-const TABS: [Tab, string, string][] = [['status', '◈', 'Status'], ['quests', '◆', 'Quests'], ['limpeza', '✦', 'Limpeza'], ['treino', '⚔', 'Treino'], ['mais', '☰', 'Mais']]
+const TABS: [Tab, string, string][] = [['status', 'status', 'Status'], ['quests', 'quests', 'Quests'], ['limpeza', 'limpeza', 'Limpeza'], ['treino', 'treino', 'Treino'], ['mais', 'mais', 'Mais']]
 const MODULES: [Module, string, string, string][] = [
-  ['LOJA', '💎', 'Loja', 'Troque cristais por recompensas'],
-  ['FINANCAS', '🪙', 'Finanças', 'Gold, contas, pagamentos, extrato'],
-  ['DIETA', '🍽', 'Dieta', 'Calorias, refeições, jejum, peso'],
-  ['ESTUDOS', '📚', 'Estudos', 'Sessões, matérias e provas'],
-  ['INVENTARIO', '🎒', 'Inventário', 'Seus itens e alimentos com validade'],
-  ['CONFIG', '⚙', 'Configurações', 'Tema, sons, backup, versão']
+  ['LOJA', 'loja', 'Loja', 'Troque cristais por recompensas'],
+  ['FINANCAS', 'financas', 'Finanças', 'Gold, contas, pagamentos, extrato'],
+  ['DIETA', 'dieta', 'Dieta', 'Calorias, refeições, jejum, peso'],
+  ['ESTUDOS', 'estudos', 'Estudos', 'Sessões, matérias e provas'],
+  ['INVENTARIO', 'inventario', 'Inventário', 'Seus itens e alimentos com validade'],
+  ['CONFIG', 'config', 'Configurações', 'Tema, sons, backup, versão']
 ]
 const MODULE_TITLE: Record<Module, string> = { LOJA: 'LOJA', FINANCAS: 'FINANÇAS', DIETA: 'DIETA', ESTUDOS: 'ESTUDOS', INVENTARIO: 'INVENTÁRIO', CONFIG: 'CONFIGURAÇÕES', TIMER: 'TIMER' }
 
@@ -70,7 +70,7 @@ export function App() {
   } else {
     content = (
       <>
-        <div class="topbar"><h1>{TABS.find(t => t[0] === tab)![2].toUpperCase()}</h1><span class="small muted">💎 {d.crystals} · Nv {d.player.level}</span></div>
+        <div class="topbar"><h1>{TABS.find(t => t[0] === tab)![2].toUpperCase()}</h1><span class="small muted"><SysIcon name="cristal" size={14} glow="var(--purple)" /> {d.crystals} · Nv {d.player.level}</span></div>
         {tab === 'status' && <StatusScreen goTo={t => go(t as Tab)} open={m => open(m as Module)} />}
         {tab === 'quests' && <QuestsScreen />}
         {tab === 'limpeza' && <CleaningScreen openTimer={() => open('TIMER')} />}
@@ -79,7 +79,7 @@ export function App() {
           <div>
             {MODULES.map(([m, icon, label, desc]) => (
               <div class="panel row" style={{ cursor: 'pointer' }} onClick={() => open(m)}>
-                <span style={{ fontSize: '26px' }}>{icon}</span>
+                <SysIcon name={icon} size={30} />
                 <div class="grow"><div class="bold">{label}</div><div class="muted small">{desc}</div></div>
                 <span class="blue">›</span>
               </div>
@@ -106,7 +106,7 @@ export function App() {
       <nav class="tabs">
         {TABS.map(([t, icon, label]) => (
           <button class={`tab${!module && tab === t ? ' on' : ''}`} onClick={() => go(t)} aria-label={label}>
-            <span class="ico">{icon}</span>{label}
+            <span class="ico"><SysIcon name={icon} size={24} glow={!module && tab === t ? 'var(--blue)' : 'transparent'} color={!module && tab === t ? 'var(--blue)' : 'var(--muted)'} /></span>{label}
           </button>
         ))}
       </nav>

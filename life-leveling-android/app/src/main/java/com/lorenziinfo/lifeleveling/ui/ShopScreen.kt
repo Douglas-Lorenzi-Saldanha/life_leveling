@@ -1,5 +1,6 @@
 package com.lorenziinfo.lifeleveling.ui
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -44,8 +45,10 @@ fun ShopScreen() {
     ) {
         SystemPanel(title = "LOJA DO SISTEMA", accent = Sys.Purple) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("💎 ${d.crystals}", color = Sys.Purple, fontSize = 30.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
-                Text("🛡 ${d.streakShields}/${Game.MAX_SHIELDS}", color = Sys.Blue, fontWeight = FontWeight.Bold)
+                SysIcon("cristal", size = 30.dp, glow = Sys.Purple)
+                Spacer(Modifier.width(8.dp))
+                Text("${d.crystals}", color = Sys.Purple, fontSize = 30.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
+                IconText("escudo", "${d.streakShields}/${Game.MAX_SHIELDS}", Sys.Blue)
             }
             SectionHint("Cristais vêm das missões (1 a cada 5 XP). O lazer passa a ser conquistado, não culpado.")
         }
@@ -55,25 +58,27 @@ fun ShopScreen() {
             d.rewards.sortedBy { it.cost }.forEach { r ->
                 val can = d.crystals >= r.cost
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 6.dp)) {
-                    Text(r.glyph, fontSize = 22.sp, modifier = Modifier.width(36.dp))
+                    SysIcon(rewardIcon(r.glyph), size = 28.dp, glow = Sys.Purple)
+                    Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f).clickableSfx { editing = r }) {
                         Text(r.name, color = Sys.Text, fontWeight = FontWeight.Bold)
-                        Text("${r.cost} 💎" + if (!can) " · faltam ${r.cost - d.crystals}" else "", color = if (can) Sys.Purple else Sys.Muted, fontSize = 12.sp)
+                        IconText("cristal", "${r.cost}" + if (!can) " · faltam ${r.cost - d.crystals}" else "", if (can) Sys.Purple else Sys.Muted, size = 13.dp, glow = Sys.Purple, fontSize = 12.sp, bold = false)
                     }
                     SysButton("Resgatar", color = Sys.Purple, filled = can, enabled = can) { buying = r }
                 }
             }
             Spacer(Modifier.height(8.dp))
-            SysButton("+ Nova recompensa", Modifier.fillMaxWidth(), color = Sys.Purple) { editing = Reward(0, "", 50) }
+            SysButton("+ Nova recompensa", Modifier.fillMaxWidth(), color = Sys.Purple) { editing = Reward(0, "", 50, "presente") }
             SectionHint("Toque no nome de uma recompensa para editar ou apagar.")
         }
 
         SystemPanel(title = "ITENS ESPECIAIS", accent = Sys.Blue) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("🛡", fontSize = 22.sp, modifier = Modifier.width(36.dp))
+                SysIcon("escudo", size = 28.dp)
+                Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Escudo de sequência", color = Sys.Text, fontWeight = FontWeight.Bold)
-                    Text("Protege a sequência se você falhar um dia. ${Game.SHIELD_COST} 💎", color = Sys.Muted, fontSize = 12.sp)
+                    Text("Protege a sequência se você falhar um dia. ${Game.SHIELD_COST} cristais", color = Sys.Muted, fontSize = 12.sp)
                 }
                 SysButton(
                     "Comprar", color = Sys.Blue,
@@ -95,8 +100,8 @@ fun ShopScreen() {
         AlertDialog(
             onDismissRequest = { buying = null },
             containerColor = Sys.PanelDark,
-            title = { Text("Resgatar ${r.glyph} ${r.name}?", color = Sys.Purple) },
-            text = { Text("Custa ${r.cost} 💎. Você fica com ${d.crystals - r.cost} 💎.", color = Sys.Text) },
+            title = { Text("Resgatar ${r.name}?", color = Sys.Purple) },
+            text = { Text("Custa ${r.cost} cristais. Você fica com ${d.crystals - r.cost}.", color = Sys.Text) },
             confirmButton = { TextButton(onClick = { Game.buyReward(r.id); buying = null }) { Text("Resgatar", color = Sys.Purple) } },
             dismissButton = { TextButton(onClick = { buying = null }) { Text("Cancelar", color = Sys.Muted) } }
         )
@@ -118,12 +123,12 @@ private fun RewardDialog(r: Reward, onDismiss: () -> Unit) {
             Column {
                 OutlinedTextField(name, { name = it }, label = { Text("Recompensa (ex.: ir ao cinema)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(8.dp))
-                Stepper("Preço", cost, "💎", min = 10, max = 2000, step = 10) { cost = it }
+                Stepper("Preço", cost, "cristais", min = 10, max = 2000, step = 10) { cost = it }
                 Spacer(Modifier.height(6.dp))
                 FlowChips {
-                    listOf("🎁", "📺", "🎮", "🍫", "🍔", "🍕", "🎬", "🛋", "👟", "🎧", "☕", "🍺").forEach { g -> Chip(g, glyph == g, color = Sys.Purple) { glyph = g } }
+                    REWARD_ICONS.forEach { g -> IconChip(g, rewardIcon(glyph) == g) { glyph = g } }
                 }
-                SectionHint("Referência: um dia bom de missões rende uns 40 a 60 💎.")
+                SectionHint("Referência: um dia bom de missões rende uns 40 a 60 cristais.")
                 if (!isNew) {
                     Spacer(Modifier.height(8.dp))
                     SysButton("Apagar recompensa", Modifier.fillMaxWidth(), color = Sys.Red) { Game.deleteReward(r.id); onDismiss() }

@@ -139,7 +139,7 @@ data class PendingTx(
 
 /** Recompensa da loja: algo real que você "compra" com Cristais ganhos nas missões. */
 @Serializable
-data class Reward(val id: Long, val name: String, val cost: Int, val glyph: String = "🎁")
+data class Reward(val id: Long, val name: String, val cost: Int, val glyph: String = "presente")
 
 /** Hábito ruim: marcar tira HP. */
 @Serializable

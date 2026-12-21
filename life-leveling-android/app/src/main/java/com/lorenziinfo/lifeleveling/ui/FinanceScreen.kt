@@ -126,7 +126,9 @@ fun FinanceScreen() {
         // ------------------------------------------------------------ GOLD
         SystemPanel(title = "GOLD", accent = Sys.Gold) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("🪙 ${Game.showMoney(Game.gold())}", color = Sys.Gold, fontSize = 30.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
+                SysIcon("gold", size = 30.dp, glow = Sys.Gold)
+                Spacer(Modifier.width(8.dp))
+                Text(Game.showMoney(Game.gold()), color = Sys.Gold, fontSize = 30.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
                 MoneyEye()
             }
             Text("Soma de todas as contas, caixinhas e carteiras", color = Sys.Muted, fontSize = 12.sp)
@@ -252,7 +254,7 @@ fun FinanceScreen() {
         // ------------------------------------------------ dia sem supérfluo
         val closedToday = d.lastNoSpendDay == Game.today()
         SystemPanel(title = "DIA SEM SUPÉRFLUO", accent = if (closedToday) Sys.Green else Sys.Gold) {
-            Text("🔥 Sequência: ${Game.currentNoSpendStreak()} dia(s)", color = Sys.Orange)
+            IconText("fogo", "Sequência: ${Game.currentNoSpendStreak()} dia(s)", Sys.Orange, size = 18.dp, fontSize = 14.sp, bold = false)
             Spacer(Modifier.height(6.dp))
             when {
                 closedToday -> Text("Dia fechado! Volte amanhã.", color = Sys.Green, fontWeight = FontWeight.Bold)
@@ -281,7 +283,7 @@ fun FinanceScreen() {
                 Text(if (isExpense) "Saiu de" else "Entrou em", color = Sys.Muted, fontSize = 12.sp)
                 FlowChips {
                     Chip("Nenhuma", walletId == null) { walletId = null }
-                    d.wallets.forEach { w -> Chip("${w.kind.glyph} ${w.name}", walletId == w.id, color = Sys.Gold) { walletId = w.id } }
+                    d.wallets.forEach { w -> Chip(w.name, walletId == w.id, color = Sys.Gold) { walletId = w.id } }
                 }
             }
             if (isExpense) {
@@ -437,7 +439,8 @@ private fun WalletRow(w: Wallet, indent: Boolean, onClick: () -> Unit) {
             .clickableSfx(onClick)
             .padding(12.dp)
     ) {
-        Text(w.kind.glyph, fontSize = 18.sp, modifier = Modifier.width(30.dp))
+        SysIcon(w.kind.icon, size = 22.dp, glow = Sys.Gold)
+        Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(w.name, color = Sys.Text, fontWeight = if (indent) FontWeight.Normal else FontWeight.Bold)
             if (!indent) {
@@ -591,7 +594,7 @@ private fun EditTransactionDialog(t: Transaction, onDismiss: () -> Unit) {
                         Text(if (t.income) "Entrou em" else "Saiu de", color = Sys.Muted, fontSize = 12.sp)
                         FlowChips {
                             Chip("Nenhuma", walletId == null) { walletId = null }
-                            Game.data.wallets.forEach { w -> Chip("${w.kind.glyph} ${w.name}", walletId == w.id, color = Sys.Gold) { walletId = w.id } }
+                            Game.data.wallets.forEach { w -> Chip(w.name, walletId == w.id, color = Sys.Gold) { walletId = w.id } }
                         }
                     }
                     if (!t.income) {
@@ -668,7 +671,7 @@ private fun WalletDialog(wallet: Wallet, onDismiss: () -> Unit, onTransfer: () -
                 Text("Tipo", color = Sys.Muted, fontSize = 12.sp)
                 FlowChips {
                     WalletKind.entries.forEach { k ->
-                        Chip("${k.glyph} ${k.label}", kind == k, color = Sys.Gold) {
+                        Chip(k.label, kind == k, color = Sys.Gold) {
                             kind = k
                             if (k != WalletKind.CAIXINHA) parentId = null
                         }
@@ -742,7 +745,7 @@ private fun TransferDialog(from: Wallet, onDismiss: () -> Unit) {
             Column {
                 if (targets.isEmpty()) Text("Cadastre outra conta ou caixinha primeiro.", color = Sys.Muted)
                 FlowChips {
-                    targets.forEach { w -> Chip("${w.kind.glyph} ${w.name}", toId == w.id, color = Sys.Gold) { toId = w.id } }
+                    targets.forEach { w -> Chip(w.name, toId == w.id, color = Sys.Gold) { toId = w.id } }
                 }
                 OutlinedTextField(
                     amountText, { amountText = moneyFilter(it) }, label = { Text("Valor (R$)") }, singleLine = true,
@@ -881,7 +884,7 @@ private fun PayDialog(due: BillDue, onDismiss: () -> Unit) {
                     Text("Pagar com", color = Sys.Muted, fontSize = 12.sp)
                     FlowChips {
                         Chip("Não descontar", walletId == null) { walletId = null }
-                        Game.data.wallets.forEach { w -> Chip("${w.kind.glyph} ${w.name}", walletId == w.id, color = Sys.Gold) { walletId = w.id } }
+                        Game.data.wallets.forEach { w -> Chip(w.name, walletId == w.id, color = Sys.Gold) { walletId = w.id } }
                     }
                 }
             }
@@ -921,7 +924,7 @@ private fun ConfirmPendingDialog(p: com.lorenziinfo.lifeleveling.data.PendingTx,
                     Text(if (p.income) "Entrou em" else "Saiu de", color = Sys.Muted, fontSize = 12.sp)
                     FlowChips {
                         Chip("Nenhuma", walletId == null) { walletId = null }
-                        Game.data.wallets.forEach { w -> Chip("${w.kind.glyph} ${w.name}", walletId == w.id, color = Sys.Gold) { walletId = w.id } }
+                        Game.data.wallets.forEach { w -> Chip(w.name, walletId == w.id, color = Sys.Gold) { walletId = w.id } }
                     }
                 }
             }

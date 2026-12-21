@@ -26,7 +26,7 @@ export function TrainingScreen() {
       <Panel title="MEUS TREINOS">
         {d.plans.map(p => (
           <div class="task">
-            <SysIcon name={PLACE_INFO[p.place].icon} label={PLACE_INFO[p.place].label} />
+            <SysIcon name={PLACE_INFO[p.place].icon} size={28} label={PLACE_INFO[p.place].label} />
             <div class="grow" onClick={() => setLogging(p)}>
               <div class="bold">{p.name}</div>
               <div class="muted small">{p.exercises.length} exercício(s) · {G.splitLabel(p.statSplit)}</div>

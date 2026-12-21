@@ -281,17 +281,9 @@ html.a11y-rm .pfx .glow { display: none; }
   .notices { left: 220px; }
 }
 
-/* ---- ícones de linha do Sistema */
-.sys-icon {
-  flex: none; display: inline-grid; place-items: center; color: var(--ic, var(--blue));
-  border: 1.5px solid color-mix(in srgb, var(--ic, var(--blue)) 80%, transparent);
-  background: color-mix(in srgb, var(--ic, var(--blue)) 10%, transparent);
-  box-shadow: 0 0 8px -3px var(--ic, var(--blue)), inset 0 0 8px -5px var(--ic, var(--blue));
-  clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
-}
-.sys-icon svg { filter: drop-shadow(0 0 2px var(--ic, var(--blue))); }
-.sys-icon.bare { display: inline-flex; border: 0; background: none; box-shadow: none; clip-path: none; vertical-align: -0.15em; }
-.sys-icon.bare svg { filter: drop-shadow(0 0 2px currentColor); }
+/* ---- ícones do Sistema (brancos com brilho, como no anime) */
+.sys-icon { display: inline-flex; flex: none; vertical-align: -0.2em; color: var(--text); }
+.sys-icon svg { filter: drop-shadow(0 0 3px var(--glow, var(--blue))) drop-shadow(0 0 1px var(--glow, var(--blue))); }
 html.a11y-hc .sys-icon svg { filter: none; }
 
 .veteran-link { display: block; margin: 4px auto 18px; background: none; border: 0; color: var(--muted); font-size: 14px; text-decoration: underline; text-underline-offset: 3px; padding: 8px; }

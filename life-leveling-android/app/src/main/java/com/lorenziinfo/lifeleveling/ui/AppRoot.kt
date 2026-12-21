@@ -1,5 +1,6 @@
 package com.lorenziinfo.lifeleveling.ui
 
+import androidx.compose.ui.graphics.Color
 import com.lorenziinfo.lifeleveling.data.maskMoney
 import android.Manifest
 import android.os.Build
@@ -53,21 +54,21 @@ import com.lorenziinfo.lifeleveling.data.TimerPhase
 import kotlinx.coroutines.delay
 
 enum class Tab(val label: String, val glyph: String) {
-    STATUS("Status", "◆"),
-    QUESTS("Quests", "!"),
-    LIMPEZA("Limpeza", "✦"),
-    TREINO("Treino", "⚔"),
-    MAIS("Mais", "☰")
+    STATUS("Status", "status"),
+    QUESTS("Quests", "quests"),
+    LIMPEZA("Limpeza", "limpeza"),
+    TREINO("Treino", "treino"),
+    MAIS("Mais", "mais")
 }
 
 /** Módulos que ficam dentro da aba "Mais". */
 enum class Module(val label: String, val glyph: String, val description: String) {
-    LOJA("Loja", "💎", "Troque Cristais por recompensas reais e escudos"),
-    FINANCAS("Finanças", "$", "Gold, pagamentos, extrato e orçamento"),
-    DIETA("Dieta", "♨", "Peso, água, refeições e marmita da semana"),
-    ESTUDOS("Estudos", "✎", "Matérias, sessões de estudo, provas e questões"),
-    INVENTARIO("Inventário", "▣", "Seus itens, estilo inventário de RPG"),
-    CONFIG("Configurações", "⚙", "Tema, sons, lembrete e backup")
+    LOJA("Loja", "loja", "Troque Cristais por recompensas reais e escudos"),
+    FINANCAS("Finanças", "financas", "Gold, pagamentos, extrato e orçamento"),
+    DIETA("Dieta", "dieta", "Peso, água, refeições e marmita da semana"),
+    ESTUDOS("Estudos", "estudos", "Matérias, sessões de estudo, provas e questões"),
+    INVENTARIO("Inventário", "inventario", "Seus itens, estilo inventário de RPG"),
+    CONFIG("Configurações", "config", "Tema, sons, lembrete e backup")
 }
 
 @Composable
@@ -118,7 +119,7 @@ fun AppRoot() {
                                     if (t == Tab.MAIS && tab == Tab.MAIS) module = null
                                     tab = t
                                 },
-                                icon = { Text(t.glyph, fontSize = 20.sp, fontWeight = FontWeight.Bold) },
+                                icon = { SysIcon(t.glyph, color = if (tab == t) Sys.Blue else Sys.Muted, glow = if (tab == t) Sys.Blue else Color.Transparent) },
                                 label = { Text(t.label) },
                                 colors = NavigationBarItemDefaults.colors(
                                     selectedIconColor = Sys.Blue,
@@ -190,7 +191,8 @@ private fun MoreTab(module: Module?, onOpen: (Module) -> Unit, onBack: () -> Uni
                         .clickableSfx { onOpen(m) }
                         .padding(16.dp)
                 ) {
-                    Text(m.glyph, color = Sys.Blue, fontSize = 24.sp, modifier = Modifier.width(40.dp))
+                    SysIcon(m.glyph, size = 30.dp)
+                    Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(m.label, color = Sys.Text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                         Text(m.description, color = Sys.Muted, fontSize = 12.sp)

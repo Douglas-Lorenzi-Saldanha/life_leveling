@@ -265,15 +265,20 @@ export function MoneyEye(p: { small?: boolean }) {
   )
 }
 
-/** Ícone de linha do Sistema, dentro de uma moldura quadrada com brilho (no lugar de emojis). */
-export function SysIcon(p: { name: string; color?: string; size?: number; frame?: boolean; label?: string }) {
-  const size = p.size ?? 30
-  const svg = (
-    <svg viewBox="0 0 24 24" width={p.frame === false ? size : size * 0.62} height={p.frame === false ? size : size * 0.62}
-      fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <path d={SYS_ICONS[p.name] ?? SYS_ICONS.caixa} />
-    </svg>
+/** Ícone do Sistema: símbolo branco preenchido com brilho, como nas janelas do anime/manhwa. */
+export function SysIcon(p: { name: string; color?: string; size?: number; frame?: boolean; label?: string; glow?: string }) {
+  const size = p.size ?? 24
+  return (
+    <span class="sys-icon" style={{ color: p.color, '--glow': p.glow ?? p.color ?? 'var(--blue)' } as CSS} role={p.label ? 'img' : undefined} aria-label={p.label} aria-hidden={p.label ? undefined : 'true'}>
+      <svg viewBox="0 -960 960 960" width={size} height={size} fill="currentColor"><path d={SYS_ICONS[p.name] ?? SYS_ICONS.caixa} /></svg>
+    </span>
   )
-  if (p.frame === false) return <span class="sys-icon bare" style={{ color: p.color } as CSS} role={p.label ? 'img' : undefined} aria-label={p.label}>{svg}</span>
-  return <span class="sys-icon" style={{ width: `${size}px`, height: `${size}px`, '--ic': p.color ?? 'var(--blue)' } as CSS} role={p.label ? 'img' : undefined} aria-label={p.label}>{svg}</span>
 }
+
+/** Ícone das recompensas da Loja: aceita o nome do ícone ou um emoji antigo (convertido). */
+const REWARD_EMOJI: Record<string, string> = {
+  '📺': 'tv', '🎮': 'jogo', '🍫': 'doce', '🍦': 'doce', '🛋': 'descanso', '🍔': 'lanche', '🍕': 'pizza', '☕': 'cafe', '🎬': 'filme',
+  '🎵': 'musica', '🛍': 'compras', '🎉': 'festa', '✈': 'viagem', '🍺': 'cerveja', '😴': 'sono', '🎧': 'fone', '🌳': 'parque', '📚': 'livro', '🎁': 'presente'
+}
+export const REWARD_ICONS = ['presente', 'tv', 'jogo', 'filme', 'doce', 'lanche', 'pizza', 'cafe', 'cerveja', 'descanso', 'sono', 'musica', 'fone', 'compras', 'festa', 'viagem', 'parque', 'livro']
+export const rewardIcon = (glyph: string) => (SYS_ICONS[glyph] ? glyph : REWARD_EMOJI[glyph.replace('\uFE0F', '')] ?? 'presente')

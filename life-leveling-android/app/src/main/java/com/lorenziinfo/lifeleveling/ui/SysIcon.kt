@@ -1,59 +1,76 @@
 package com.lorenziinfo.lifeleveling.ui
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.lorenziinfo.lifeleveling.data.Game
 import com.lorenziinfo.lifeleveling.data.ItemCategory
+import com.lorenziinfo.lifeleveling.data.Stat
 import com.lorenziinfo.lifeleveling.data.TrainPlace
+import com.lorenziinfo.lifeleveling.data.WalletKind
 
-/** Ícone de linha do Sistema (no lugar de emojis), opcionalmente numa moldura quadrada com brilho. */
+/** Ícone do Sistema: símbolo branco preenchido com brilho, como nas janelas do anime/manhwa. */
 @Composable
-fun SysIcon(name: String, modifier: Modifier = Modifier, color: Color = Sys.Blue, size: Dp = 30.dp, frame: Boolean = true, label: String? = null) {
+fun SysIcon(name: String, modifier: Modifier = Modifier, color: Color = Sys.Text, size: Dp = 24.dp, frame: Boolean = false, label: String? = null, glow: Color = Sys.Blue) {
     val path = remember(name) { PathParser().parsePathString(SYS_ICONS[name] ?: SYS_ICONS.getValue("caixa")).toPath() }
-    val hc = Sys.Text == Color.White
-    val shape = CutCornerShape(topStart = 5.dp, bottomEnd = 5.dp)
+    val hc = Sys.Text == Color.White && Game.data.settings.a11y.highContrast
     val semantics = if (label != null) Modifier.semantics { contentDescription = label } else Modifier
-    val icon = @Composable { s: Dp ->
-        Canvas(Modifier.size(s)) {
-            val k = this.size.width / 24f
-            scale(k, k, pivot = androidx.compose.ui.geometry.Offset.Zero) {
-                if (!hc) drawPath(path, color.copy(alpha = 0.25f), style = Stroke(width = 4f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                drawPath(path, color, style = Stroke(width = 1.7f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    Canvas(modifier.then(semantics).size(size)) {
+        val k = this.size.width / 960f
+        withTransform({ scale(k, k, pivot = androidx.compose.ui.geometry.Offset.Zero); translate(0f, 960f) }) {
+            if (!hc && glow.alpha > 0f) {
+                // brilho: o mesmo desenho, mais grosso e transparente por trás
+                drawPath(path, glow.copy(alpha = 0.35f), style = Stroke(width = 60f, join = StrokeJoin.Round))
+                drawPath(path, glow.copy(alpha = 0.6f), style = Stroke(width = 24f, join = StrokeJoin.Round))
             }
+            drawPath(path, color)
         }
     }
-    if (!frame) {
-        Box(modifier.then(semantics)) { icon(size) }
-        return
-    }
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-            .then(semantics)
-            .size(size)
-            .clip(shape)
-            .background(color.copy(alpha = 0.10f))
-            .border(1.5.dp, color.copy(alpha = 0.8f), shape)
-    ) { icon(size * 0.62f) }
 }
+
+/** Ícone + texto na mesma linha. */
+@Composable
+fun IconText(icon: String, text: String, color: Color, modifier: Modifier = Modifier, size: Dp = 16.dp, glow: Color = color, fontSize: androidx.compose.ui.unit.TextUnit = 13.sp, bold: Boolean = true) {
+    androidx.compose.foundation.layout.Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        SysIcon(icon, size = size, glow = glow)
+        androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
+        androidx.compose.material3.Text(text, color = color, fontSize = fontSize, fontWeight = if (bold) androidx.compose.ui.text.font.FontWeight.Bold else null)
+    }
+}
+
+/** Ícones das recompensas da Loja (aceita o nome do ícone ou um emoji antigo). */
+val REWARD_ICONS = listOf("presente", "tv", "jogo", "filme", "doce", "lanche", "pizza", "cafe", "cerveja", "descanso", "sono", "musica", "fone", "compras", "festa", "viagem", "parque", "livro")
+private val REWARD_EMOJI = mapOf(
+    "📺" to "tv", "🎮" to "jogo", "🍫" to "doce", "🍦" to "doce", "🛋" to "descanso", "🍔" to "lanche", "🍕" to "pizza", "☕" to "cafe",
+    "🎬" to "filme", "🎵" to "musica", "🛍" to "compras", "🎉" to "festa", "✈" to "viagem", "🍺" to "cerveja", "😴" to "sono",
+    "🎧" to "fone", "🌳" to "parque", "📚" to "livro", "🎁" to "presente", "👟" to "compras"
+)
+fun rewardIcon(glyph: String): String = if (glyph in SYS_ICONS) glyph else REWARD_EMOJI[glyph.replace("\uFE0F", "")] ?: "presente"
+
+val Stat.icon: String
+    get() = when (this) {
+        Stat.FORCA -> "forca"; Stat.AGILIDADE -> "agilidade"; Stat.VITALIDADE -> "vitalidade"
+        Stat.INTELIGENCIA -> "inteligencia"; Stat.DISCIPLINA -> "disciplina"
+    }
+
+val WalletKind.icon: String
+    get() = when (this) {
+        WalletKind.BANCO -> "banco"; WalletKind.CAIXINHA -> "caixinha"; WalletKind.VOUCHER -> "voucher"; WalletKind.DINHEIRO -> "dinheiro"
+    }
 
 val TrainPlace.icon: String
     get() = when (this) {

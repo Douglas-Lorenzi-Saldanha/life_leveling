@@ -62,11 +62,11 @@ export const defaultDungeon = (): DungeonStep[] => [
 ]
 
 export const defaultRewards = (): Reward[] => [
-  { id: 1, name: '1 episódio de série', cost: 30, glyph: '📺' },
-  { id: 2, name: '1 hora de videogame', cost: 60, glyph: '🎮' },
-  { id: 3, name: 'Doce ou sobremesa', cost: 80, glyph: '🍫' },
-  { id: 4, name: 'Dia de folga da limpeza', cost: 150, glyph: '🛋' },
-  { id: 5, name: 'Pedir um lanche (delivery)', cost: 200, glyph: '🍔' }
+  { id: 1, name: '1 episódio de série', cost: 30, glyph: 'tv' },
+  { id: 2, name: '1 hora de videogame', cost: 60, glyph: 'jogo' },
+  { id: 3, name: 'Doce ou sobremesa', cost: 80, glyph: 'doce' },
+  { id: 4, name: 'Dia de folga da limpeza', cost: 150, glyph: 'descanso' },
+  { id: 5, name: 'Pedir um lanche (delivery)', cost: 200, glyph: 'lanche' }
 ]
 
 export const defaultBadHabits = (): BadHabit[] => [
@@ -276,7 +276,7 @@ export function normalize(raw: unknown): GameData {
     p.exercises = list((r as unknown as Obj).exercises, e => fill({ name: '', sets: 3, reps: '10', weightKg: 0, muscles: [] as Exercise['muscles'] }, e))
     return p
   })
-  if ('rewards' in raw) d.rewards = list(raw.rewards, r => fill({ id: 0, name: '', cost: 1, glyph: '🎁' }, r))
+  if ('rewards' in raw) d.rewards = list(raw.rewards, r => fill({ id: 0, name: '', cost: 1, glyph: 'presente' }, r))
   if ('badHabits' in raw) d.badHabits = list(raw.badHabits, r => fill({ id: 0, name: '', damage: 10 }, r))
   d.weights = list(raw.weights, r => fill({ date: '', kg: 0 }, r))
   d.log = list(raw.log, r => fill({ date: '', text: '' }, r))

@@ -72,7 +72,7 @@ fun AvatarFrame(size: Int, onClick: () -> Unit) {
                 )
             } else {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("?", color = Sys.Blue, fontSize = 36.sp)
+                    SysIcon("status", size = 48.dp, color = Sys.Muted)
                     Text("foto", color = Sys.Muted, fontSize = 11.sp)
                 }
             }

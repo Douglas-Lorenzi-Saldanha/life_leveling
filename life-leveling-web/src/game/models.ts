@@ -237,11 +237,11 @@ export interface Item {
 
 export type WalletKind = 'BANCO' | 'CAIXINHA' | 'VOUCHER' | 'DINHEIRO'
 export const WALLET_KINDS: WalletKind[] = ['BANCO', 'CAIXINHA', 'VOUCHER', 'DINHEIRO']
-export const WALLET_INFO: Record<WalletKind, { label: string; glyph: string }> = {
-  BANCO: { label: 'Conta bancária', glyph: '🏦' },
-  CAIXINHA: { label: 'Caixinha / investimento', glyph: '📦' },
-  VOUCHER: { label: 'Vale (Flash, VR...)', glyph: '💳' },
-  DINHEIRO: { label: 'Dinheiro vivo', glyph: '💵' }
+export const WALLET_INFO: Record<WalletKind, { label: string; glyph: string; icon: string }> = {
+  BANCO: { label: 'Conta bancária', glyph: '🏦', icon: 'banco' },
+  CAIXINHA: { label: 'Caixinha / investimento', glyph: '📦', icon: 'caixinha' },
+  VOUCHER: { label: 'Vale (Flash, VR...)', glyph: '💳', icon: 'voucher' },
+  DINHEIRO: { label: 'Dinheiro vivo', glyph: '💵', icon: 'dinheiro' }
 }
 export interface Wallet { id: number; name: string; kind: WalletKind; balance: number; parentId: number | null }
 export interface Transaction {

@@ -1,5 +1,6 @@
 package com.lorenziinfo.lifeleveling.ui
 
+import androidx.compose.ui.graphics.Color
 import com.lorenziinfo.lifeleveling.data.maskMoney
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -102,6 +103,7 @@ fun StatusScreen() {
             Spacer(Modifier.height(10.dp))
             // HP
             Row(verticalAlignment = Alignment.CenterVertically) {
+                SysIcon("hp", size = 18.dp, glow = Sys.Red)
                 Text("HP", color = Sys.Red, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, modifier = Modifier.width(32.dp))
                 ProgressBar(d.hp / Game.MAX_HP.toFloat(), color = if (d.hp > 30) Sys.Red else Sys.Orange, modifier = Modifier.weight(1f))
                 Text(" ${d.hp}/${Game.MAX_HP}", color = Sys.Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
@@ -115,8 +117,8 @@ fun StatusScreen() {
                 modifier = Modifier.padding(top = 4.dp)
             )
             Row(Modifier.padding(top = 6.dp)) {
-                Text("💎 ${d.crystals} cristais", color = Sys.Purple, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                Text("🛡 ${d.streakShields} escudo(s)", color = Sys.Blue, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                IconText("cristal", "${d.crystals} cristais", Sys.Purple, Modifier.weight(1f))
+                IconText("escudo", "${d.streakShields} escudo(s)", Sys.Blue)
             }
             val xpToday = d.xpByDate[Game.today()] ?: 0
             Text(
@@ -153,7 +155,7 @@ fun StatusScreen() {
                     .border(1.dp, Sys.Gold.copy(alpha = 0.6f), androidx.compose.foundation.shape.RoundedCornerShape(6.dp))
                     .padding(horizontal = 14.dp, vertical = 10.dp)
             ) {
-                Text("🪙", fontSize = 22.sp)
+                SysIcon("gold", size = 26.dp, glow = Sys.Gold)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text("GOLD", color = Sys.Gold, fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
@@ -190,7 +192,7 @@ fun StatusScreen() {
             Spacer(Modifier.height(6.dp))
             ProgressBar(if (daily.isEmpty()) 0f else doneDaily.toFloat() / daily.size, color = Sys.Green)
             Spacer(Modifier.height(8.dp))
-            Text("🔥 Sequência: ${p.streak} dia(s)  ·  recorde ${p.bestStreak}", color = Sys.Orange)
+            IconText("fogo", "Sequência: ${p.streak} dia(s)  ·  recorde ${p.bestStreak}", Sys.Orange, size = 18.dp, fontSize = 14.sp, bold = false)
         }
 
         // --------------------------------------------------- atributos
@@ -199,7 +201,9 @@ fun StatusScreen() {
                 if (d.settings.statDecay) " Sem uso por ${Game.DECAY_GRACE_DAYS} dias, o atributo começa a enfraquecer." else "")
             Stat.entries.forEach { s ->
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 5.dp)) {
-                    Text(s.short, color = Sys.Blue, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, modifier = Modifier.width(44.dp))
+                    SysIcon(s.icon, size = 20.dp)
+                    Spacer(Modifier.width(6.dp))
+                    Text(s.short, color = Sys.Blue, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, modifier = Modifier.width(40.dp))
                     Column(Modifier.weight(1f)) {
                         Row {
                             Text(s.label, color = Sys.Text, modifier = Modifier.weight(1f))
@@ -299,7 +303,8 @@ fun StatusScreen() {
                         .then(if (unlocked) Modifier.clickableSfx { Game.equipTitle(if (equipped) "" else a.title) } else Modifier)
                         .padding(vertical = 6.dp)
                 ) {
-                    Text(if (unlocked) "🏆" else "🔒", fontSize = 18.sp, modifier = Modifier.width(32.dp))
+                    SysIcon(if (unlocked) "trofeu" else "caixa", size = 20.dp, color = if (unlocked) Sys.Text else Sys.Muted, glow = if (unlocked) Sys.Gold else Color.Transparent)
+                    Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(a.name, color = if (unlocked) Sys.Text else Sys.Muted, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         Text(a.description, color = Sys.Muted, fontSize = 11.sp)

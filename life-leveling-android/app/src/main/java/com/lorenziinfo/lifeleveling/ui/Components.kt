@@ -512,3 +512,19 @@ fun MoneyEye(modifier: Modifier = Modifier, color: Color = Sys.Gold) {
         }
     }
 }
+
+
+/** Opção com ícone do Sistema (para escolher o ícone de uma recompensa, por exemplo). */
+@Composable
+fun IconChip(icon: String, selected: Boolean, color: Color = Sys.Purple, onClick: () -> Unit) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .padding(end = 6.dp, bottom = 6.dp)
+            .size(44.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (selected) color.copy(alpha = 0.25f) else Sys.PanelDark)
+            .border(1.dp, if (selected) color else Sys.BlueDim, RoundedCornerShape(14.dp))
+            .clickable { Sfx.play(Sfx.Sound.CHECK, 0.6f); onClick() }
+    ) { SysIcon(icon, size = 24.dp, glow = if (selected) color else Sys.Blue) }
+}

@@ -8,7 +8,9 @@ import { gold, maskMoney, showMoney as money } from '../game/finance'
 import { age as ageOf, calorieTarget, currentWeight, expiringItems, isExpired } from '../game/diet'
 import { GOAL_INFO } from '../game/models'
 import { AvatarDialog, AvatarImg } from './Avatar'
-import { Bar, Btn, Confirm, MoneyEye, Panel, useGame } from './components'
+import { Bar, Btn, Confirm, MoneyEye, Panel, SysIcon, useGame } from './components'
+
+const STAT_ICON: Record<string, string> = { FORCA: 'forca', AGILIDADE: 'agilidade', VITALIDADE: 'vitalidade', INTELIGENCIA: 'inteligencia', DISCIPLINA: 'disciplina' }
 
 export function StatusScreen(p: { goTo: (tab: string) => void; open: (m: string) => void }) {
   const d = useGame()
@@ -28,7 +30,7 @@ export function StatusScreen(p: { goTo: (tab: string) => void; open: (m: string)
     <div>
       {penalties.length > 0 && (
         <Panel title="PENALIDADE ATIVA" accent="var(--red)">
-          {penalties.map(q => <div class="red bold">☠ {q.title}</div>)}
+          {penalties.map(q => <div class="red bold"><SysIcon name="caveira" color="var(--red)" size={18} /> {q.title}</div>)}
           <div class="gap" />
           <Btn color="var(--red)" sm onClick={() => p.goTo('quests')}>Ver nas Quests</Btn>
         </Panel>
@@ -56,15 +58,15 @@ export function StatusScreen(p: { goTo: (tab: string) => void; open: (m: string)
           </div>
         </div>
         <div class="row" style={{ marginTop: '10px' }}>
-          <span class="red bold mono" style={{ width: '32px' }}>HP</span>
+          <span class="red bold mono row" style={{ width: '52px', gap: '2px' }}><SysIcon name="hp" size={18} glow="var(--red)" />HP</span>
           <div class="grow"><Bar value={d.hp / MAX_HP} color={d.hp > 30 ? 'var(--red)' : 'var(--orange)'} /></div>
           <span class="muted mono" style={{ fontSize: '12px' }}> {d.hp}/{MAX_HP}</span>
         </div>
         <div style={{ marginTop: '6px' }}><Bar value={pl.level >= G.MAX_LEVEL ? 1 : pl.xp / G.xpToNext(pl.level)} /></div>
         <div class="muted mono" style={{ fontSize: '12px', marginTop: '4px' }}>XP {pl.xp} / {G.xpToNext(pl.level)}  ·  total {pl.totalXp}</div>
         <div class="row" style={{ marginTop: '6px' }}>
-          <span class="grow purple bold" style={{ fontSize: '13px' }}>💎 {d.crystals} cristais</span>
-          <span class="blue bold" style={{ fontSize: '13px' }}>🛡 {d.streakShields} escudo(s)</span>
+          <span class="grow purple bold" style={{ fontSize: '13px' }}><SysIcon name="cristal" size={16} glow="var(--purple)" /> {d.crystals} cristais</span>
+          <span class="blue bold" style={{ fontSize: '13px' }}><SysIcon name="escudo" size={16} /> {d.streakShields} escudo(s)</span>
         </div>
         {(() => {
           const today = d.xpByDate[G.today()] ?? 0
@@ -89,7 +91,7 @@ export function StatusScreen(p: { goTo: (tab: string) => void; open: (m: string)
               {cell('IMC', imc !== null ? imc.toFixed(1).replace('.', ',') : '—')}
             </div>
             <div class="gold-box" onClick={() => p.open('FINANCAS')}>
-              <span style={{ fontSize: '22px' }}>🪙</span>
+              <SysIcon name="gold" size={26} glow="var(--gold)" />
               <div class="grow">
                 <div class="gold bold" style={{ fontSize: '11px', letterSpacing: '2px' }}>GOLD</div>
                 <div class="muted" style={{ fontSize: '11px' }}>{d.wallets.length === 0 ? 'Cadastre suas contas em Mais → Finanças' : `${d.wallets.length} conta(s) e caixinha(s)`}</div>
@@ -120,7 +122,7 @@ export function StatusScreen(p: { goTo: (tab: string) => void; open: (m: string)
       <Panel title="MISSÃO DIÁRIA" accent={daily.length > 0 && doneDaily === daily.length ? 'var(--green)' : undefined}>
         <div>{doneDaily} de {daily.length} concluídas hoje</div>
         <div style={{ marginTop: '6px' }}><Bar value={daily.length ? doneDaily / daily.length : 0} color="var(--green)" /></div>
-        <div class="orange" style={{ marginTop: '8px' }}>🔥 Sequência: {pl.streak} dia(s)  ·  recorde {pl.bestStreak}</div>
+        <div class="orange" style={{ marginTop: '8px' }}><SysIcon name="fogo" size={17} glow="var(--orange)" /> Sequência: {pl.streak} dia(s)  ·  recorde {pl.bestStreak}</div>
       </Panel>
 
       <Panel title="ATRIBUTOS">
@@ -129,7 +131,7 @@ export function StatusScreen(p: { goTo: (tab: string) => void; open: (m: string)
           const idle = G.daysWithoutXp(s, d)
           return (
             <div class="row" style={{ margin: '5px 0', gap: 0 }}>
-              <span class="blue bold mono" style={{ width: '44px', flex: 'none' }}>{STAT_INFO[s].short}</span>
+              <span class="bold mono row" style={{ width: '70px', flex: 'none', gap: '6px' }}><SysIcon name={STAT_ICON[s]} size={20} /><span class="blue">{STAT_INFO[s].short}</span></span>
               <div class="grow">
                 <div class="row"><span class="grow">{STAT_INFO[s].label}</span><b>{pl.stats[s] ?? 1}</b></div>
                 <Bar value={(pl.statXp[s] ?? 0) / 100} height={5} color="var(--purple)" />
@@ -165,7 +167,7 @@ export function StatusScreen(p: { goTo: (tab: string) => void; open: (m: string)
           return (
             <div style={{ margin: '6px 0' }}>
               <div class="row small">
-                <span class={`grow ${done ? 'gold' : ''}`}>{done ? '🏆' : '◇'} <b>{a.name}</b> <span class="muted">· {a.description}</span></span>
+                <span class={`grow ${done ? 'gold' : ''}`}>{done ? <SysIcon name="trofeu" size={16} glow="var(--gold)" /> : '◇'} <b>{a.name}</b> <span class="muted">· {a.description}</span></span>
                 <span class="muted">{Math.min(cur, target)}/{target}</span>
               </div>
               {!done && <Bar value={cur / target} height={4} color="var(--gold)" />}

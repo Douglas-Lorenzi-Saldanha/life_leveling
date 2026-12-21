@@ -513,7 +513,7 @@ object Game {
             return@act d
         }
         Sfx.play(Sfx.Sound.COMPLETE)
-        notify("${r.glyph} Recompensa liberada: ${r.name}. Aproveite sem culpa!")
+        notify("Recompensa liberada: ${r.name}. Aproveite sem culpa!")
         addLog(d.copy(crystals = d.crystals - r.cost), "Recompensa: ${r.name} (-${r.cost} 💎)")
     }
 

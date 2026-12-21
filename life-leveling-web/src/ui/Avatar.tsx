@@ -1,3 +1,4 @@
+import { SysIcon } from './components'
 // Foto do jogador: tirar ou escolher, com filtros de estilo (tudo no próprio aparelho).
 import { useState } from 'preact/hooks'
 import { avatarChanged, notify } from '../game/game'
@@ -96,7 +97,7 @@ export async function applyStyle(src: string, style: PhotoStyle): Promise<string
 export function AvatarImg(p: { version: number; size?: number }) {
   const src = getAvatar()
   const st = p.size ? { width: `${p.size}px`, height: `${p.size}px` } : undefined
-  return <div class="avatar" style={st} data-v={p.version}>{src ? <img src={src} alt="Foto do jogador" /> : '👤'}</div>
+  return <div class="avatar" style={st} data-v={p.version}>{src ? <img src={src} alt="Foto do jogador" /> : <SysIcon name="status" size={56} color="var(--muted)" glow="var(--blue)" />}</div>
 }
 
 /** Menu da foto: tirar/escolher, estilo, remover. */

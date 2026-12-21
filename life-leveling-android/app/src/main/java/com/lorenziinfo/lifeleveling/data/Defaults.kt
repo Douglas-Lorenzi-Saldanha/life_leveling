@@ -56,11 +56,11 @@ object Defaults {
     )
 
     fun rewards(): List<Reward> = listOf(
-        Reward(1, "1 episódio de série", 30, "📺"),
-        Reward(2, "1 hora de videogame", 60, "🎮"),
-        Reward(3, "Doce ou sobremesa", 80, "🍫"),
-        Reward(4, "Dia de folga da limpeza", 150, "🛋"),
-        Reward(5, "Pedir um lanche (delivery)", 200, "🍔")
+        Reward(1, "1 episódio de série", 30, "tv"),
+        Reward(2, "1 hora de videogame", 60, "jogo"),
+        Reward(3, "Doce ou sobremesa", 80, "doce"),
+        Reward(4, "Dia de folga da limpeza", 150, "descanso"),
+        Reward(5, "Pedir um lanche (delivery)", 200, "lanche")
     )
 
     fun badHabits(): List<BadHabit> = listOf(
