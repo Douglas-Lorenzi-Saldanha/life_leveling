@@ -44,9 +44,9 @@ describe('datas', () => {
 
 describe('XP e níveis', () => {
   it('sobe de nível e não dá pontos livres', () => {
-    G.setDataForTest(G.gainXp(base(), 150, 'FORCA', 'teste'))
+    G.setDataForTest(G.gainXp(base(), 210, 'FORCA', 'teste'))
     expect(d().player.level).toBe(2)
-    expect(d().player.xp).toBe(50)
+    expect(d().player.xp).toBe(60)
     expect(d().player.freePoints).toBe(0)
   })
   it('atributo sobe a cada 100 XP e divide pelo peso', () => {
@@ -191,7 +191,8 @@ describe('limpeza e treino', () => {
     expect(d().player.totalXp).toBe(0)
     G.completeDungeonStep(1); G.completeDungeonStep(2)
     expect(d().dungeonClears).toBe(1)
-    expect(d().player.totalXp).toBe(50 + 100 + 300)
+    // 150 cheio + 300: 250 cheio até 400 no dia e 50 pela metade (cansaço)
+    expect(d().player.totalXp).toBe(50 + 100 + 250 + 25)
   })
   it('modo 15 minutos cabe no tempo', () => {
     const picked = G.quickClean(15, newGameData().cleanTasks)
@@ -539,5 +540,23 @@ describe('acessibilidade e transferência', () => {
     expect(await T.decodeTransfer(frames, 'ZZZ999')).toBeNull()
     expect(await T.decodeTransfer(frames.slice(1), 'ABC234')).toBeNull()
     expect(T.parseFrame('qualquer coisa')).toBeNull()
+  })
+})
+
+describe('cansaço do dia', () => {
+  it('XP cheio até 400, metade até 700, um quarto depois', () => {
+    expect(G.fatigueXp(100, 0, 'x')).toBe(100)
+    expect(G.fatigueXp(100, 350, 'x')).toBe(50 + 25)
+    expect(G.fatigueXp(100, 500, 'x')).toBe(50)
+    expect(G.fatigueXp(100, 700, 'x')).toBe(25)
+    expect(G.fatigueXp(100, 900, 'MISSÃO DIÁRIA CONCLUÍDA')).toBe(100)
+    expect(G.fatigueXp(50, 900, 'CONQUISTA: x')).toBe(50)
+    expect(G.fatigueXp(2, 5000, 'x')).toBe(1)
+  })
+  it('marcar a limpeza toda de uma vez não sobe 5 níveis', () => {
+    G.setDataForTest(newGameData())
+    for (const t of d().cleanTasks) G.completeClean(t.id)
+    for (const s of d().dungeon) G.completeDungeonStep(s.id)
+    expect(d().player.level).toBeLessThanOrEqual(4)
   })
 })

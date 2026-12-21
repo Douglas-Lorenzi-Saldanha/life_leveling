@@ -8,7 +8,7 @@ import { BodyMap, MusclePicker } from './BodyMap'
 import { addDays, daysBetween, todayIso } from '../game/dates'
 import { EXERCISE_SUGGESTIONS } from '../game/defaults'
 import { dayLabel, parseIso } from '../game/dates'
-import { Btn, Chip, Chips, Confirm, Dialog, Field, Hint, LineChart, Panel, Stepper, TaskRow, useGame } from './components'
+import { Btn, Chip, Chips, Confirm, Dialog, Field, Hint, LineChart, Panel, Stepper, TaskRow, SysIcon, useGame } from './components'
 import { play, vibrate } from './sfx'
 
 export function TrainingScreen() {
@@ -26,8 +26,9 @@ export function TrainingScreen() {
       <Panel title="MEUS TREINOS">
         {d.plans.map(p => (
           <div class="task">
+            <SysIcon name={PLACE_INFO[p.place].icon} label={PLACE_INFO[p.place].label} />
             <div class="grow" onClick={() => setLogging(p)}>
-              <div class="bold">{PLACE_INFO[p.place].glyph} {p.name}</div>
+              <div class="bold">{p.name}</div>
               <div class="muted small">{p.exercises.length} exercício(s) · {G.splitLabel(p.statSplit)}</div>
             </div>
             <Btn sm solid onClick={() => setLogging(p)}>Treinar</Btn>
@@ -99,7 +100,7 @@ function LogPlanDialog(p: { plan: WorkoutPlan; onClose: () => void }) {
   }, [restEnd])
   const left = restEnd ? Math.max(0, Math.ceil((restEnd - Date.now()) / 1000)) : 0
   return (
-    <Dialog title={`${PLACE_INFO[p.plan.place].glyph} ${p.plan.name}`} onClose={p.onClose}
+    <Dialog title={<span class="row" style={{ gap: '8px' }}><SysIcon name={PLACE_INFO[p.plan.place].icon} size={26} />{p.plan.name}</span>} onClose={p.onClose}
       actions={<><Btn color="var(--muted)" onClick={p.onClose}>Cancelar</Btn><Btn solid onClick={() => { G.logPlan(p.plan, minutes, done, notes); p.onClose() }}>Concluir (+{G.workoutXp(minutes)} XP)</Btn></>}>
       {(() => {
         const hurt = [...new Map(p.plan.exercises.flatMap(e => H.injuriesFor(e)).map(i => [i.id, i])).values()]
@@ -143,7 +144,7 @@ function PlanEditor(p: { plan: WorkoutPlan; onClose: () => void }) {
       actions={<><Btn color="var(--muted)" onClick={p.onClose}>Cancelar</Btn>
         <Btn solid disabled={!name.trim() || total <= 0} onClick={() => { G.savePlan({ ...p.plan, name: name.trim(), place, exercises: exs, statSplit: split }); p.onClose() }}>Salvar</Btn></>}>
       <Field label="Nome do treino" value={name} onInput={setName} />
-      <Chips>{TRAIN_PLACES.map(pl => <Chip label={`${PLACE_INFO[pl].glyph} ${PLACE_INFO[pl].label}`} on={place === pl} onClick={() => setPlace(pl)} />)}</Chips>
+      <Chips>{TRAIN_PLACES.map(pl => <Chip label={<><SysIcon name={PLACE_INFO[pl].icon} frame={false} size={15} /> {PLACE_INFO[pl].label}</>} on={place === pl} onClick={() => setPlace(pl)} />)}</Chips>
       <div class="panel-title" style={{ marginTop: '10px' }}>EXERCÍCIOS</div>
       {exs.map((e, i) => (
         <div class="row small" style={{ margin: '4px 0' }}>
@@ -251,13 +252,13 @@ function ActivityDialog(p: { onClose: () => void }) {
   const [cat, setCat] = useState(0)
   return (
     <Dialog title="Atividades prontas" onClose={p.onClose} actions={<Btn color="var(--muted)" onClick={p.onClose}>Fechar</Btn>}>
-      <Chips>{ACTIVITY_TEMPLATES.map((c, i) => <Chip label={`${c.icon} ${c.name}`} on={cat === i} color="var(--gold)" onClick={() => setCat(i)} />)}</Chips>
+      <Chips>{ACTIVITY_TEMPLATES.map((c, i) => <Chip label={c.name} on={cat === i} color="var(--gold)" onClick={() => setCat(i)} />)}</Chips>
       {ACTIVITY_TEMPLATES[cat].items.map(t => {
         const have = d.plans.some(pl => pl.name === t.name)
         return (
           <div class="task">
             <div class="grow">
-              <div class="bold">{PLACE_INFO[t.place].glyph} {t.name}</div>
+              <div class="bold row" style={{ gap: '8px' }}><SysIcon name={PLACE_INFO[t.place].icon} size={24} />{t.name}</div>
               <div class="muted tiny">{G.splitLabel(t.split)} · {[...new Set(t.exercises.flatMap(e => e.muscles))].map(m => MUSCLE_LABEL[m]).join(', ')}</div>
             </div>
             <Btn sm solid disabled={have} onClick={() => {

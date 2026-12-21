@@ -19,5 +19,7 @@ val SYS_ICONS: Map<String, String> = mapOf(
     "controle" to "M6 8h12a4 4 0 0 1 4 4l-1 5a2 2 0 0 1-3.4 1.4L15 16H9l-2.6 2.4A2 2 0 0 1 3 17l-1-5a4 4 0 0 1 4-4zM7 10.5v4M5 12.5h4M16 12h.01M18 14h.01",
     "documento" to "M6 2h8l5 5v15H6zM14 2v5h5M9 12h7M9 16h7",
     "caixa" to "M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10",
-    "caveira" to "M12 3a8 8 0 0 0-8 8c0 3 2 5 4 6v3h8v-3c2-1 4-3 4-6a8 8 0 0 0-8-8zM9 11h.01M15 11h.01M10 20v-2M14 20v-2"
+    "caveira" to "M12 3a8 8 0 0 0-8 8c0 3 2 5 4 6v3h8v-3c2-1 4-3 4-6a8 8 0 0 0-8-8zM9 11h.01M15 11h.01M10 20v-2M14 20v-2",
+    "lixeira" to "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6",
+    "alerta" to "M12 3 2 20h20zM12 10v4M12 17h.01"
 )

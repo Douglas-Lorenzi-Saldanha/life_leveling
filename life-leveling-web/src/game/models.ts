@@ -117,14 +117,14 @@ export interface DungeonStep { id: number; title: string; tip: string; blocks: n
 export type WorkoutType = 'MUSCULACAO' | 'MUAY_THAI' | 'CARDIO' | 'CALISTENIA' | 'OUTRO'
 export type TrainPlace = 'ACADEMIA' | 'CASA' | 'LUTA' | 'RUA' | 'QUADRA' | 'PISCINA' | 'ESTUDIO'
 export const TRAIN_PLACES: TrainPlace[] = ['ACADEMIA', 'CASA', 'LUTA', 'RUA', 'QUADRA', 'PISCINA', 'ESTUDIO']
-export const PLACE_INFO: Record<TrainPlace, { label: string; glyph: string }> = {
-  ACADEMIA: { label: 'Academia', glyph: '🏋' },
-  CASA: { label: 'Casa', glyph: '🏠' },
-  LUTA: { label: 'Luta / artes marciais', glyph: '🥊' },
-  RUA: { label: 'Rua / ar livre', glyph: '🏃' },
-  QUADRA: { label: 'Quadra / esporte', glyph: '⚽' },
-  PISCINA: { label: 'Piscina', glyph: '🏊' },
-  ESTUDIO: { label: 'Estúdio (yoga, dança)', glyph: '🧘' }
+export const PLACE_INFO: Record<TrainPlace, { label: string; glyph: string; icon: string }> = {
+  ACADEMIA: { label: 'Academia', glyph: '🏋', icon: 'academia' },
+  CASA: { label: 'Casa', glyph: '🏠', icon: 'casa' },
+  LUTA: { label: 'Luta / artes marciais', glyph: '🥊', icon: 'luta' },
+  RUA: { label: 'Rua / ar livre', glyph: '🏃', icon: 'rua' },
+  QUADRA: { label: 'Quadra / esporte', glyph: '⚽', icon: 'quadra' },
+  PISCINA: { label: 'Piscina', glyph: '🏊', icon: 'piscina' },
+  ESTUDIO: { label: 'Estúdio (yoga, dança)', glyph: '🧘', icon: 'estudio' }
 }
 
 export type Muscle = 'PEITO' | 'OMBROS' | 'BICEPS' | 'TRICEPS' | 'ANTEBRACO' | 'ABDOMEN' | 'OBLIQUOS' | 'COSTAS' | 'TRAPEZIO' | 'LOMBAR' | 'GLUTEOS' | 'QUADRICEPS' | 'POSTERIORES' | 'PANTURRILHAS'
@@ -218,17 +218,17 @@ export interface Exam { id: number; subject: string; title: string; date: string
 
 export type ItemCategory = 'ELETRONICOS' | 'FERRAMENTAS' | 'ROUPAS' | 'TREINO' | 'MOTO' | 'CASA' | 'ALIMENTOS' | 'COLECAO' | 'DOCUMENTOS' | 'OUTROS'
 export const ITEM_CATEGORIES: ItemCategory[] = ['ELETRONICOS', 'FERRAMENTAS', 'ROUPAS', 'TREINO', 'MOTO', 'CASA', 'ALIMENTOS', 'COLECAO', 'DOCUMENTOS', 'OUTROS']
-export const ITEM_INFO: Record<ItemCategory, { label: string; glyph: string }> = {
-  ELETRONICOS: { label: 'Eletrônicos', glyph: '⚡' },
-  FERRAMENTAS: { label: 'Ferramentas', glyph: '⚒' },
-  ROUPAS: { label: 'Roupas', glyph: '👕' },
-  TREINO: { label: 'Equip. de treino', glyph: '🥊' },
-  MOTO: { label: 'Moto', glyph: '🏍' },
-  CASA: { label: 'Casa', glyph: '🏠' },
-  ALIMENTOS: { label: 'Alimentos', glyph: '🍎' },
-  COLECAO: { label: 'Games / coleção', glyph: '🎮' },
-  DOCUMENTOS: { label: 'Documentos', glyph: '📄' },
-  OUTROS: { label: 'Outros', glyph: '✦' }
+export const ITEM_INFO: Record<ItemCategory, { label: string; glyph: string; icon: string }> = {
+  ELETRONICOS: { label: 'Eletrônicos', glyph: '⚡', icon: 'raio' },
+  FERRAMENTAS: { label: 'Ferramentas', glyph: '⚒', icon: 'ferramenta' },
+  ROUPAS: { label: 'Roupas', glyph: '👕', icon: 'roupa' },
+  TREINO: { label: 'Equip. de treino', glyph: '🥊', icon: 'academia' },
+  MOTO: { label: 'Moto', glyph: '🏍', icon: 'moto' },
+  CASA: { label: 'Casa', glyph: '🏠', icon: 'casa' },
+  ALIMENTOS: { label: 'Alimentos', glyph: '🍎', icon: 'comida' },
+  COLECAO: { label: 'Games / coleção', glyph: '🎮', icon: 'controle' },
+  DOCUMENTOS: { label: 'Documentos', glyph: '📄', icon: 'documento' },
+  OUTROS: { label: 'Outros', glyph: '✦', icon: 'caixa' }
 }
 export interface Item {
   id: number; name: string; category: ItemCategory; quantity: number; value: number

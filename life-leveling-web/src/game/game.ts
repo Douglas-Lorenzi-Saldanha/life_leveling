@@ -138,7 +138,27 @@ export const SHIELD_COST = 150
 export const GOAL_XP = 300
 export const GOAL_MILESTONE_XP = 25
 
-export const xpToNext = (level: number) => 100 + (level - 1) * 50
+/**
+ * Cansaço do dia: o Sistema dá XP cheio até 400 no dia; de 400 a 700, metade; acima de 700, um quarto.
+ * Evita subir vários níveis marcando tudo de uma vez. Missão diária e conquistas não cansam.
+ * (Mesma conta no Android.)
+ */
+export const FATIGUE_FULL = 400
+export const FATIGUE_HALF = 700
+export function fatigueXp(raw: number, earnedToday: number, reason: string, mult = 1): number {
+  if (raw <= 0 || reason.startsWith('MISSÃO DIÁRIA') || reason.startsWith('CONQUISTA')) return raw
+  const t1 = FATIGUE_FULL * mult, t2 = FATIGUE_HALF * mult
+  let e = earnedToday, left = raw, out = 0
+  while (left > 1e-9) {
+    const rate = e < t1 ? 1 : e < t2 ? 0.5 : 0.25
+    const end = e < t1 ? t1 : e < t2 ? t2 : Infinity
+    const take = Math.min(left, (end - e) / rate)
+    out += take * rate; e += take * rate; left -= take
+  }
+  return Math.max(1, Math.floor(out + 1e-9))
+}
+
+export const xpToNext = (level: number) => 150 + (level - 1) * 60
 export const crystalsFor = (xp: number) => Math.max(1, Math.floor(xp / 5))
 export const prestigeMultiplier = (p: Player = S.data.player) => 1 + 0.1 * p.prestige
 export const canPrestige = () => S.data.player.level >= MAX_LEVEL
@@ -187,7 +207,8 @@ export function gainXp(d: GameData, amount: number, stat: Stat | null, reason: s
 /** Dá XP e divide entre os atributos conforme split (ex.: FOR 60, VIT 40). */
 export function gainXpSplit(d: GameData, base: number, split: StatMap, reason: string): GameData {
   const p = d.player
-  const amount = roundHalfEven(base * prestigeMultiplier(p))
+  const raw = roundHalfEven(base * prestigeMultiplier(p))
+  const amount = fatigueXp(raw, d.xpByDate[today()] ?? 0, reason, prestigeMultiplier(p))
   let xp = p.xp + amount
   let level = p.level
   let leveled = false
@@ -218,7 +239,7 @@ export function gainXpSplit(d: GameData, base: number, split: StatMap, reason: s
     notify(`EVOLUÇÃO! Seu Sistema agora usa o tema ${THEME_LABEL[careerTheme({ ...p, level })] ?? ''}.`)
   }
   const bonus = p.prestige > 0 ? ` (bônus ★${p.prestige})` : ''
-  notify(`${reason}  +${amount} XP · +${crystalsFor(amount)} 💎${bonus}`)
+  notify(`${reason}  +${amount} XP · +${crystalsFor(amount)} 💎${bonus}${amount < raw ? ' · cansaço do dia: XP reduzido' : ''}`)
   if (leveled && level >= MAX_LEVEL) notify('NÍVEL MÁXIMO! O Prestígio foi liberado na aba Status.')
   if (leveled) {
     S.levelUp = level

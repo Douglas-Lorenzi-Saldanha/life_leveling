@@ -6,6 +6,7 @@ import { S, subscribe } from '../game/game'
 import type { GameData } from '../game/models'
 import { dateDigitsToIso, isoToDateDigits, maskDate } from '../game/dates'
 import { play } from './sfx'
+import { SYS_ICONS } from './sysIcons'
 import { setHideMoney } from '../game/finance'
 
 /** Redesenha o componente sempre que o estado do jogo muda. */
@@ -262,4 +263,17 @@ export function MoneyEye(p: { small?: boolean }) {
       </svg>
     </button>
   )
+}
+
+/** Ícone de linha do Sistema, dentro de uma moldura quadrada com brilho (no lugar de emojis). */
+export function SysIcon(p: { name: string; color?: string; size?: number; frame?: boolean; label?: string }) {
+  const size = p.size ?? 30
+  const svg = (
+    <svg viewBox="0 0 24 24" width={p.frame === false ? size : size * 0.62} height={p.frame === false ? size : size * 0.62}
+      fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d={SYS_ICONS[p.name] ?? SYS_ICONS.caixa} />
+    </svg>
+  )
+  if (p.frame === false) return <span class="sys-icon bare" style={{ color: p.color } as CSS} role={p.label ? 'img' : undefined} aria-label={p.label}>{svg}</span>
+  return <span class="sys-icon" style={{ width: `${size}px`, height: `${size}px`, '--ic': p.color ?? 'var(--blue)' } as CSS} role={p.label ? 'img' : undefined} aria-label={p.label}>{svg}</span>
 }

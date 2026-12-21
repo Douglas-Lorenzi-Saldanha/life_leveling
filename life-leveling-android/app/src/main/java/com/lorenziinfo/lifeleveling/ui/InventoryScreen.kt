@@ -126,7 +126,7 @@ fun InventoryScreen() {
             SystemPanel(title = if (expired.isNotEmpty()) "ALERTA: ALIMENTO VENCIDO" else "VALIDADE PRÓXIMA", accent = if (expired.isNotEmpty()) Sys.Red else Sys.Orange) {
                 if (expired.isNotEmpty()) {
                     Text(
-                        "☠ Não consuma alimentos vencidos: podem causar intoxicação alimentar (vômito, diarreia, febre). Na dúvida, jogue fora.",
+                        "Não consuma alimentos vencidos: podem causar intoxicação alimentar (vômito, diarreia, febre). Na dúvida, jogue fora.",
                         color = Sys.Red, fontWeight = FontWeight.Bold, fontSize = 13.sp
                     )
                     Spacer(Modifier.height(6.dp))
@@ -139,7 +139,7 @@ fun InventoryScreen() {
                             Text(expiryText(dd), color = expiryColor(dd), fontSize = 12.sp)
                         }
                         if (dd < 0) {
-                            SysButton("🗑 Jogar fora", color = Sys.Red, filled = true) { discarding = item }
+                            SysButton("Jogar fora", color = Sys.Red, filled = true) { discarding = item }
                         } else {
                             SysButton("Consumi 1", color = Sys.Green) { Game.consumeItem(item.id) }
                         }
@@ -179,7 +179,7 @@ fun InventoryScreen() {
 }
 
 private fun expiryText(days: Long): String = when {
-    days < 0 -> "☠ VENCIDO há ${-days} dia(s): não consuma"
+    days < 0 -> "VENCIDO há ${-days} dia(s): não consuma"
     days == 0L -> "⚠ Vence HOJE"
     days == 1L -> "⚠ Vence amanhã"
     days <= 3 -> "⚠ Vence em $days dias"
@@ -207,7 +207,7 @@ private fun DiscardDialog(item: Item, onDismiss: () -> Unit) {
             )
         },
         confirmButton = {
-            TextButton(onClick = { Game.discardItem(item.id); onDismiss() }) { Text("🗑 Jogar fora", color = Sys.Red) }
+            TextButton(onClick = { Game.discardItem(item.id); onDismiss() }) { Text("Jogar fora", color = Sys.Red) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar", color = Sys.Muted) } }
     )
@@ -265,9 +265,8 @@ private fun ItemSlot(item: Item, onDiscard: () -> Unit, onClick: () -> Unit) {
         Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(end = 12.dp)) {
             if (item.quantity > 1) Text("x${item.quantity}", color = Sys.Text, fontWeight = FontWeight.Bold)
             if (expired) {
-                Text(
-                    "🗑",
-                    fontSize = 20.sp,
+                SysIcon(
+                    "lixeira", color = Sys.Red, size = 26.dp, frame = false, label = "Jogar fora",
                     modifier = Modifier
                         .clip(RoundedCornerShape(4.dp))
                         .border(1.dp, Sys.Red, RoundedCornerShape(4.dp))
@@ -344,7 +343,7 @@ private fun ItemDialog(item: Item, onDismiss: () -> Unit, onDiscard: () -> Unit)
                     if (item.category == ItemCategory.ALIMENTOS) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             SysButton("Consumi 1", Modifier.weight(1f), color = Sys.Green) { Game.consumeItem(item.id); onDismiss() }
-                            SysButton("🗑 Jogar fora", Modifier.weight(1f), color = Sys.Red, filled = true) { onDiscard() }
+                            SysButton("Jogar fora", Modifier.weight(1f), color = Sys.Red, filled = true) { onDiscard() }
                         }
                         Spacer(Modifier.height(8.dp))
                     }

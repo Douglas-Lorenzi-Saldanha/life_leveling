@@ -5,7 +5,7 @@ import type { Item, ItemCategory, Reward } from '../game/models'
 import { ITEM_CATEGORIES, ITEM_INFO } from '../game/models'
 import { addDays, dayLabel, shortDateBr, todayIso } from '../game/dates'
 import { showMoney as money, parseMoney } from '../game/finance'
-import { Btn, Chip, Chips, Confirm, DateField, Dialog, Field, Hint, Panel, Stepper, useGame } from './components'
+import { Btn, Chip, Chips, Confirm, DateField, Dialog, Field, Hint, Panel, Stepper, SysIcon, useGame } from './components'
 
 // ------------------------------------------------------------------- estudos
 
@@ -102,9 +102,9 @@ export function InventoryScreen() {
             const days = D.daysToExpiry(i)!
             return (
               <div class="task">
-                <span>{days < 0 ? '☠' : '⚠'}</span>
+                <SysIcon name={days < 0 ? 'caveira' : 'alerta'} frame={false} size={22} color={days < 0 ? 'var(--red)' : 'var(--orange)'} />
                 <div class="grow"><div class={days < 0 ? 'red bold' : 'orange'}>{i.name}</div><div class="tiny muted">{days < 0 ? `VENCIDO há ${-days} dia(s). Não coma.` : days === 0 ? 'vence hoje' : `vence em ${days} dia(s)`}</div></div>
-                <Btn sm color="var(--red)" onClick={() => setDiscard(i)}>🗑 Jogar fora</Btn>
+                <Btn sm color="var(--red)" onClick={() => setDiscard(i)}>Jogar fora</Btn>
               </div>
             )
           })}
@@ -113,14 +113,16 @@ export function InventoryScreen() {
       <Panel title="INVENTÁRIO" right={`${d.items.length} itens · ${money(total)}`}>
         <Chips>
           <Chip label="Tudo" on={cat === null} onClick={() => setCat(null)} />
-          {ITEM_CATEGORIES.filter(c => d.items.some(i => i.category === c)).map(c => <Chip label={`${ITEM_INFO[c].glyph} ${ITEM_INFO[c].label}`} on={cat === c} onClick={() => setCat(c)} />)}
+          {ITEM_CATEGORIES.filter(c => d.items.some(i => i.category === c)).map(c => <Chip label={<><SysIcon name={ITEM_INFO[c].icon} frame={false} size={15} /> {ITEM_INFO[c].label}</>} on={cat === c} onClick={() => setCat(c)} />)}
         </Chips>
         <div class="slots">
           {items.map(i => {
             const days = D.daysToExpiry(i)
             return (
               <div class={`slot${days !== null && days < 0 ? ' bad' : days !== null && days <= 3 ? ' warn' : ''}`} onClick={() => setEditing(i)}>
-                <span class="g">{days !== null && days < 0 ? '☠' : ITEM_INFO[i.category].glyph}</span>
+                <span class="g">{days !== null && days < 0
+                  ? <SysIcon name="caveira" frame={false} size={26} color="var(--red)" label="Vencido" />
+                  : <SysIcon name={ITEM_INFO[i.category].icon} frame={false} size={26} color={days !== null && days <= 3 ? 'var(--orange)' : 'var(--blue)'} label={ITEM_INFO[i.category].label} />}</span>
                 <span class="n">{i.name}</span>
                 {i.quantity > 1 && <span class="q">x{i.quantity}</span>}
               </div>
@@ -133,7 +135,7 @@ export function InventoryScreen() {
         <Hint>Catalogar um item: +3 XP (até 10 por dia). Alimentos com validade ficam vermelhos quando vencem.</Hint>
       </Panel>
       {editing && <ItemDialog item={editing} onClose={() => setEditing(null)} onDiscard={() => { setDiscard(editing); setEditing(null) }} />}
-      {discard && <Confirm title="Jogar fora?" text={`${discard.name}${D.isExpired(discard) ? ' (vencido)' : ''} sai do inventário.`} okLabel="🗑 Jogar fora" danger onOk={() => D.discardItem(discard.id)} onClose={() => setDiscard(null)} />}
+      {discard && <Confirm title="Jogar fora?" text={`${discard.name}${D.isExpired(discard) ? ' (vencido)' : ''} sai do inventário.`} okLabel="Jogar fora" danger onOk={() => D.discardItem(discard.id)} onClose={() => setDiscard(null)} />}
     </div>
   )
 }
@@ -158,7 +160,7 @@ function ItemDialog(p: { item: Item; onClose: () => void; onDiscard: () => void 
         D.saveItem({ ...it, name: name.trim(), category, quantity, value: parseMoney(value) ?? 0, location: location.trim(), notes: notes.trim(), expiry }); p.onClose()
       }}>Salvar</Btn></>}>
       <Field label="Nome" value={name} onInput={setName} />
-      <Chips>{ITEM_CATEGORIES.map(c => <Chip label={`${ITEM_INFO[c].glyph} ${ITEM_INFO[c].label}`} on={category === c} onClick={() => setCategory(c)} />)}</Chips>
+      <Chips>{ITEM_CATEGORIES.map(c => <Chip label={<><SysIcon name={ITEM_INFO[c].icon} frame={false} size={15} /> {ITEM_INFO[c].label}</>} on={category === c} onClick={() => setCategory(c)} />)}</Chips>
       <Stepper label="Quantidade" value={quantity} min={1} max={999} onChange={setQuantity} />
       {(category === 'ALIMENTOS' || expiry) && <>
         <DateField key={key} label="Validade" iso={expiry} onChange={(iso, ok) => { setExpiry(iso); setExpiryOk(ok) }} />
@@ -172,7 +174,7 @@ function ItemDialog(p: { item: Item; onClose: () => void; onDiscard: () => void 
       <Field label="Anotação" value={notes} onInput={setNotes} />
       {!isNew && <div class="row">
         <div class="grow"><Btn full color="var(--green)" onClick={() => { D.consumeItem(it.id); p.onClose() }}>Consumi 1</Btn></div>
-        <div class="grow"><Btn full color="var(--red)" onClick={p.onDiscard}>🗑 Jogar fora</Btn></div>
+        <div class="grow"><Btn full color="var(--red)" onClick={p.onDiscard}>Jogar fora</Btn></div>
       </div>}
       {!isNew && <button class="link" onClick={() => setDel(true)}>Apagar do inventário (sem registrar)</button>}
       {del && <Confirm title="Apagar item?" text={it.name} danger okLabel="Apagar" onOk={() => { D.deleteItem(it.id); p.onClose() }} onClose={() => setDel(false)} />}

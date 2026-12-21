@@ -110,6 +110,8 @@ try {
   await shot('treino_registro')
   await tap('Concluir (+')
   log('mapa muscular')
+  await page.waitForTimeout(400)
+  await dismissLevelUp()
   await page.locator('.task', { hasText: 'Academia A' }).getByRole('button', { name: 'Editar' }).tap()
   await page.locator('.dialog .grow', { hasText: 'Supino reto' }).first().tap()
   await page.waitForTimeout(300)
@@ -163,7 +165,7 @@ try {
     if (mod === 'Inventário') {
       await page.locator('.slot', { hasText: 'Novo' }).tap()
       await fill('Nome', 'Iogurte')
-      await tap('🍎 Alimentos')
+      await tap('Alimentos')
       await fill('Validade', '01012020')
       await tap('Salvar', { exact: true })
     }

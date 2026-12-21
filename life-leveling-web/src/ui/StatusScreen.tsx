@@ -62,6 +62,10 @@ export function StatusScreen(p: { goTo: (tab: string) => void; open: (m: string)
           <span class="grow">💎 {d.crystals} cristais</span>
           <span>🛡 {d.streakShields}/{MAX_SHIELDS} escudo(s)</span>
         </div>
+        {(() => {
+          const today = d.xpByDate[G.today()] ?? 0
+          return <div class={`tiny ${today >= G.FATIGUE_FULL ? 'orange' : 'muted'}`}>XP de hoje: {today} · {today < G.FATIGUE_FULL ? `XP cheio até ${G.FATIGUE_FULL}` : 'cansaço: o XP rende menos até amanhã'}</div>
+        })()}
         <div class="cells">
           {STATS.map(s => (
             <div class="cell"><div class="k">{STAT_INFO[s].short}</div><div class="v">{pl.stats[s] ?? 1}</div></div>
