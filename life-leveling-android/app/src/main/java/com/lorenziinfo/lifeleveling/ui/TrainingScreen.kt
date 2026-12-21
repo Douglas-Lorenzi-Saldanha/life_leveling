@@ -449,6 +449,8 @@ private fun PlanEditorDialog(plan: WorkoutPlan, onDismiss: () -> Unit) {
                 }
                 if (!isNew) {
                     Spacer(Modifier.height(12.dp))
+                    SysButton("⧉ Duplicar treino", Modifier.fillMaxWidth()) { Game.duplicatePlan(plan.id); Game.notify("Treino duplicado."); onDismiss() }
+                    Spacer(Modifier.height(8.dp))
                     SysButton("Apagar treino", Modifier.fillMaxWidth(), color = Sys.Red) { confirmDelete = true }
                 }
             }

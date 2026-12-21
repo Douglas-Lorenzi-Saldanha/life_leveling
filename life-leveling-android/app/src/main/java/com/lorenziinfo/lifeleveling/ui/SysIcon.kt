@@ -34,8 +34,9 @@ fun SysIcon(name: String, modifier: Modifier = Modifier, color: Color = Sys.Text
         withTransform({ scale(k, k, pivot = androidx.compose.ui.geometry.Offset.Zero); translate(0f, 960f) }) {
             if (!hc && glow.alpha > 0f) {
                 // brilho: o mesmo desenho, mais grosso e transparente por trás
-                drawPath(path, glow.copy(alpha = 0.35f), style = Stroke(width = 60f, join = StrokeJoin.Round))
-                drawPath(path, glow.copy(alpha = 0.6f), style = Stroke(width = 24f, join = StrokeJoin.Round))
+                drawPath(path, glow.copy(alpha = 0.16f), style = Stroke(width = 130f, join = StrokeJoin.Round))
+                drawPath(path, glow.copy(alpha = 0.3f), style = Stroke(width = 72f, join = StrokeJoin.Round))
+                drawPath(path, glow.copy(alpha = 0.6f), style = Stroke(width = 32f, join = StrokeJoin.Round))
             }
             drawPath(path, color)
         }

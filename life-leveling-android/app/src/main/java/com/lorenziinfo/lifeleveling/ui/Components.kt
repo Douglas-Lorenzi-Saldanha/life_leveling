@@ -1,5 +1,7 @@
 package com.lorenziinfo.lifeleveling.ui
 
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.TextUnit
@@ -472,6 +474,21 @@ class DateMask : androidx.compose.ui.text.input.VisualTransformation {
 fun isoToDateDigits(iso: String): String =
     runCatching { java.time.LocalDate.parse(iso).let { "%02d%02d%04d".format(it.dayOfMonth, it.monthValue, it.year) } }.getOrDefault("")
 
+/** Limites para não bugar idade e altura (sugestão do William): nascimento de 01/01/1930 até hoje; altura de 54 a 280 cm. */
+val BIRTH_MIN: java.time.LocalDate = java.time.LocalDate.of(1930, 1, 1)
+const val HEIGHT_MIN = 54
+const val HEIGHT_MAX = 280
+
+/** Data de nascimento válida (entre 01/01/1930 e hoje), ou null. */
+fun birthDigitsToDate(digits: String): java.time.LocalDate? =
+    dateDigitsToDate(digits)?.takeIf { !it.isBefore(BIRTH_MIN) && !it.isAfter(java.time.LocalDate.now()) }
+
+/** Altura válida em cm (54 a 280), ou null. */
+fun parseHeight(text: String): Int? = text.toIntOrNull()?.takeIf { it in HEIGHT_MIN..HEIGHT_MAX }
+
+const val BIRTH_RANGE_MSG = "Use uma data entre 01/01/1930 e hoje"
+const val HEIGHT_RANGE_MSG = "Altura entre 54 e 280 cm"
+
 /** "25041991" -> data, ou null se incompleta/inválida. */
 fun dateDigitsToDate(digits: String): java.time.LocalDate? = runCatching {
     if (digits.length != 8) null
@@ -528,3 +545,34 @@ fun IconChip(icon: String, selected: Boolean, color: Color = Sys.Purple, onClick
             .clickable { Sfx.play(Sfx.Sound.CHECK, 0.6f); onClick() }
     ) { SysIcon(icon, size = 24.dp, glow = if (selected) color else Sys.Blue) }
 }
+
+
+/** Barra do Sistema em cápsula (como a barra de HP do anime): contorno claro com brilho e a barra interna brilhando. */
+@Composable
+fun SystemBar(value: Float, color: Color = Sys.Blue, modifier: Modifier = Modifier) {
+    val v = value.coerceIn(0f, 1f)
+    val hc = Game.data.settings.a11y.highContrast
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(14.dp)
+            .drawBehind {
+                if (!hc) drawRoundRect(color.copy(alpha = 0.25f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 6f))
+            }
+            .border(1.5.dp, Sys.Text.copy(alpha = 0.85f), RoundedCornerShape(50))
+            .padding(3.dp)
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth(v)
+                .fillMaxHeight()
+                .drawBehind {
+                    if (!hc) drawRoundRect(color.copy(alpha = 0.45f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 8f))
+                }
+                .clip(RoundedCornerShape(50))
+                .background(Brush.horizontalGradient(listOf(color, lerpColor(color, Color.White, 0.55f))))
+        )
+    }
+}
+
+private fun lerpColor(a: Color, b: Color, t: Float) = Color(a.red + (b.red - a.red) * t, a.green + (b.green - a.green) * t, a.blue + (b.blue - a.blue) * t, 1f)

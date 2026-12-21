@@ -112,7 +112,10 @@ fun Game.calorieTarget(): Int? {
 
 fun Game.kcalToday(): Int = data.meals.filter { it.date == today() }.sumOf { it.kcal }
 
-fun Game.saveDietProfile(p: DietProfile) = update { d -> d.copy(dietProfile = p) }
+fun Game.saveDietProfile(p: DietProfile) = update { d ->
+    // altura fora de 54 a 280 cm não é aceita (evita IMC e calorias absurdos)
+    d.copy(dietProfile = p.copy(heightCm = p.heightCm.takeIf { it in 54..280 } ?: 0))
+}
 
 fun Game.saveFood(name: String, kcal: Int, protein: Int = 0) = update { d ->
     if (name.isBlank() || d.savedFoods.any { it.name.equals(name.trim(), true) }) d

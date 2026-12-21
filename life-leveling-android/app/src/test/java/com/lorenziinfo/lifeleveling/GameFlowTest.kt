@@ -1017,4 +1017,62 @@ class GameFlowTest {
         assertNull(Transfer.decode(s.frames, "ZZZ999"))
         assertNull(Transfer.decode(s.frames.drop(1), "ABC234"))
     }
+
+    // ------------------------------------------ dias da semana, datas e duplicar
+
+    @Test
+    fun diariaSoEmAlgunsDiasNaoContaNosOutros() {
+        start(base())
+        val hoje = LocalDate.now().dayOfWeek.value
+        val outro = if (hoje == 7) 1 else hoje + 1
+        Game.addQuest("Levar o lixo", Stat.DISCIPLINA, Difficulty.E, true, weekdays = listOf(outro))
+        val lixo = d.quests.last()
+        assertTrue(!Game.activeOn(lixo))
+        assertTrue(Game.dailyToday().none { it.id == lixo.id })
+        assertTrue(Game.activeOn(lixo, LocalDate.now().plusDays(1)))
+        // todos os dias marcados = todo dia (lista vazia)
+        Game.addQuest("Beber água", Stat.VITALIDADE, Difficulty.E, true, weekdays = (1..7).toList())
+        assertTrue(d.quests.last().weekdays.isEmpty())
+    }
+
+    @Test
+    fun questComDataFicaAgendadaEDepoisAtrasada() {
+        start(base())
+        val amanha = LocalDate.now().plusDays(1).toString()
+        val ontem = LocalDate.now().minusDays(1).toString()
+        Game.addQuest("Pagar boleto", Stat.DISCIPLINA, Difficulty.D, false, dueDate = amanha)
+        Game.addQuest("Levar o carro", Stat.DISCIPLINA, Difficulty.D, false, dueDate = ontem)
+        assertTrue(Game.isScheduled(d.quests[d.quests.size - 2]))
+        assertTrue(Game.isLate(d.quests.last()))
+        // diária não guarda data
+        Game.addQuest("Diária", Stat.DISCIPLINA, Difficulty.D, true, dueDate = amanha)
+        assertNull(d.quests.last().dueDate)
+    }
+
+    @Test
+    fun limpezaEmDiasFixosDaSemana() {
+        val terca = LocalDate.of(2026, 12, 22) // terça-feira
+        assertEquals(0, Game.weekdayDueIn(listOf(2, 5), null, terca))
+        assertEquals(3, Game.weekdayDueIn(listOf(2, 5), terca.toString(), terca))
+        // quarta sem ter feito na terça: venceu há 1 dia
+        assertEquals(-1, Game.weekdayDueIn(listOf(2, 5), "2026-12-18", terca.plusDays(1)))
+    }
+
+    @Test
+    fun duplicarTarefasObjetivosTreinosERecompensas() {
+        start(base())
+        Game.addCleanTask("Cozinha", "Lavar louça", 1)
+        val t = d.cleanTasks.last()
+        Game.duplicateCleanTask(t.id)
+        assertEquals(2, d.cleanTasks.count { it.title == "Lavar louça" })
+        Game.addGoal("Ler 12 livros", Stat.INTELIGENCIA, 12.0, "livros", null)
+        Game.duplicateGoal(d.goals.last().id)
+        assertEquals(2, d.goals.count { it.title == "Ler 12 livros" })
+        val plans = d.plans.size
+        Game.duplicatePlan(d.plans.first().id)
+        assertEquals(plans + 1, d.plans.size)
+        val rewards = d.rewards.size
+        Game.duplicateReward(d.rewards.first().id)
+        assertEquals(rewards + 1, d.rewards.size)
+    }
 }

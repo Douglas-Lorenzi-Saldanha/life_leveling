@@ -1,5 +1,6 @@
 package com.lorenziinfo.lifeleveling.ui
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import com.lorenziinfo.lifeleveling.data.maskMoney
 import androidx.compose.foundation.layout.Arrangement
@@ -101,21 +102,30 @@ fun StatusScreen() {
                 }
             }
             Spacer(Modifier.height(10.dp))
-            // HP
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SysIcon("hp", size = 18.dp, glow = Sys.Red)
-                Text("HP", color = Sys.Red, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, modifier = Modifier.width(32.dp))
-                ProgressBar(d.hp / Game.MAX_HP.toFloat(), color = if (d.hp > 30) Sys.Red else Sys.Orange, modifier = Modifier.weight(1f))
-                Text(" ${d.hp}/${Game.MAX_HP}", color = Sys.Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
-            }
-            Spacer(Modifier.height(6.dp))
+            // Barras de HP e XP no estilo da janela de status do anime
             val need = Game.xpToNext(p.level)
-            ProgressBar(p.xp.toFloat() / need)
-            Text(
-                "XP ${p.xp} / $need  ·  total ${p.totalXp}",
-                color = Sys.Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace,
-                modifier = Modifier.padding(top = 4.dp)
-            )
+            val xpToday = d.xpByDate[Game.today()] ?: 0
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, Sys.Text.copy(alpha = 0.35f), RoundedCornerShape(2.dp))
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                StatusBarRow("hp", "HP", d.hp / Game.MAX_HP.toFloat(), "${d.hp}/${Game.MAX_HP}", if (d.hp > 30) Sys.Red else Sys.Orange)
+                Spacer(Modifier.height(8.dp))
+                StatusBarRow("xp", "XP", p.xp.toFloat() / need, "${p.xp}/$need", Sys.Blue)
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+                    Text("total ${p.totalXp}", color = Sys.Muted, fontSize = 11.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
+                    SysIcon("cansaco", size = 18.dp)
+                    Spacer(Modifier.width(4.dp))
+                    Text("CANSAÇO: ", color = Sys.Text, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        "${(xpToday * 100 / Game.FATIGUE_HALF).coerceAtMost(100)}%",
+                        color = if (xpToday >= Game.FATIGUE_FULL) Sys.Orange else Sys.Text, fontSize = 13.sp, fontWeight = FontWeight.Black,
+                        style = glow(Sys.Blue)
+                    )
+                }
+            }
             Row(Modifier.padding(top = 6.dp)) {
                 IconText("cristal", "${d.crystals} cristais", Sys.Purple, Modifier.weight(1f))
                 IconText("escudo", "${d.streakShields} escudo(s)", Sys.Blue)
@@ -185,7 +195,7 @@ fun StatusScreen() {
         }
 
         // ---------------------------------------------- missão diária
-        val daily = d.quests.filter { it.daily }
+        val daily = Game.dailyToday(d)
         val doneDaily = daily.count { Game.isDone(it) }
         SystemPanel(title = "MISSÃO DIÁRIA", accent = if (doneDaily == daily.size && daily.isNotEmpty()) Sys.Green else Sys.Blue) {
             Text("$doneDaily de ${daily.size} concluídas hoje", color = Sys.Text)
@@ -416,6 +426,23 @@ private fun ConsistencyHeatmap() {
                 size = androidx.compose.ui.geometry.Size(cell, cell),
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx())
             )
+        }
+    }
+}
+
+
+/** Linha de barra (HP/XP): ícone e sigla à esquerda, barra em cápsula com brilho e o valor embaixo à direita. */
+@Composable
+private fun StatusBarRow(icon: String, label: String, value: Float, text: String, color: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(38.dp)) {
+            SysIcon(icon, size = 20.dp, glow = color)
+            Text(label, color = Sys.Text, fontSize = 11.sp, fontWeight = FontWeight.Black, style = glow(color))
+        }
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            SystemBar(value, color)
+            Text(text, color = Sys.Text, fontSize = 10.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.align(Alignment.End).padding(top = 2.dp))
         }
     }
 }

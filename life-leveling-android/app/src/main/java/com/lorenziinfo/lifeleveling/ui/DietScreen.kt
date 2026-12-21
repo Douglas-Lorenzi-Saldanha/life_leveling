@@ -596,7 +596,7 @@ private fun DietProfileDialog(profile: DietProfile, onDismiss: () -> Unit) {
     var addExercise by remember { mutableStateOf(profile.addExerciseKcal) }
     var stepGoal by remember { mutableStateOf(profile.stepGoal) }
 
-    val parsedBirth = dateDigitsToDate(birth)
+    val parsedBirth = birthDigitsToDate(birth)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -615,12 +615,15 @@ private fun DietProfileDialog(profile: DietProfile, onDismiss: () -> Unit) {
                     visualTransformation = DateMask(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     isError = birth.length == 8 && parsedBirth == null,
+                    supportingText = { if (birth.length == 8 && parsedBirth == null) Text(BIRTH_RANGE_MSG) },
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     height, { v -> height = v.filter { it.isDigit() }.take(3) },
                     label = { Text("Altura (cm)") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    isError = height.isNotEmpty() && parseHeight(height) == null,
+                    supportingText = { if (height.isNotEmpty() && parseHeight(height) == null) Text(HEIGHT_RANGE_MSG) },
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(8.dp))
@@ -656,7 +659,7 @@ private fun DietProfileDialog(profile: DietProfile, onDismiss: () -> Unit) {
                     DietProfile(
                         sex = sex,
                         birthDate = parsedBirth?.toString() ?: "",
-                        heightCm = height.toIntOrNull() ?: 0,
+                        heightCm = parseHeight(height) ?: 0,
                         activity = activity,
                         goal = goal,
                         addExerciseKcal = addExercise,

@@ -131,6 +131,8 @@ private fun RewardDialog(r: Reward, onDismiss: () -> Unit) {
                 SectionHint("Referência: um dia bom de missões rende uns 40 a 60 cristais.")
                 if (!isNew) {
                     Spacer(Modifier.height(8.dp))
+                    SysButton("⧉ Duplicar recompensa", Modifier.fillMaxWidth()) { Game.duplicateReward(r.id); onDismiss() }
+                    Spacer(Modifier.height(8.dp))
                     SysButton("Apagar recompensa", Modifier.fillMaxWidth(), color = Sys.Red) { Game.deleteReward(r.id); onDismiss() }
                 }
             }

@@ -1,5 +1,7 @@
 package com.lorenziinfo.lifeleveling.ui
 
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -43,9 +45,12 @@ fun QuestsScreen(onOpenTimer: () -> Unit) {
     var newHabit by remember { mutableStateOf(false) }
     var editHabits by remember { mutableStateOf(false) }
 
-    val daily = d.quests.filter { it.daily }
+    val daily = Game.dailyToday(d)
+    // diárias de outros dias da semana (ex.: lixo só terça e sexta)
+    val otherDays = d.quests.filter { it.daily && !Game.activeOn(it) }
     val penalties = d.quests.filter { it.penalty && !Game.isDone(it) }
-    val pending = d.quests.filter { !it.daily && !it.penalty && !Game.isDone(it) }
+    val pending = d.quests.filter { !it.daily && !it.penalty && !Game.isDone(it) && !Game.isScheduled(it) }.sortedBy { it.dueDate ?: "9999" }
+    val scheduled = d.quests.filter { Game.isScheduled(it) }.sortedBy { it.dueDate }
     val finished = d.quests.filter { !it.daily && Game.isDone(it) }
     val dailyDone = daily.count { Game.isDone(it) }
     val clearedToday = d.lastDailyClear == Game.today()
@@ -81,6 +86,16 @@ fun QuestsScreen(onOpenTimer: () -> Unit) {
             daily.forEach { q ->
                 QuestRow(q, short = true) { options = q }
             }
+            if (otherDays.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Text("Em outros dias da semana:", color = Sys.Muted, fontSize = 12.sp)
+                otherDays.forEach { q ->
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { options = q }.padding(vertical = 3.dp)) {
+                        Text(q.title, color = Sys.Muted, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                        Text(Game.weekdaysLabel(q.weekdays), color = Sys.Blue, fontSize = 12.sp)
+                    }
+                }
+            }
             Spacer(Modifier.height(6.dp))
             if (clearedToday) {
                 Text("Missão concluída! Volte amanhã.", color = Sys.Green, fontWeight = FontWeight.Bold)
@@ -97,6 +112,16 @@ fun QuestsScreen(onOpenTimer: () -> Unit) {
             if (pending.isEmpty()) SectionHint("Nenhuma quest ativa. Crie uma abaixo.")
             pending.forEach { q ->
                 QuestRow(q, short = false) { options = q }
+            }
+            if (scheduled.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text("Agendadas", color = Sys.Muted, fontSize = 12.sp)
+                scheduled.forEach { q ->
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { options = q }.padding(vertical = 3.dp)) {
+                        Text(q.title, color = Sys.Muted, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                        Text(fmtDayBr(q.dueDate!!), color = Sys.Gold, fontSize = 12.sp)
+                    }
+                }
             }
             if (finished.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
@@ -189,7 +214,9 @@ fun QuestsScreen(onOpenTimer: () -> Unit) {
 @Composable
 private fun QuestRow(q: Quest, short: Boolean, onMore: () -> Unit) {
     val count = Game.questCount(q)
-    val base = if (short) "${q.stat.short} · Rank ${q.difficulty.label}" else "${q.stat.label} · Rank ${q.difficulty.label}"
+    var base = if (short) "${q.stat.short} · Rank ${q.difficulty.label}" else "${q.stat.label} · Rank ${q.difficulty.label}"
+    if (q.daily && q.weekdays.isNotEmpty()) base += " · " + Game.weekdaysLabel(q.weekdays)
+    if (!q.daily && q.dueDate != null) base += if (Game.isLate(q)) " · ATRASADA (${fmtDayBr(q.dueDate)})" else " · para ${fmtDayBr(q.dueDate)}"
     TaskRow(
         title = if (q.times > 1) "${q.title}  ($count/${q.times})" else q.title,
         subtitle = if (q.times > 1) "$base · toque a cada vez" else base,
@@ -213,6 +240,10 @@ private fun QuestDialog(quest: Quest?, onDismiss: () -> Unit) {
     var daily by remember { mutableStateOf(quest?.daily ?: false) }
     var times by remember { mutableStateOf(quest?.times ?: 1) }
     var templates by remember { mutableStateOf(false) }
+    var weekdays by remember { mutableStateOf(quest?.weekdays?.toSet() ?: emptySet()) }
+    var due by remember { mutableStateOf(quest?.dueDate?.let { isoToDateDigits(it) } ?: "") }
+    val dueDate = dateDigitsToDate(due)
+    val dueOk = due.isEmpty() || dueDate != null
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -259,15 +290,38 @@ private fun QuestDialog(quest: Quest?, onDismiss: () -> Unit) {
                         }
                         SysSwitch(checked = daily, onCheckedChange = { daily = it })
                     }
+                    if (daily) {
+                        Spacer(Modifier.height(6.dp))
+                        Text("Dias da semana (nenhum marcado = todo dia)", color = Sys.Muted, fontSize = 12.sp)
+                        FlowChips {
+                            Game.WEEKDAY_SHORT.forEachIndexed { i, w ->
+                                Chip(w, (i + 1) in weekdays) { weekdays = if ((i + 1) in weekdays) weekdays - (i + 1) else weekdays + (i + 1) }
+                            }
+                        }
+                        Text("Ex.: levar o lixo só na terça e na sexta. Nos outros dias ela não conta na Missão Diária.", color = Sys.Muted, fontSize = 12.sp)
+                    } else {
+                        Spacer(Modifier.height(6.dp))
+                        OutlinedTextField(
+                            value = due, onValueChange = { due = it.filter(Char::isDigit).take(8) },
+                            label = { Text("Para o dia (opcional) dd/mm/aaaa") }, singleLine = true,
+                            visualTransformation = DateMask(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            isError = !dueOk && due.length == 8,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Text("Com data, a quest fica em \"Agendadas\" e só aparece a partir desse dia.", color = Sys.Muted, fontSize = 12.sp)
+                    }
                 }
             }
         },
         confirmButton = {
             TextButton(
-                enabled = title.isNotBlank(),
+                enabled = title.isNotBlank() && dueOk,
                 onClick = {
-                    if (quest == null) Game.addQuest(title, stat, difficulty, daily, times)
-                    else Game.editQuest(quest.copy(title = title, stat = stat, difficulty = difficulty, daily = daily, times = times))
+                    val days = weekdays.toList()
+                    val dueIso = if (daily) null else dueDate?.toString()
+                    if (quest == null) Game.addQuest(title, stat, difficulty, daily, times, days, dueIso)
+                    else Game.editQuest(quest.copy(title = title, stat = stat, difficulty = difficulty, daily = daily, times = times, weekdays = days, dueDate = dueIso))
                     onDismiss()
                 }
             ) { Text(if (quest == null) "Criar" else "Salvar", color = Sys.Blue) }
@@ -348,3 +402,7 @@ private fun NewHabitDialog(onDismiss: () -> Unit) {
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar", color = Sys.Muted) } }
     )
 }
+
+
+/** "2026-12-25" -> "25/12". */
+fun fmtDayBr(iso: String): String = runCatching { java.time.LocalDate.parse(iso).let { "%02d/%02d".format(it.dayOfMonth, it.monthValue) } }.getOrDefault(iso)

@@ -37,6 +37,8 @@ fun CleaningScreen(onOpenTimer: () -> Unit) {
     val d = Game.data
     var creating by remember { mutableStateOf(false) }
     var toDelete by remember { mutableStateOf<CleanTask?>(null) }
+    var cleanOptions by remember { mutableStateOf<CleanTask?>(null) }
+    var editingClean by remember { mutableStateOf<CleanTask?>(null) }
     var quick by remember { mutableStateOf(false) }
 
     fun openTimerFor(label: String) {
@@ -118,7 +120,8 @@ fun CleaningScreen(onOpenTimer: () -> Unit) {
                         done = t.lastDone == Game.today(),
                         badge = "+${Game.previewCleanXp(t)} XP",
                         onCheck = { Game.completeClean(t.id) },
-                        onDelete = { toDelete = t }
+                        onDelete = { cleanOptions = t },
+                        actionIcon = "⋯"
                     )
                 }
             }
@@ -171,6 +174,25 @@ fun CleaningScreen(onOpenTimer: () -> Unit) {
         )
     }
 
+    cleanOptions?.let { t ->
+        AlertDialog(
+            onDismissRequest = { cleanOptions = null },
+            containerColor = Sys.PanelDark,
+            title = { Text(t.title, color = Sys.Blue) },
+            text = {
+                Column {
+                    SysButton("Editar", Modifier.fillMaxWidth()) { editingClean = t; cleanOptions = null }
+                    Spacer(Modifier.height(8.dp))
+                    SysButton("⧉ Duplicar", Modifier.fillMaxWidth()) { Game.duplicateCleanTask(t.id); Game.notify("Tarefa duplicada."); cleanOptions = null }
+                    Spacer(Modifier.height(8.dp))
+                    SysButton("Apagar", Modifier.fillMaxWidth(), color = Sys.Red) { toDelete = t; cleanOptions = null }
+                }
+            },
+            confirmButton = { TextButton(onClick = { cleanOptions = null }) { Text("Fechar", color = Sys.Muted) } }
+        )
+    }
+    editingClean?.let { t -> NewCleanTaskDialog(onDismiss = { editingClean = null }, task = t) }
+
     toDelete?.let { t ->
         AlertDialog(
             onDismissRequest = { toDelete = null },
@@ -184,7 +206,7 @@ fun CleaningScreen(onOpenTimer: () -> Unit) {
 }
 
 private fun taskStatus(t: CleanTask): Pair<String, Color> {
-    val every = if (t.everyDays == 1) "todo dia" else "a cada ${t.everyDays} dias"
+    val every = if (t.weekdays.isNotEmpty()) Game.weekdaysLabel(t.weekdays) else if (t.everyDays == 1) "todo dia" else "a cada ${t.everyDays} dias"
     if (t.lastDone == Game.today()) return "Feita hoje · $every" to Sys.Green
     val due = Game.dueIn(t) ?: return "Nunca feita · $every" to Sys.Red
     return when {
@@ -195,12 +217,13 @@ private fun taskStatus(t: CleanTask): Pair<String, Color> {
 }
 
 @Composable
-private fun NewCleanTaskDialog(onDismiss: () -> Unit) {
+private fun NewCleanTaskDialog(onDismiss: () -> Unit, task: CleanTask? = null) {
     val existingRooms = (Defaults.rooms + Game.data.cleanTasks.map { it.room }).distinct()
-    var room by remember { mutableStateOf(existingRooms.first()) }
+    var room by remember { mutableStateOf(task?.room ?: existingRooms.first()) }
     var customRoom by remember { mutableStateOf("") }
-    var title by remember { mutableStateOf("") }
-    var every by remember { mutableStateOf(7) }
+    var title by remember { mutableStateOf(task?.title ?: "") }
+    var every by remember { mutableStateOf(task?.everyDays ?: 7) }
+    var weekdays by remember { mutableStateOf(task?.weekdays?.toSet() ?: emptySet()) }
     var templates by remember { mutableStateOf(false) }
     if (templates) {
         CleanTemplatesDialog(onDismiss = { templates = false; onDismiss() })
@@ -210,11 +233,13 @@ private fun NewCleanTaskDialog(onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Sys.PanelDark,
-        title = { Text("Nova tarefa", color = Sys.Blue) },
+        title = { Text(if (task == null) "Nova tarefa" else "Editar tarefa", color = Sys.Blue) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                SysButton("📦 Modelos prontos", Modifier.fillMaxWidth(), color = Sys.Gold) { templates = true }
-                Spacer(Modifier.height(10.dp))
+                if (task == null) {
+                    SysButton("📦 Modelos prontos", Modifier.fillMaxWidth(), color = Sys.Gold) { templates = true }
+                    Spacer(Modifier.height(10.dp))
+                }
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
@@ -235,17 +260,28 @@ private fun NewCleanTaskDialog(onDismiss: () -> Unit) {
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(12.dp))
-                Stepper("Repetir a cada", every, if (every == 1) "dia" else "dias", min = 1, max = 90) { every = it }
+                Text("Dias fixos da semana (opcional)", color = Sys.Muted, fontSize = 12.sp)
+                FlowChips {
+                    Game.WEEKDAY_SHORT.forEachIndexed { i, w ->
+                        Chip(w, (i + 1) in weekdays) { weekdays = if ((i + 1) in weekdays) weekdays - (i + 1) else weekdays + (i + 1) }
+                    }
+                }
+                if (weekdays.isEmpty()) {
+                    Stepper("Repetir a cada", every, if (every == 1) "dia" else "dias", min = 1, max = 90) { every = it }
+                } else {
+                    Text("Vence em: ${Game.weekdaysLabel(weekdays.toList())} (ex.: lixo na terça e sexta).", color = Sys.Muted, fontSize = 12.sp)
+                }
             }
         },
         confirmButton = {
             TextButton(
                 enabled = title.isNotBlank(),
                 onClick = {
-                    Game.addCleanTask(customRoom.ifBlank { room }, title, every)
+                    if (task == null) Game.addCleanTask(customRoom.ifBlank { room }, title, every, weekdays.toList())
+                    else Game.editCleanTask(task.copy(room = customRoom.ifBlank { room }, title = title, everyDays = every, weekdays = weekdays.toList()))
                     onDismiss()
                 }
-            ) { Text("Criar", color = Sys.Blue) }
+            ) { Text(if (task == null) "Criar" else "Salvar", color = Sys.Blue) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar", color = Sys.Muted) } }
     )

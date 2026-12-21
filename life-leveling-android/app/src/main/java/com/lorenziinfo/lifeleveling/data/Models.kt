@@ -52,7 +52,11 @@ data class Quest(
     /** Quantas vezes já foi feita (no dia, se for diária). */
     val doneCount: Int = 0,
     /** Dia do contador acima (para zerar as diárias no dia seguinte). */
-    val countDate: String? = null
+    val countDate: String? = null,
+    /** Diária só em alguns dias da semana (1 = segunda ... 7 = domingo). Vazio = todo dia. */
+    val weekdays: List<Int> = emptyList(),
+    /** Quest única marcada para um dia (yyyy-MM-dd): só aparece a partir dessa data. */
+    val dueDate: String? = null
 )
 
 /** Objetivo de longo prazo: uma meta com número (ex.: ler 12 livros, guardar R$ 5.000). */
@@ -152,7 +156,9 @@ data class CleanTask(
     val title: String,
     /** A cada quantos dias a tarefa vence. */
     val everyDays: Int,
-    val lastDone: String? = null
+    val lastDone: String? = null,
+    /** Em vez de "a cada X dias": dias fixos da semana (1 = segunda ... 7 = domingo), ex.: lixo na terça e sexta. */
+    val weekdays: List<Int> = emptyList()
 )
 
 @Serializable

@@ -45,7 +45,7 @@ class LevelWidget : AppWidgetProvider() {
             val d = Game.data
             val p = d.player
             val theme = AppTheme.from(Game.effectiveTheme())
-            val daily = d.quests.filter { it.daily }
+            val daily = Game.dailyToday(d)
             val done = daily.count { Game.isDone(it) }
             val penalties = d.quests.count { it.penalty && it.lastDone == null }
 

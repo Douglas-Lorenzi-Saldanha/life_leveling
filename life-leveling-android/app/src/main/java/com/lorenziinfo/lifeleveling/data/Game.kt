@@ -354,7 +354,8 @@ object Game {
         if (d0.lastDayChecked == t) return d0
         var d = d0
         run {
-            val hasDaily = d.quests.any { it.daily }
+            // Ontem tinha Missão Diária? (diárias só de alguns dias da semana podem deixar um dia livre)
+            val hasDaily = dailyToday(d, now.minusDays(1)).isNotEmpty()
             if (d.lastDayChecked.isNotEmpty() && hasDaily) {
                 val yesterday = now.minusDays(1).toString()
                 val clearedYesterday = d.lastDailyClear == yesterday || d.lastDailyClear == t
@@ -566,6 +567,27 @@ object Game {
     fun isDone(q: Quest): Boolean =
         if (q.daily) q.lastDone == today() else q.lastDone != null
 
+    /** A diária vale neste dia? (diárias com dias da semana só contam nesses dias) */
+    fun activeOn(q: Quest, date: LocalDate = LocalDate.now()): Boolean =
+        q.daily && (q.weekdays.isEmpty() || date.dayOfWeek.value in q.weekdays)
+
+    /** Diárias que fazem parte da Missão Diária de hoje (ou de [date]). */
+    fun dailyToday(d: GameData = data, date: LocalDate = LocalDate.now()): List<Quest> = d.quests.filter { activeOn(it, date) }
+
+    /** Quest única agendada para depois de hoje. */
+    fun isScheduled(q: Quest): Boolean = !q.daily && q.dueDate != null && q.dueDate > today()
+
+    /** Quest única com data que já passou e ainda não foi feita. */
+    fun isLate(q: Quest): Boolean = !q.daily && q.lastDone == null && q.dueDate != null && q.dueDate < today()
+
+    val WEEKDAY_SHORT = listOf("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom")
+    fun weekdaysLabel(days: List<Int>): String = when {
+        days.isEmpty() || days.size == 7 -> "todo dia"
+        days.sorted() == listOf(1, 2, 3, 4, 5) -> "seg a sex"
+        days.sorted() == listOf(6, 7) -> "fim de semana"
+        else -> days.sorted().joinToString(", ") { WEEKDAY_SHORT[it - 1].lowercase() }
+    }
+
     /** Quantas vezes a quest já foi feita (para quests que repetem, como "encher a garrafa 4x"). */
     fun questCount(q: Quest): Int = when {
         isDone(q) -> q.times.coerceAtLeast(1)
@@ -585,7 +607,7 @@ object Game {
         d = gainXp(d, q.difficulty.xp, q.stat, if (q.times > 1) "Quest: ${q.title} ($count/${q.times})" else "Quest: ${q.title}")
         if (!finished) return@act d
 
-        val daily = d.quests.filter { it.daily }
+        val daily = dailyToday(d)
         if (q.daily && daily.isNotEmpty() && daily.all { it.lastDone == t } && d.lastDailyClear != t) {
             val streak = d.player.streak + 1
             d = d.copy(
@@ -604,15 +626,25 @@ object Game {
         d
     }
 
-    fun addQuest(title: String, stat: Stat, difficulty: Difficulty, daily: Boolean, times: Int = 1) = update { d ->
+    fun addQuest(
+        title: String, stat: Stat, difficulty: Difficulty, daily: Boolean, times: Int = 1,
+        weekdays: List<Int> = emptyList(), dueDate: String? = null
+    ) = update { d ->
         if (title.isBlank()) return@update d
-        d.copy(quests = d.quests + Quest(nextId(), title.trim(), stat, difficulty, daily, times = times.coerceIn(1, 20)))
+        d.copy(quests = d.quests + Quest(
+            nextId(), title.trim(), stat, difficulty, daily, times = times.coerceIn(1, 20),
+            weekdays = if (daily) weekdays.filter { it in 1..7 }.distinct().sorted().takeIf { it.size < 7 } ?: emptyList() else emptyList(),
+            dueDate = if (daily) null else dueDate
+        ))
     }
 
     /** Corrige uma quest (nome, atributo, dificuldade, repetições). O progresso de hoje é mantido. */
     fun editQuest(q: Quest) = update { d ->
         if (q.title.isBlank()) return@update d
-        d.copy(quests = d.quests.map { if (it.id == q.id) q.copy(title = q.title.trim(), times = q.times.coerceIn(1, 20)) else it })
+        val days = if (q.daily) q.weekdays.filter { it in 1..7 }.distinct().sorted().takeIf { it.size < 7 } ?: emptyList() else emptyList()
+        d.copy(quests = d.quests.map {
+            if (it.id == q.id) q.copy(title = q.title.trim(), times = q.times.coerceIn(1, 20), weekdays = days, dueDate = if (q.daily) null else q.dueDate) else it
+        })
     }
 
     /** Cria uma cópia da quest logo abaixo da original, ainda não feita. */
@@ -670,7 +702,21 @@ object Game {
         task.lastDone?.let { s -> runCatching { ChronoUnit.DAYS.between(LocalDate.parse(s), LocalDate.now()).toInt() }.getOrNull() }
 
     /** Quantos dias faltam para vencer (negativo = vencida há X dias). null = nunca feita. */
-    fun dueIn(task: CleanTask): Int? = daysSince(task)?.let { task.everyDays - it }
+    fun dueIn(task: CleanTask): Int? {
+        if (task.weekdays.isNotEmpty()) return weekdayDueIn(task.weekdays, task.lastDone, LocalDate.now())
+        return daysSince(task)?.let { task.everyDays - it }
+    }
+
+    /**
+     * Tarefa com dias fixos da semana: 0 = é hoje; negativo = um dia marcado passou sem fazer;
+     * positivo = faltam X dias para o próximo dia marcado.
+     */
+    fun weekdayDueIn(days: List<Int>, lastDone: String?, today: LocalDate): Int {
+        val last = (0..6).map { today.minusDays(it.toLong()) }.first { it.dayOfWeek.value in days }
+        val done = lastDone?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        if (done == null || done < last) return -ChronoUnit.DAYS.between(last, today).toInt()
+        return (1..7).first { today.plusDays(it.toLong()).dayOfWeek.value in days }
+    }
 
     fun isOverdue(task: CleanTask): Boolean = (dueIn(task) ?: 0) <= 0 && task.lastDone != today()
 
@@ -689,9 +735,43 @@ object Game {
         gainXp(d, cleanXp(task), Stat.DISCIPLINA, "Limpeza: ${task.title}")
     }
 
-    fun addCleanTask(room: String, title: String, everyDays: Int) = update { d ->
+    fun addCleanTask(room: String, title: String, everyDays: Int, weekdays: List<Int> = emptyList()) = update { d ->
         if (title.isBlank() || room.isBlank()) return@update d
-        d.copy(cleanTasks = d.cleanTasks + CleanTask(nextId(), room.trim(), title.trim(), everyDays.coerceAtLeast(1)))
+        d.copy(cleanTasks = d.cleanTasks + CleanTask(nextId(), room.trim(), title.trim(), everyDays.coerceAtLeast(1), weekdays = cleanDays(weekdays)))
+    }
+
+    private fun cleanDays(days: List<Int>) = days.filter { it in 1..7 }.distinct().sorted()
+
+    /** Corrige uma tarefa de limpeza (nome, cômodo, frequência ou dias da semana). */
+    fun editCleanTask(t: CleanTask) = update { d ->
+        if (t.title.isBlank() || t.room.isBlank()) return@update d
+        d.copy(cleanTasks = d.cleanTasks.map {
+            if (it.id == t.id) t.copy(title = t.title.trim(), room = t.room.trim(), everyDays = t.everyDays.coerceAtLeast(1), weekdays = cleanDays(t.weekdays)) else it
+        })
+    }
+
+    fun duplicateCleanTask(id: Long) = update { d ->
+        val i = d.cleanTasks.indexOfFirst { it.id == id }
+        if (i < 0) return@update d
+        d.copy(cleanTasks = d.cleanTasks.toMutableList().apply { add(i + 1, d.cleanTasks[i].copy(id = nextId(), lastDone = null)) })
+    }
+
+    fun duplicateGoal(id: Long) = update { d ->
+        val i = d.goals.indexOfFirst { it.id == id }
+        if (i < 0) return@update d
+        d.copy(goals = d.goals.toMutableList().apply { add(i + 1, d.goals[i].copy(id = nextId(), current = 0.0, milestones = 0, doneOn = null)) })
+    }
+
+    fun duplicatePlan(id: Long) = update { d ->
+        val i = d.plans.indexOfFirst { it.id == id }
+        if (i < 0) return@update d
+        d.copy(plans = d.plans.toMutableList().apply { add(i + 1, d.plans[i].copy(id = nextId(), name = d.plans[i].name + " (cópia)")) })
+    }
+
+    fun duplicateReward(id: Long) = update { d ->
+        val i = d.rewards.indexOfFirst { it.id == id }
+        if (i < 0) return@update d
+        d.copy(rewards = d.rewards.toMutableList().apply { add(i + 1, d.rewards[i].copy(id = nextId())) })
     }
 
     fun deleteCleanTask(id: Long) = update { d -> d.copy(cleanTasks = d.cleanTasks.filterNot { it.id == id }) }
@@ -1101,7 +1181,7 @@ object Game {
     /** Texto do lembrete diário, ou null se não há nada pendente. */
     fun reminderText(): String? {
         checkNewDay()
-        val daily = data.quests.filter { it.daily }
+        val daily = dailyToday()
         val pending = daily.count { !isDone(it) }
         val penalties = data.quests.count { it.penalty && it.lastDone == null }
         if (pending == 0 && penalties == 0) return null

@@ -199,6 +199,8 @@ private fun GoalDialog(goal: Goal?, onDismiss: () -> Unit) {
                 FlowChips { Stat.entries.forEach { s -> Chip(s.label, stat == s) { stat = s } } }
                 if (goal != null) {
                     Spacer(Modifier.height(8.dp))
+                    SysButton("⧉ Duplicar objetivo", Modifier.fillMaxWidth()) { Game.duplicateGoal(goal.id); Game.notify("Objetivo duplicado."); onDismiss() }
+                    Spacer(Modifier.height(8.dp))
                     SysButton("✕ Apagar objetivo", Modifier.fillMaxWidth(), color = Sys.Red) { confirmDelete = true }
                 }
             }

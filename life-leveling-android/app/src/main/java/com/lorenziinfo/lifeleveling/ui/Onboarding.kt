@@ -72,7 +72,7 @@ fun OnboardingScreen() {
     var photoMenu by remember { mutableStateOf(false) }
     var styling by remember { mutableStateOf(false) }
 
-    val parsedBirth = dateDigitsToDate(birth)
+    val parsedBirth = birthDigitsToDate(birth)
 
     // "Já sou Jogador": restaurar um backup (de outro celular, do iPhone ou do computador)
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -202,7 +202,7 @@ fun OnboardingScreen() {
                                 birth, { v -> birth = v.filter { it.isDigit() }.take(8) },
                                 label = { Text("Data de nascimento") },
                                 placeholder = { Text("dd/mm/aaaa") },
-                                supportingText = { Text(if (birth.length == 8 && parsedBirth == null) "Data inválida" else "Digite só os números: as barras aparecem sozinhas") },
+                                supportingText = { Text(if (birth.length == 8 && parsedBirth == null) BIRTH_RANGE_MSG else "Digite só os números: as barras aparecem sozinhas") },
                                 singleLine = true,
                                 visualTransformation = DateMask(),
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -213,7 +213,7 @@ fun OnboardingScreen() {
                         NavButtons(
                             onBack = { go(1) },
                             nextLabel = "Próximo",
-                            nextEnabled = name.isNotBlank(),
+                            nextEnabled = name.isNotBlank() && (birth.isEmpty() || parsedBirth != null),
                             onNext = { go(3) }
                         )
                         if (name.isBlank()) SectionHint("O nome é obrigatório. O resto pode ser preenchido depois.")
@@ -229,6 +229,8 @@ fun OnboardingScreen() {
                                     height, { v -> height = v.filter { it.isDigit() }.take(3) },
                                     label = { Text("Altura (cm)") }, singleLine = true,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    isError = height.isNotEmpty() && parseHeight(height) == null,
+                                    supportingText = { if (height.isNotEmpty() && parseHeight(height) == null) Text("54 a 280 cm") },
                                     modifier = Modifier.weight(1f)
                                 )
                                 OutlinedTextField(
@@ -245,7 +247,7 @@ fun OnboardingScreen() {
                             FlowChips { ActivityLevel.entries.forEach { a -> Chip(a.label, activity == a) { activity = a } } }
                             SectionHint("Seja honesto: o Sistema usa isso para a meta de calorias. Dá para mudar depois em Mais → Dieta.")
                         }
-                        NavButtons(onBack = { go(2) }, nextLabel = "Próximo", onNext = { go(4) })
+                        NavButtons(onBack = { go(2) }, nextLabel = "Próximo", nextEnabled = height.isEmpty() || parseHeight(height) != null, onNext = { go(4) })
                     }
 
                     // ----------------------------------------------- estilo
@@ -303,7 +305,7 @@ fun OnboardingScreen() {
                             val profile = d.dietProfile.copy(
                                 sex = sex,
                                 birthDate = parsedBirth?.toString() ?: d.dietProfile.birthDate,
-                                heightCm = height.toIntOrNull() ?: d.dietProfile.heightCm,
+                                heightCm = parseHeight(height) ?: d.dietProfile.heightCm,
                                 goal = goal,
                                 activity = activity
                             )
