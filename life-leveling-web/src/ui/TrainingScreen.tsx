@@ -175,7 +175,7 @@ function PlanEditor(p: { plan: WorkoutPlan; onClose: () => void }) {
           <span style={{ width: '40px' }} class="right">{total ? Math.round((split[s] ?? 0) * 100 / total) : 0}%</span>
         </div>
       ))}
-      {!isNew && <><div class="gap" /><Btn full color="var(--red)" onClick={() => setDel(true)}>Apagar treino</Btn></>}
+      {!isNew && <><div class="gap" /><Btn full onClick={() => { G.duplicatePlan(p.plan.id); G.notify('Treino duplicado.'); p.onClose() }}>⧉ Duplicar treino</Btn><div class="gap" /><Btn full color="var(--red)" onClick={() => setDel(true)}>Apagar treino</Btn></>}
       {del && <Confirm title="Apagar treino?" text={p.plan.name} danger okLabel="Apagar" onOk={() => { G.deletePlan(p.plan.id); p.onClose() }} onClose={() => setDel(false)} />}
       {pickNew && <MusclePicker title={exName.trim() || 'Grupos musculares'} initial={exMuscles} onDone={setExMuscles} onClose={() => setPickNew(false)} />}
       {pickIndex !== null && exs[pickIndex] && <MusclePicker title={exs[pickIndex].name} initial={exs[pickIndex].muscles}

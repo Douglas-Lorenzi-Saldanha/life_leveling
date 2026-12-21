@@ -57,21 +57,28 @@ export function StatusScreen(p: { goTo: (tab: string) => void; open: (m: string)
             {pl.prestige > 0 && <div class="gold" style={{ fontSize: '12px' }}>{G.prestigeStars(pl)}  Prestígio {pl.prestige} (+{pl.prestige * 10}% XP)</div>}
           </div>
         </div>
-        <div class="row" style={{ marginTop: '10px' }}>
-          <span class="red bold mono row" style={{ width: '52px', gap: '2px' }}><SysIcon name="hp" size={18} glow="var(--red)" />HP</span>
-          <div class="grow"><Bar value={d.hp / MAX_HP} color={d.hp > 30 ? 'var(--red)' : 'var(--orange)'} /></div>
-          <span class="muted mono" style={{ fontSize: '12px' }}> {d.hp}/{MAX_HP}</span>
-        </div>
-        <div style={{ marginTop: '6px' }}><Bar value={pl.level >= G.MAX_LEVEL ? 1 : pl.xp / G.xpToNext(pl.level)} /></div>
-        <div class="muted mono" style={{ fontSize: '12px', marginTop: '4px' }}>XP {pl.xp} / {G.xpToNext(pl.level)}  ·  total {pl.totalXp}</div>
+        {/* Barras de HP e XP no estilo da janela de status do anime */}
+        {(() => {
+          const today = d.xpByDate[G.today()] ?? 0
+          const need = G.xpToNext(pl.level)
+          return (
+            <div class="bars-box">
+              <StatusBar icon="hp" label="HP" value={d.hp / MAX_HP} text={`${d.hp}/${MAX_HP}`} color={d.hp > 30 ? 'var(--red)' : 'var(--orange)'} />
+              <StatusBar icon="xp" label="XP" value={pl.level >= G.MAX_LEVEL ? 1 : pl.xp / need} text={`${pl.xp}/${need}`} color="var(--blue)" />
+              <div class="row" style={{ marginTop: '6px' }}>
+                <span class="grow muted mono" style={{ fontSize: '11px' }}>total {pl.totalXp}</span>
+                <SysIcon name="cansaco" size={18} />
+                <span class="bold" style={{ fontSize: '11px', marginLeft: '4px' }}>CANSAÇO:</span>
+                <span class={`glow-num ${today >= G.FATIGUE_FULL ? 'orange' : ''}`}>{Math.min(100, Math.floor(today * 100 / G.FATIGUE_HALF))}%</span>
+              </div>
+            </div>
+          )
+        })()}
         <div class="row" style={{ marginTop: '6px' }}>
           <span class="grow purple bold" style={{ fontSize: '13px' }}><SysIcon name="cristal" size={16} glow="var(--purple)" /> {d.crystals} cristais</span>
           <span class="blue bold" style={{ fontSize: '13px' }}><SysIcon name="escudo" size={16} /> {d.streakShields} escudo(s)</span>
         </div>
-        {(() => {
-          const today = d.xpByDate[G.today()] ?? 0
-          return <div class={today >= G.FATIGUE_FULL ? 'orange' : 'muted'} style={{ fontSize: '11px' }}>XP de hoje: {today} · {today < G.FATIGUE_FULL ? `XP cheio até ${G.FATIGUE_FULL}` : 'cansaço: o XP rende menos até amanhã'}</div>
-        })()}
+
         {(() => {
           // Ficha do Jogador, como na janela de status do anime
           const prof = d.dietProfile
@@ -215,5 +222,21 @@ function Heatmap() {
         <span><span style={{ color: 'var(--blue-dim)' }}>■</span> Teve XP</span>
       </div>
     </Panel>
+  )
+}
+
+/** Barra de HP/XP: ícone e sigla à esquerda, cápsula com brilho e o valor embaixo à direita. */
+function StatusBar(p: { icon: string; label: string; value: number; text: string; color: string }) {
+  return (
+    <div class="row" style={{ gap: '10px', margin: '4px 0' }}>
+      <div class="col center" style={{ width: '36px', gap: '0', alignItems: 'center' }}>
+        <SysIcon name={p.icon} size={20} glow={p.color} />
+        <span class="glow-label" style={{ '--glow': p.color } as Record<string, string>}>{p.label}</span>
+      </div>
+      <div class="grow">
+        <div class="sys-bar" style={{ '--c': p.color } as Record<string, string>}><i style={{ width: `${Math.max(0, Math.min(1, p.value)) * 100}%` }} /></div>
+        <div class="mono" style={{ fontSize: '10px', textAlign: 'right', marginTop: '2px' }}>{p.text}</div>
+      </div>
+    </div>
   )
 }

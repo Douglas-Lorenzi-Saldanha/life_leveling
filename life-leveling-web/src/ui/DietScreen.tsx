@@ -5,7 +5,7 @@ import type { ActivityLevel, DietGoal, DietStyle, HealthCondition, MealType, Sex
 import { ACTIVITY_INFO, CONDITION_LABEL, DIET_STYLES, GOAL_INFO, HEALTH_CONDITIONS, MEAL_LABEL, MEAL_TYPES, STYLE_LABEL } from '../game/models'
 import * as H from '../game/health'
 import { MONTHS_SHORT, addDays, parseIso, shortDateBr, todayIso, weekId, WEEKDAYS } from '../game/dates'
-import { Bar, Btn, Chip, Chips, DateField, Dialog, Divider, Field, Hint, LineChart, Panel, Stepper, SwitchRow, useGame } from './components'
+import { BIRTH_MIN, BIRTH_RANGE_MSG, Bar, Btn, Chip, Chips, DateField, Dialog, Divider, Field, Hint, LineChart, Panel, Stepper, SwitchRow, parseHeight, useGame } from './components'
 
 const num = (s: string) => { const v = Number(s.replace(',', '.')); return s.trim() && isFinite(v) ? v : null }
 const kg1 = (v: number) => v.toFixed(1).replace('.', ',')
@@ -361,13 +361,15 @@ function ProfileDialog(p: { onClose: () => void }) {
   const [style, setStyle] = useState<DietStyle>(pr.style)
   return (
     <Dialog title="Perfil da dieta" onClose={p.onClose}
-      actions={<><Btn color="var(--muted)" onClick={p.onClose}>Cancelar</Btn><Btn solid disabled={!birthOk} onClick={() => {
-        D.saveDietProfile({ ...pr, sex, birthDate: birth ?? '', heightCm: Number(height) || 0, activity, goal,
+      actions={<><Btn color="var(--muted)" onClick={p.onClose}>Cancelar</Btn><Btn solid disabled={!birthOk || (height !== '' && parseHeight(height) === null)} onClick={() => {
+        D.saveDietProfile({ ...pr, sex, birthDate: birth ?? '', heightCm: parseHeight(height) ?? 0, activity, goal,
           conditions: HEALTH_CONDITIONS.filter(c => conditions.includes(c)), style }); p.onClose()
       }}>Salvar</Btn></>}>
       <Chips><Chip label="Masculino" on={sex === 'MASCULINO'} onClick={() => setSex('MASCULINO')} /><Chip label="Feminino" on={sex === 'FEMININO'} onClick={() => setSex('FEMININO')} /></Chips>
-      <DateField label="Data de nascimento" iso={birth} onChange={(iso, ok) => { setBirth(iso); setBirthOk(ok) }} />
+      <DateField label="Data de nascimento" iso={birth} min={BIRTH_MIN} max={G.today()} onChange={(iso, ok) => { setBirth(iso); setBirthOk(ok) }} />
+      {!birthOk && <div class="red small">{BIRTH_RANGE_MSG}</div>}
       <Field label="Altura (cm)" value={height} inputMode="numeric" onInput={v => setHeight(v.replace(/\D/g, '').substring(0, 3))} />
+      {height !== '' && parseHeight(height) === null && <div class="red small">Altura entre 54 e 280 cm</div>}
       <div class="muted small">Objetivo</div>
       <Chips>{(Object.keys(GOAL_INFO) as DietGoal[]).map(g => <Chip label={GOAL_INFO[g].label} on={goal === g} onClick={() => setGoal(g)} />)}</Chips>
       <div class="muted small">Nível de atividade</div>

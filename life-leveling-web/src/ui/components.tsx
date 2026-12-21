@@ -142,19 +142,30 @@ export function Field(p: {
 }
 
 /** Campo de data com máscara dd/mm/aaaa (o teclado numérico do iPhone não tem "/"). */
-export function DateField(p: { label: string; iso: string | null; onChange: (iso: string | null, complete: boolean) => void }) {
+/** Limites para não bugar idade e altura (sugestão do William): nascimento de 01/01/1930 até hoje; altura de 54 a 280 cm. */
+export const BIRTH_MIN = '1930-01-01'
+export const HEIGHT_MIN = 54
+export const HEIGHT_MAX = 280
+export const BIRTH_RANGE_MSG = 'Use uma data entre 01/01/1930 e hoje'
+/** Altura válida em cm (54 a 280), ou null. */
+export const parseHeight = (s: string): number | null => { const n = Number(s); return s !== '' && n >= HEIGHT_MIN && n <= HEIGHT_MAX ? n : null }
+
+/** Campo de data dd/mm/aaaa. [min]/[max] (aaaa-mm-dd) limitam a data aceita. */
+export function DateField(p: { label: string; iso: string | null; min?: string; max?: string; onChange: (iso: string | null, complete: boolean) => void }) {
   const [digits, setDigits] = useState(isoToDateDigits(p.iso ?? ''))
+  const valid = (x: string | null) => x !== null && (!p.min || x >= p.min) && (!p.max || x <= p.max)
   const iso = dateDigitsToIso(digits)
   return (
     <label class="field">
       <span>{p.label}</span>
-      <input class={`input${digits.length === 8 && !iso ? ' err' : ''}`} inputMode="numeric" placeholder="dd/mm/aaaa" aria-label={p.label}
+      <input class={`input${digits.length === 8 && !valid(iso) ? ' err' : ''}`} inputMode="numeric" placeholder="dd/mm/aaaa" aria-label={p.label}
         value={maskDate(digits)}
         onInput={e => {
           const d = (e.target as HTMLInputElement).value.replace(/\D/g, '').substring(0, 8)
           setDigits(d)
           ;(e.target as HTMLInputElement).value = maskDate(d)
-          p.onChange(dateDigitsToIso(d), d.length === 0 || dateDigitsToIso(d) !== null)
+          const x = dateDigitsToIso(d)
+          p.onChange(valid(x) ? x : null, d.length === 0 || valid(x))
         }} />
     </label>
   )

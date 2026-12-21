@@ -10,7 +10,7 @@ import { ACTIVITY_INFO, GOAL_INFO } from '../game/models'
 import { defaultDietProfile } from '../game/defaults'
 import { THEMES, THEME_KEYS, applyTheme } from './theme'
 import { AvatarDialog, AvatarImg } from './Avatar'
-import { Btn, Chip, Chips, DateField, Field, Hint, Panel, useGame } from './components'
+import { BIRTH_MIN, BIRTH_RANGE_MSG, Btn, Chip, Chips, DateField, Field, Hint, Panel, parseHeight, useGame } from './components'
 import { play, unlockAudio } from './sfx'
 
 export const Logo = (p: { size?: number }) => (
@@ -92,7 +92,7 @@ export function Onboarding() {
   const back = () => setStep(s => Math.max(0, s - 1))
 
   const finish = () => {
-    const profile = { ...defaultDietProfile(), sex, birthDate: birth ?? '', heightCm: Number(height) || 0, goal, activity }
+    const profile = { ...defaultDietProfile(), sex, birthDate: birth ?? '', heightCm: parseHeight(height) ?? 0, goal, activity }
     const kg = Number(weight.replace(',', '.'))
     completeOnboarding(name, profile, kg > 0 ? kg : null, career, theme)
     play('levelup')
@@ -155,8 +155,8 @@ export function Onboarding() {
             <Chip label="Masculino" on={sex === 'MASCULINO'} onClick={() => setSex('MASCULINO')} />
             <Chip label="Feminino" on={sex === 'FEMININO'} onClick={() => setSex('FEMININO')} />
           </Chips>
-          <DateField label="Data de nascimento" iso={birth} onChange={(iso, ok) => { setBirth(iso); setBirthOk(ok) }} />
-          {!birthOk ? <div class="red small">Data inválida</div> : <Hint>Digite só os números: as barras aparecem sozinhas</Hint>}
+          <DateField label="Data de nascimento" iso={birth} min={BIRTH_MIN} max={G.today()} onChange={(iso, ok) => { setBirth(iso); setBirthOk(ok) }} />
+          {!birthOk ? <div class="red small">{BIRTH_RANGE_MSG}</div> : <Hint>Digite só os números: as barras aparecem sozinhas</Hint>}
           <Hint>O nome é obrigatório. O resto pode ser preenchido depois.</Hint>
           <div class="row">
             <Btn color="var(--muted)" onClick={back}>Voltar</Btn>
@@ -169,7 +169,8 @@ export function Onboarding() {
         <Panel title="AVALIAÇÃO FÍSICA">
           <p>O Sistema precisa conhecer seu corpo para calcular suas missões.</p>
           <div class="row">
-            <div class="grow"><Field label="Altura (cm)" value={height} inputMode="numeric" onInput={v => setHeight(v.replace(/\D/g, '').substring(0, 3))} /></div>
+            <div class="grow"><Field label="Altura (cm)" value={height} inputMode="numeric" onInput={v => setHeight(v.replace(/\D/g, '').substring(0, 3))} />
+              {height !== '' && parseHeight(height) === null && <div class="red small">54 a 280 cm</div>}</div>
             <div class="grow"><Field label="Peso (kg)" value={weight} inputMode="decimal" onInput={v => setWeight(v.replace(/[^\d,.]/g, '').substring(0, 6))} /></div>
           </div>
           <div class="muted small">Objetivo</div>
@@ -183,7 +184,7 @@ export function Onboarding() {
           <Hint>Seja honesto: o Sistema usa isso para a meta de calorias. Dá para mudar depois em Mais → Dieta.</Hint>
           <div class="row">
             <Btn color="var(--muted)" onClick={back}>Voltar</Btn>
-            <div class="grow"><Btn full solid onClick={next}>Próximo</Btn></div>
+            <div class="grow"><Btn full solid disabled={height !== '' && parseHeight(height) === null} onClick={next}>Próximo</Btn></div>
           </div>
         </Panel>
       )}

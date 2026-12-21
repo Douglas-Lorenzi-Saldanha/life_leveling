@@ -14,7 +14,7 @@ export const defaultQuests = (): Quest[] => [
 ]
 
 function q(id: number, title: string, stat: Quest['stat'], difficulty: Quest['difficulty'], daily: boolean): Quest {
-  return { id, title, stat, difficulty, daily, lastDone: null, penalty: false, times: 1, doneCount: 0, countDate: null }
+  return { id, title, stat, difficulty, daily, lastDone: null, penalty: false, times: 1, doneCount: 0, countDate: null, weekdays: [], dueDate: null }
 }
 
 export const PENALTIES = [
@@ -28,7 +28,7 @@ export const ROOMS = ['Cozinha', 'Banheiro', 'Quarto', 'Sala', 'Área de serviç
 
 export function defaultCleanTasks(): CleanTask[] {
   let id = 100
-  const t = (room: string, title: string, everyDays: number): CleanTask => ({ id: id++, room, title, everyDays, lastDone: null })
+  const t = (room: string, title: string, everyDays: number): CleanTask => ({ id: id++, room, title, everyDays, lastDone: null, weekdays: [] })
   return [
     t('Cozinha', 'Lavar a louça', 1),
     t('Cozinha', 'Limpar pia e bancada', 2),
@@ -214,9 +214,12 @@ function fill<T>(defaults: T, raw: unknown): T {
 const list = <T extends object>(raw: unknown, make: (r: unknown) => T): T[] =>
   Array.isArray(raw) ? raw.filter(isObj).map(make) : []
 
+/** Lista de dias da semana válida (1 a 7, sem repetir, em ordem). */
+const days = (v: unknown): number[] => Array.isArray(v) ? [...new Set(v.filter(x => Number.isInteger(x) && x >= 1 && x <= 7))].sort() : []
+
 const questD: Quest = { ...q(0, '', 'DISCIPLINA', 'E', false) }
 const goalD: Goal = { id: 0, title: '', stat: 'DISCIPLINA', target: 1, unit: '', current: 0, deadline: null, milestones: 0, doneOn: null }
-const cleanD: CleanTask = { id: 0, room: '', title: '', everyDays: 1, lastDone: null }
+const cleanD: CleanTask = { id: 0, room: '', title: '', everyDays: 1, lastDone: null, weekdays: [] }
 const workoutD: Workout = { id: 0, date: '', type: 'OUTRO', minutes: 0, notes: '', planName: '', place: null, statSplit: {}, exercisesDone: [], muscles: [] }
 const liftD: LiftRecord = { id: 0, date: '', exercise: '', weightKg: 0, reps: 0 }
 const walletD: Wallet = { id: 0, name: '', kind: 'BANCO', balance: 0, parentId: null }
@@ -255,8 +258,8 @@ export function normalize(raw: unknown): GameData {
   if (!(DIET_STYLES as string[]).includes(d.dietProfile.style)) d.dietProfile.style = 'EQUILIBRADA'
   d.injuries = list(raw.injuries, r => fill<Injury>({ id: 0, area: 'JOELHO', muscle: null, side: '', note: '', since: '', healedOn: null }, r))
     .filter(i => (BODY_AREAS as string[]).includes(i.area))
-  if ('quests' in raw) d.quests = list(raw.quests, r => fill(questD, r))
-  if ('cleanTasks' in raw) d.cleanTasks = list(raw.cleanTasks, r => fill(cleanD, r))
+  if ('quests' in raw) d.quests = list(raw.quests, r => ({ ...fill(questD, r), weekdays: days(isObj(r) ? r.weekdays : null), dueDate: isObj(r) && typeof r.dueDate === 'string' ? r.dueDate : null }))
+  if ('cleanTasks' in raw) d.cleanTasks = list(raw.cleanTasks, r => ({ ...fill(cleanD, r), weekdays: days(isObj(r) ? r.weekdays : null) }))
   if ('dungeon' in raw) d.dungeon = list(raw.dungeon, r => fill({ id: 0, title: '', tip: '', blocks: 1, done: false }, r))
   d.goals = list(raw.goals, r => fill(goalD, r))
   d.workouts = list(raw.workouts, r => fill(workoutD, r))

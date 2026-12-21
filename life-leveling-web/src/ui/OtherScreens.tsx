@@ -223,6 +223,7 @@ function RewardDialog(p: { reward: Reward; onClose: () => void }) {
     <Dialog title={isNew ? 'Nova recompensa' : 'Editar recompensa'} color="var(--purple)" onClose={p.onClose}
       actions={<>
         {!isNew && <Btn color="var(--red)" onClick={() => { G.deleteReward(p.reward.id); p.onClose() }}>Apagar</Btn>}
+        {!isNew && <Btn onClick={() => { G.duplicateReward(p.reward.id); p.onClose() }}>Duplicar</Btn>}
         <Btn solid color="var(--purple)" disabled={!name.trim()} onClick={() => { G.saveReward({ ...p.reward, name: name.trim(), cost, glyph }); p.onClose() }}>Salvar</Btn>
       </>}>
       <Field label="Recompensa (ex.: 1 episódio de série)" value={name} onInput={setName} />

@@ -14,9 +14,12 @@ export function QuestsScreen() {
   const [toDelete, setToDelete] = useState<Quest | null>(null)
   const [showDone, setShowDone] = useState(false)
   const penalties = d.quests.filter(q => q.penalty && q.lastDone === null)
-  const daily = d.quests.filter(q => q.daily)
+  const daily = G.dailyToday(d)
+  // diárias de outros dias da semana (ex.: lixo só terça e sexta)
+  const otherDays = d.quests.filter(q => q.daily && !G.activeOn(q))
   const others = d.quests.filter(q => !q.daily && !q.penalty)
-  const pending = others.filter(q => !G.isDone(q))
+  const pending = others.filter(q => !G.isDone(q) && !G.isScheduled(q)).sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999'))
+  const scheduled = others.filter(q => G.isScheduled(q)).sort((a, b) => a.dueDate!.localeCompare(b.dueDate!))
   const finished = d.quests.filter(q => !q.daily && G.isDone(q))
 
   return (
@@ -30,13 +33,21 @@ export function QuestsScreen() {
 
       <Panel title="MISSÃO DIÁRIA" right={<><SysIcon name="fogo" size={15} glow="var(--orange)" /> {d.player.streak}</>}>
         {daily.map(q => <QuestRow q={q} short onMore={() => setOptions(q)} />)}
-        {daily.length === 0 && <Hint>Nenhuma quest diária. Crie uma marcando "Repetir todo dia".</Hint>}
+        {daily.length === 0 && <Hint>Nenhuma quest diária hoje. Crie uma marcando "Repetir todo dia".</Hint>}
+        {otherDays.length > 0 && <>
+          <div class="muted small" style={{ marginTop: '8px' }}>Em outros dias da semana:</div>
+          {otherDays.map(q => <div class="row small" style={{ padding: '3px 0', cursor: 'pointer' }} onClick={() => setOptions(q)}><span class="grow muted">{q.title}</span><span class="blue">{G.weekdaysLabel(q.weekdays)}</span></div>)}
+        </>}
         <Hint>Cumpra todas hoje: +100 XP, +20 HP e a sequência sobe. Se falhar, vem uma penalidade.</Hint>
       </Panel>
 
       <Panel title="QUESTS">
         {pending.map(q => <QuestRow q={q} onMore={() => setOptions(q)} />)}
         {pending.length === 0 && <Hint>Nenhuma quest avulsa pendente.</Hint>}
+        {scheduled.length > 0 && <>
+          <div class="muted small" style={{ marginTop: '8px' }}>Agendadas</div>
+          {scheduled.map(q => <div class="row small" style={{ padding: '3px 0', cursor: 'pointer' }} onClick={() => setOptions(q)}><span class="grow muted">{q.title}</span><span class="gold">{dayBr(q.dueDate!)}</span></div>)}
+        </>}
         {finished.length > 0 && <button class="link" onClick={() => setShowDone(!showDone)}>{showDone ? '▾' : '▸'} Concluídas ({finished.length})</button>}
         {showDone && finished.map(q => <TaskRow title={q.title} done onCheck={() => {}} onMore={() => setOptions(q)} />)}
         <div class="gap" />
@@ -69,7 +80,9 @@ function QuestRow(p: { q: Quest; short?: boolean; onMore: () => void }) {
   const q = p.q
   const count = G.questCount(q)
   const done = G.isDone(q)
-  const base = `${p.short ? STAT_INFO[q.stat].short : STAT_INFO[q.stat].label} · Rank ${q.difficulty}`
+  let base = `${p.short ? STAT_INFO[q.stat].short : STAT_INFO[q.stat].label} · Rank ${q.difficulty}`
+  if (q.daily && q.weekdays.length > 0) base += ` · ${G.weekdaysLabel(q.weekdays)}`
+  if (!q.daily && q.dueDate) base += G.isLate(q) ? ` · ATRASADA (${dayBr(q.dueDate)})` : ` · para ${dayBr(q.dueDate)}`
   return (
     <div>
       <TaskRow
@@ -90,14 +103,18 @@ function QuestDialog(p: { quest: Quest | null; onClose: () => void }) {
   const [daily, setDaily] = useState(q?.daily ?? false)
   const [times, setTimes] = useState(q?.times ?? 1)
   const [templates, setTemplates] = useState(false)
+  const [weekdays, setWeekdays] = useState<number[]>(q?.weekdays ?? [])
+  const [due, setDue] = useState<string | null>(q?.dueDate ?? null)
+  const [dueOk, setDueOk] = useState(true)
   if (templates) return <QuestTemplates onClose={p.onClose} />
   return (
     <Dialog title={q ? 'Editar quest' : 'Nova quest'} onClose={p.onClose}
       actions={<>
         <Btn color="var(--muted)" onClick={p.onClose}>Cancelar</Btn>
-        <Btn solid disabled={!title.trim()} onClick={() => {
-          if (q) G.editQuest({ ...q, title, stat, difficulty: diff, daily, times })
-          else G.addQuest(title, stat, diff, daily, times)
+        <Btn solid disabled={!title.trim() || !dueOk} onClick={() => {
+          const dueIso = daily ? null : due
+          if (q) G.editQuest({ ...q, title, stat, difficulty: diff, daily, times, weekdays, dueDate: dueIso })
+          else G.addQuest(title, stat, diff, daily, times, weekdays, dueIso)
           p.onClose()
         }}>{q ? 'Salvar' : 'Criar'}</Btn>
       </>}>
@@ -110,6 +127,14 @@ function QuestDialog(p: { quest: Quest | null; onClose: () => void }) {
       <Stepper label="Quantas vezes" value={times} unit="x" min={1} max={20} onChange={setTimes} />
       <Hint>{times > 1 ? `Cada vez vale +${DIFF_XP[diff]} XP (total ${DIFF_XP[diff] * times} XP). Conclui na ${times}ª.` : 'Para tarefas que se repetem no dia, como encher a garrafa de água.'}</Hint>
       {!q?.penalty && <SwitchRow title="Repetir todo dia" subtitle="Entra na Missão Diária" on={daily} onChange={setDaily} />}
+      {!q?.penalty && (daily ? <>
+        <div class="muted small">Dias da semana (nenhum marcado = todo dia)</div>
+        <Chips>{G.WEEKDAY_SHORT.map((w, i) => <Chip label={w} on={weekdays.includes(i + 1)} onClick={() => setWeekdays(weekdays.includes(i + 1) ? weekdays.filter(x => x !== i + 1) : [...weekdays, i + 1])} />)}</Chips>
+        <Hint>Ex.: levar o lixo só na terça e na sexta. Nos outros dias ela não conta na Missão Diária.</Hint>
+      </> : <>
+        <DateField label="Para o dia (opcional)" iso={due} onChange={(iso, ok) => { setDue(iso); setDueOk(ok) }} />
+        <Hint>Com data, a quest fica em "Agendadas" e só aparece a partir desse dia.</Hint>
+      </>)}
     </Dialog>
   )
 }
@@ -232,7 +257,7 @@ function GoalDialog(p: { goal: Goal | null; onClose: () => void }) {
       <DateField label="Prazo (opcional) dd/mm/aaaa" iso={deadline} onChange={(iso, ok) => { setDeadline(iso); setDeadlineOk(ok) }} />
       <div class="muted small">Atributo que ganha o XP</div>
       <Chips>{STATS.map(s => <Chip label={STAT_INFO[s].label} on={stat === s} onClick={() => setStat(s)} />)}</Chips>
-      {g && <><div class="gap" /><Btn full color="var(--red)" onClick={() => setDel(true)}>✕ Apagar objetivo</Btn></>}
+      {g && <><div class="gap" /><Btn full onClick={() => { G.duplicateGoal(g.id); G.notify('Objetivo duplicado.'); p.onClose() }}>⧉ Duplicar objetivo</Btn><div class="gap" /><Btn full color="var(--red)" onClick={() => setDel(true)}>✕ Apagar objetivo</Btn></>}
       {del && g && <Confirm title="Apagar objetivo?" text={g.title} okLabel="Apagar" danger onOk={() => { G.deleteGoal(g.id); p.onClose() }} onClose={() => setDel(false)} />}
     </Dialog>
   )
@@ -294,3 +319,6 @@ function HabitDialog(p: { habit: BadHabit; onClose: () => void }) {
     </Dialog>
   )
 }
+
+/** "2026-12-25" -> "25/12" */
+const dayBr = (iso: string) => `${iso.substring(8, 10)}/${iso.substring(5, 7)}`

@@ -41,6 +41,10 @@ export interface Quest {
   times: number
   doneCount: number
   countDate: string | null
+  /** Diária só em alguns dias da semana (1 = segunda ... 7 = domingo). Vazio = todo dia. */
+  weekdays: number[]
+  /** Quest única marcada para um dia (aaaa-mm-dd): só aparece a partir dessa data. */
+  dueDate: string | null
 }
 
 export interface Goal {
@@ -111,7 +115,11 @@ export const FONT_SCALES: [number, string][] = [[1, 'Normal'], [1.15, 'Grande'],
 export interface PendingTx { id: number; at: number; amount: number; income: boolean; merchant: string; source: string }
 export interface Reward { id: number; name: string; cost: number; glyph: string }
 export interface BadHabit { id: number; name: string; damage: number }
-export interface CleanTask { id: number; room: string; title: string; everyDays: number; lastDone: string | null }
+export interface CleanTask {
+  id: number; room: string; title: string; everyDays: number; lastDone: string | null
+  /** Dias fixos da semana (1 = segunda ... 7 = domingo), ex.: lixo na terça e sexta. Vazio = usa everyDays. */
+  weekdays: number[]
+}
 export interface DungeonStep { id: number; title: string; tip: string; blocks: number; done: boolean }
 
 export type WorkoutType = 'MUSCULACAO' | 'MUAY_THAI' | 'CARDIO' | 'CALISTENIA' | 'OUTRO'

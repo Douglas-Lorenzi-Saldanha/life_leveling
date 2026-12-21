@@ -4,7 +4,7 @@ import * as G from '../src/game/game'
 import * as F from '../src/game/finance'
 import * as D from '../src/game/diet'
 import { newGameData, normalize } from '../src/game/defaults'
-import { addDays, todayIso, weekId, dayOfYear, daysBetween, monthsBetween, lengthOfMonth, dateDigitsToIso, maskDate } from '../src/game/dates'
+import { addDays, isoWeekday, todayIso, weekId, dayOfYear, daysBetween, monthsBetween, lengthOfMonth, dateDigitsToIso, maskDate } from '../src/game/dates'
 import { ACHIEVEMENTS } from '../src/game/achievements'
 import { QUEST_TEMPLATES, GOAL_TEMPLATES, ACTIVITY_TEMPLATES } from '../src/game/templates'
 import * as H from '../src/game/health'
@@ -18,7 +18,7 @@ const base = (over: Partial<GameData> = {}): GameData =>
   newGameData({ quests: [], achievements: Object.fromEntries(ACHIEVEMENTS.map(a => [a.id, '2026-01-01'])), ...over })
 
 const quest = (id: number, title: string, daily: boolean, over: Partial<Quest> = {}): Quest => ({
-  id, title, stat: 'FORCA', difficulty: 'E', daily, lastDone: null, penalty: false, times: 1, doneCount: 0, countDate: null, ...over
+  id, title, stat: 'FORCA', difficulty: 'E', daily, lastDone: null, penalty: false, times: 1, doneCount: 0, countDate: null, weekdays: [], dueDate: null, ...over
 })
 
 beforeEach(() => G.setDataForTest(base()))
@@ -183,7 +183,7 @@ describe('objetivos, loja e HP', () => {
 
 describe('limpeza e treino', () => {
   it('XP pela frequência e dungeon em ordem', () => {
-    G.setDataForTest(base({ cleanTasks: [{ id: 1, room: 'C', title: 'Louça', everyDays: 1, lastDone: null }, { id: 2, room: 'B', title: 'Ban', everyDays: 7, lastDone: null }] }))
+    G.setDataForTest(base({ cleanTasks: [{ id: 1, room: 'C', title: 'Louça', everyDays: 1, lastDone: null, weekdays: [] }, { id: 2, room: 'B', title: 'Ban', everyDays: 7, lastDone: null, weekdays: [] }] }))
     G.completeClean(1); G.completeClean(2); G.completeClean(2)
     expect(d().player.totalXp).toBe(60)
     G.setDataForTest(base({ dungeon: [{ id: 1, title: 'Lixo', tip: '', blocks: 1, done: false }, { id: 2, title: 'Louça', tip: '', blocks: 2, done: false }] }))
@@ -558,5 +558,59 @@ describe('cansaço do dia', () => {
     for (const t of d().cleanTasks) G.completeClean(t.id)
     for (const s of d().dungeon) G.completeDungeonStep(s.id)
     expect(d().player.level).toBeLessThanOrEqual(4)
+  })
+})
+
+describe('dias da semana, datas e duplicar', () => {
+  it('diária só em alguns dias não conta nos outros', () => {
+    G.setDataForTest(base())
+    const hoje = isoWeekday(G.today())!
+    const outro = hoje === 7 ? 1 : hoje + 1
+    G.addQuest('Levar o lixo', 'DISCIPLINA', 'E', true, 1, [outro])
+    const lixo = d().quests[d().quests.length - 1]
+    expect(G.activeOn(lixo)).toBe(false)
+    expect(G.dailyToday().some(q => q.id === lixo.id)).toBe(false)
+    expect(G.activeOn(lixo, addDays(G.today(), 1))).toBe(true)
+    G.addQuest('Água', 'VITALIDADE', 'E', true, 1, [1, 2, 3, 4, 5, 6, 7])
+    expect(d().quests[d().quests.length - 1].weekdays).toEqual([])
+  })
+  it('quest com data fica agendada e depois atrasada', () => {
+    G.setDataForTest(base())
+    G.addQuest('Pagar boleto', 'DISCIPLINA', 'D', false, 1, [], addDays(G.today(), 1))
+    G.addQuest('Levar o carro', 'DISCIPLINA', 'D', false, 1, [], addDays(G.today(), -1))
+    const qs = d().quests
+    expect(G.isScheduled(qs[qs.length - 2])).toBe(true)
+    expect(G.isLate(qs[qs.length - 1])).toBe(true)
+    G.addQuest('Diária', 'DISCIPLINA', 'D', true, 1, [], addDays(G.today(), 1))
+    expect(d().quests[d().quests.length - 1].dueDate).toBeNull()
+  })
+  it('limpeza em dias fixos (igual ao Android)', () => {
+    expect(G.weekdayDueIn([2, 5], null, '2026-12-22')).toBe(0)
+    expect(G.weekdayDueIn([2, 5], '2026-12-22', '2026-12-22')).toBe(3)
+    expect(G.weekdayDueIn([2, 5], '2026-12-18', '2026-12-23')).toBe(-1)
+    expect(isoWeekday('2026-12-21')).toBe(1)
+    expect(isoWeekday('2026-12-27')).toBe(7)
+  })
+  it('duplicar limpeza, objetivo, treino e recompensa', () => {
+    G.setDataForTest(newGameData())
+    const t = d().cleanTasks[0]
+    G.duplicateCleanTask(t.id)
+    expect(d().cleanTasks.filter(x => x.title === t.title).length).toBe(2)
+    G.addGoal('Ler 12 livros', 'INTELIGENCIA', 12, 'livros', null)
+    G.duplicateGoal(d().goals[d().goals.length - 1].id)
+    expect(d().goals.filter(g => g.title === 'Ler 12 livros').length).toBe(2)
+    const n = d().plans.length
+    G.duplicatePlan(d().plans[0].id)
+    expect(d().plans.length).toBe(n + 1)
+    const r = d().rewards.length
+    G.duplicateReward(d().rewards[0].id)
+    expect(d().rewards.length).toBe(r + 1)
+  })
+  it('limites de altura', async () => {
+    const { parseHeight } = await import('../src/ui/components')
+    expect(parseHeight('53')).toBeNull()
+    expect(parseHeight('54')).toBe(54)
+    expect(parseHeight('280')).toBe(280)
+    expect(parseHeight('281')).toBeNull()
   })
 })

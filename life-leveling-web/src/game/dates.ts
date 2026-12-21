@@ -29,6 +29,12 @@ export function fromDayNumber(n: number): string {
   return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`
 }
 
+/** Dia da semana ISO: 1 = segunda ... 7 = domingo (null se a data for inválida). */
+export function isoWeekday(iso: string): number | null {
+  const n = parseIso(iso)
+  return n === null ? null : (((n + 3) % 7) + 7) % 7 + 1
+}
+
 export function addDays(iso: string, days: number): string {
   const n = parseIso(iso)
   return n === null ? iso : fromDayNumber(n + days)

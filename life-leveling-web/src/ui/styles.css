@@ -283,7 +283,7 @@ html.a11y-rm .pfx .glow { display: none; }
 
 /* ---- ícones do Sistema (brancos com brilho, como no anime) */
 .sys-icon { display: inline-flex; flex: none; vertical-align: -0.2em; color: var(--text); }
-.sys-icon svg { filter: drop-shadow(0 0 3px var(--glow, var(--blue))) drop-shadow(0 0 1px var(--glow, var(--blue))); }
+.sys-icon svg { filter: drop-shadow(0 0 1px var(--glow, var(--blue))) drop-shadow(0 0 4px var(--glow, var(--blue))) drop-shadow(0 0 9px color-mix(in srgb, var(--glow, var(--blue)) 70%, transparent)); }
 html.a11y-hc .sys-icon svg { filter: none; }
 
 .veteran-link { display: block; margin: 4px auto 18px; background: none; border: 0; color: var(--muted); font-size: 14px; text-decoration: underline; text-underline-offset: 3px; padding: 8px; }
@@ -338,3 +338,19 @@ html.a11y-hc .sys-icon svg { filter: none; }
 .sys-call { margin-top: 40px; margin-bottom: 18px; background: var(--panel); border: 1.5px solid var(--blue); border-radius: 6px; padding: 20px; }
 .sys-call-bang { width: 26px; height: 26px; border: 1.5px solid var(--blue); border-radius: 50%; display: grid; place-items: center; color: var(--blue); font-weight: 900; }
 .sys-call-text { margin-top: 14px; font-size: 16px; line-height: 23px; white-space: pre-line; min-height: 184px; }
+
+/* barras de HP/XP do anime: cápsula clara com brilho e barra interna brilhando */
+.bars-box { margin-top: 10px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--text) 35%, transparent); border-radius: 2px; }
+.sys-bar {
+  height: 14px; padding: 3px; border-radius: 999px; border: 1.5px solid color-mix(in srgb, var(--text) 85%, transparent);
+  box-shadow: 0 0 6px -1px var(--c), inset 0 0 4px -1px var(--c);
+}
+.sys-bar > i {
+  display: block; height: 100%; border-radius: 999px; transition: width .4s;
+  background: linear-gradient(90deg, var(--c), color-mix(in srgb, var(--c) 45%, #fff));
+  box-shadow: 0 0 6px var(--c), 0 0 12px color-mix(in srgb, var(--c) 60%, transparent);
+}
+.glow-label { font-size: 11px; font-weight: 900; text-shadow: 0 0 6px var(--glow), 0 0 12px var(--glow); }
+.glow-num { font-size: 13px; font-weight: 900; margin-left: 4px; text-shadow: 0 0 6px var(--blue), 0 0 12px var(--blue); }
+html.a11y-hc .sys-bar, html.a11y-hc .sys-bar > i { box-shadow: none; }
+html.a11y-hc .glow-label, html.a11y-hc .glow-num { text-shadow: none; }

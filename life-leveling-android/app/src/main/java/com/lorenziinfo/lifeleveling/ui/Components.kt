@@ -574,5 +574,3 @@ fun SystemBar(value: Float, color: Color = Sys.Blue, modifier: Modifier = Modifi
         )
     }
 }
-
-private fun lerpColor(a: Color, b: Color, t: Float) = Color(a.red + (b.red - a.red) * t, a.green + (b.green - a.green) * t, a.blue + (b.blue - a.blue) * t, 1f)

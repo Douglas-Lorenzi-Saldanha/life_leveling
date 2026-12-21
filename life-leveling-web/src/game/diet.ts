@@ -137,7 +137,8 @@ export function proteinTarget(d: GameData = S.data): number | null {
   return Math.round(base * factor)
 }
 
-export const saveDietProfile = (p: DietProfile) => update(d => ({ ...d, dietProfile: p }))
+// altura fora de 54 a 280 cm não é aceita (evita IMC e calorias absurdos)
+export const saveDietProfile = (p: DietProfile) => update(d => ({ ...d, dietProfile: { ...p, heightCm: p.heightCm >= 54 && p.heightCm <= 280 ? p.heightCm : 0 } }))
 
 export function saveFood(name: string, kcal: number, protein = 0) {
   update(d => (!name.trim() || d.savedFoods.some(f => f.name.toLowerCase() === name.trim().toLowerCase())

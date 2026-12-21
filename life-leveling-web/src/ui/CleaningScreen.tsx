@@ -10,6 +10,8 @@ export function CleaningScreen(p: { openTimer: () => void }) {
   const [quick, setQuick] = useState(false)
   const [adding, setAdding] = useState(false)
   const [toDelete, setToDelete] = useState<CleanTask | null>(null)
+  const [options, setOptions] = useState<CleanTask | null>(null)
+  const [editing, setEditing] = useState<CleanTask | null>(null)
   const steps = d.dungeon
   const doneSteps = steps.filter(s => s.done).length
   const next = steps.find(s => !s.done)
@@ -43,7 +45,7 @@ export function CleaningScreen(p: { openTimer: () => void }) {
         const overdue = tasks.filter(G.isOverdue).length
         return (
           <Panel title={room.toUpperCase()} right={overdue ? <span class="orange">{overdue} pendente(s)</span> : <span class="green">em dia</span>}>
-            {tasks.map(t => <CleanRow t={t} onDelete={() => setToDelete(t)} />)}
+            {tasks.map(t => <CleanRow t={t} onDelete={() => setOptions(t)} />)}
           </Panel>
         )
       })}
@@ -51,6 +53,16 @@ export function CleaningScreen(p: { openTimer: () => void }) {
 
       {quick && <QuickDialog onClose={() => setQuick(false)} openTimer={p.openTimer} />}
       {adding && <NewCleanDialog onClose={() => setAdding(false)} />}
+      {editing && <NewCleanDialog task={editing} onClose={() => setEditing(null)} />}
+      {options && (
+        <Dialog title={options.title} onClose={() => setOptions(null)}>
+          <div class="col">
+            <Btn full onClick={() => { setEditing(options); setOptions(null) }}>✎ Editar</Btn>
+            <Btn full onClick={() => { G.duplicateCleanTask(options.id); G.notify('Tarefa duplicada.'); setOptions(null) }}>⧉ Duplicar</Btn>
+            <Btn full color="var(--red)" onClick={() => { setToDelete(options); setOptions(null) }}>✕ Apagar</Btn>
+          </div>
+        </Dialog>
+      )}
       {toDelete && <Confirm title="Apagar tarefa?" text={`${toDelete.room}: ${toDelete.title}`} okLabel="Apagar" danger onOk={() => G.deleteCleanTask(toDelete.id)} onClose={() => setToDelete(null)} />}
     </div>
   )
@@ -60,12 +72,12 @@ function CleanRow(p: { t: CleanTask; onDelete: () => void }) {
   const t = p.t
   const due = G.dueIn(t)
   const doneToday = t.lastDone === G.today()
-  const state = doneToday ? 'feita hoje' : t.lastDone === null ? 'nunca feita' : due! <= 0 ? (due === 0 ? 'vence hoje' : `atrasada ${-due!} dia(s)`) : `em ${due} dia(s)`
-  const every = t.everyDays === 1 ? 'todo dia' : `a cada ${t.everyDays} dias`
+  const state = doneToday ? 'feita hoje' : due === null ? 'nunca feita' : due <= 0 ? (due === 0 ? 'vence hoje' : `atrasada ${-due} dia(s)`) : `em ${due} dia(s)`
+  const every = t.weekdays.length > 0 ? G.weekdaysLabel(t.weekdays) : t.everyDays === 1 ? 'todo dia' : `a cada ${t.everyDays} dias`
   return (
     <TaskRow title={t.title} done={doneToday}
       subtitle={<span>{every} · <span class={!doneToday && G.isOverdue(t) ? 'orange' : ''}>{state}</span></span>}
-      badge={`+${G.cleanXp(t)} XP`} onCheck={() => G.completeClean(t.id)} onMore={p.onDelete} moreIcon="✕" />
+      badge={`+${G.cleanXp(t)} XP`} onCheck={() => G.completeClean(t.id)} onMore={p.onDelete} />
   )
 }
 
@@ -93,23 +105,33 @@ function QuickDialog(p: { onClose: () => void; openTimer: () => void }) {
   )
 }
 
-function NewCleanDialog(p: { onClose: () => void }) {
-  const [room, setRoom] = useState('Cozinha')
+function NewCleanDialog(p: { onClose: () => void; task?: CleanTask }) {
+  const k = p.task
+  const [room, setRoom] = useState(k?.room ?? 'Cozinha')
   const [custom, setCustom] = useState('')
-  const [title, setTitle] = useState('')
-  const [every, setEvery] = useState(7)
+  const [title, setTitle] = useState(k?.title ?? '')
+  const [every, setEvery] = useState(k?.everyDays ?? 7)
+  const [weekdays, setWeekdays] = useState<number[]>(k?.weekdays ?? [])
   const [templates, setTemplates] = useState(false)
   const r = custom.trim() || room
   if (templates) return <CleanTemplates onClose={p.onClose} />
   return (
-    <Dialog title="Nova tarefa" onClose={p.onClose}
-      actions={<><Btn color="var(--muted)" onClick={p.onClose}>Cancelar</Btn><Btn solid disabled={!title.trim()} onClick={() => { G.addCleanTask(r, title, every); p.onClose() }}>Criar</Btn></>}>
-      <Btn full color="var(--gold)" onClick={() => setTemplates(true)}>📦 Modelos prontos</Btn>
+    <Dialog title={k ? 'Editar tarefa' : 'Nova tarefa'} onClose={p.onClose}
+      actions={<><Btn color="var(--muted)" onClick={p.onClose}>Cancelar</Btn><Btn solid disabled={!title.trim()} onClick={() => {
+        if (k) G.editCleanTask({ ...k, room: r, title, everyDays: every, weekdays })
+        else G.addCleanTask(r, title, every, weekdays)
+        p.onClose()
+      }}>{k ? 'Salvar' : 'Criar'}</Btn></>}>
+      {!k && <Btn full color="var(--gold)" onClick={() => setTemplates(true)}>📦 Modelos prontos</Btn>}
       <Field label="Tarefa (ex.: limpar o espelho)" value={title} onInput={setTitle} />
       <div class="muted small">Cômodo</div>
       <Chips>{ROOMS.map(x => <Chip label={x} on={!custom.trim() && room === x} onClick={() => { setRoom(x); setCustom('') }} />)}</Chips>
       <Field label="Ou um cômodo novo" value={custom} onInput={setCustom} />
-      <Stepper label="Repetir a cada" value={every} unit="dia(s)" min={1} max={90} onChange={setEvery} />
+      <div class="muted small">Dias fixos da semana (opcional)</div>
+      <Chips>{G.WEEKDAY_SHORT.map((w, i) => <Chip label={w} on={weekdays.includes(i + 1)} onClick={() => setWeekdays(weekdays.includes(i + 1) ? weekdays.filter(x => x !== i + 1) : [...weekdays, i + 1])} />)}</Chips>
+      {weekdays.length === 0
+        ? <Stepper label="Repetir a cada" value={every} unit="dia(s)" min={1} max={90} onChange={setEvery} />
+        : <Hint>Vence em: {G.weekdaysLabel(weekdays)} (ex.: lixo na terça e sexta).</Hint>}
     </Dialog>
   )
 }

@@ -9,7 +9,7 @@ import { DIFF_XP, STATS, STAT_INFO, oneRepMax } from './models'
 import type { Muscle } from './models'
 import type { Difficulty, Meal } from './models'
 import { PENALTIES, newGameData, normalize } from './defaults'
-import { addDays, dayOfYear, daysBetween, lengthOfMonth, stamp, thisMonth, todayIso } from './dates'
+import { addDays, dayOfYear, isoWeekday, daysBetween, lengthOfMonth, stamp, thisMonth, todayIso } from './dates'
 import { ACHIEVEMENTS } from './achievements'
 
 // ------------------------------------------------------------------ estado
@@ -284,7 +284,8 @@ const penaltyTitle = (t: string) => PENALTIES[dayOfYear(t) % PENALTIES.length]
 export function rolloverDay(d0: GameData, now: string): GameData {
   if (d0.lastDayChecked === now) return d0
   let d = d0
-  const hasDaily = d.quests.some(q => q.daily)
+  // Ontem tinha Missão Diária? (diárias só de alguns dias da semana podem deixar um dia livre)
+  const hasDaily = dailyToday(d, addDays(now, -1)).length > 0
   if (d.lastDayChecked !== '' && hasDaily) {
     const yesterday = addDays(now, -1)
     const clearedYesterday = d.lastDailyClear === yesterday || d.lastDailyClear === now
@@ -494,10 +495,31 @@ export const deleteBadHabit = (id: number) => update(d => ({ ...d, badHabits: d.
 // ----------------------------------------------------------------- quests
 
 function newQuest(title: string, stat: Stat, difficulty: Difficulty, daily: boolean, times = 1, penalty = false): Quest {
-  return { id: nextId(), title, stat, difficulty, daily, lastDone: null, penalty, times, doneCount: 0, countDate: null }
+  return { id: nextId(), title, stat, difficulty, daily, lastDone: null, penalty, times, doneCount: 0, countDate: null, weekdays: [], dueDate: null }
 }
 
 export const isDone = (q: Quest) => (q.daily ? q.lastDone === today() : q.lastDone !== null)
+
+/** A diária vale neste dia? (diárias com dias da semana só contam nesses dias) */
+export const activeOn = (q: Quest, date: string = today()) =>
+  q.daily && (q.weekdays.length === 0 || q.weekdays.includes(isoWeekday(date) ?? 0))
+/** Diárias que fazem parte da Missão Diária de hoje (ou de outra data). */
+export const dailyToday = (d: GameData = S.data, date: string = today()) => d.quests.filter(q => activeOn(q, date))
+/** Quest única agendada para depois de hoje. */
+export const isScheduled = (q: Quest) => !q.daily && q.dueDate !== null && q.dueDate > today()
+/** Quest única com data que já passou e ainda não foi feita. */
+export const isLate = (q: Quest) => !q.daily && q.lastDone === null && q.dueDate !== null && q.dueDate < today()
+
+export const WEEKDAY_SHORT = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']
+export function weekdaysLabel(days: number[]): string {
+  const s = [...days].sort()
+  if (s.length === 0 || s.length === 7) return 'todo dia'
+  if (s.join() === '1,2,3,4,5') return 'seg a sex'
+  if (s.join() === '6,7') return 'fim de semana'
+  return s.map(x => WEEKDAY_SHORT[x - 1].toLowerCase()).join(', ')
+}
+const cleanDays = (days: number[]) => [...new Set(days.filter(x => x >= 1 && x <= 7))].sort()
+const questDays = (daily: boolean, days: number[]) => { const s = cleanDays(days); return daily && s.length < 7 ? s : [] }
 
 /** Quantas vezes a quest já foi feita (quests que repetem, como "encher a garrafa 4x"). */
 export function questCount(q: Quest): number {
@@ -520,7 +542,7 @@ export function completeQuest(id: number) {
     d = gainXp(d, DIFF_XP[q.difficulty], q.stat, q.times > 1 ? `Quest: ${q.title} (${count}/${q.times})` : `Quest: ${q.title}`)
     if (!finished) return d
 
-    const daily = d.quests.filter(x => x.daily)
+    const daily = dailyToday(d)
     if (q.daily && daily.length > 0 && daily.every(x => x.lastDone === t) && d.lastDailyClear !== t) {
       const streak = d.player.streak + 1
       d = {
@@ -541,12 +563,18 @@ export function completeQuest(id: number) {
   })
 }
 
-export function addQuest(title: string, stat: Stat, difficulty: Difficulty, daily: boolean, times = 1) {
-  update(d => (!title.trim() ? d : { ...d, quests: [...d.quests, newQuest(title.trim(), stat, difficulty, daily, clamp(times, 1, 20))] }))
+export function addQuest(title: string, stat: Stat, difficulty: Difficulty, daily: boolean, times = 1, weekdays: number[] = [], dueDate: string | null = null) {
+  update(d => (!title.trim() ? d : {
+    ...d,
+    quests: [...d.quests, { ...newQuest(title.trim(), stat, difficulty, daily, clamp(times, 1, 20)), weekdays: questDays(daily, weekdays), dueDate: daily ? null : dueDate }]
+  }))
 }
 
 export function editQuest(q: Quest) {
-  update(d => (!q.title.trim() ? d : { ...d, quests: d.quests.map(x => (x.id === q.id ? { ...q, title: q.title.trim(), times: clamp(q.times, 1, 20) } : x)) }))
+  update(d => (!q.title.trim() ? d : {
+    ...d,
+    quests: d.quests.map(x => (x.id === q.id ? { ...q, title: q.title.trim(), times: clamp(q.times, 1, 20), weekdays: questDays(q.daily, q.weekdays), dueDate: q.daily ? null : q.dueDate } : x))
+  }))
 }
 
 export function duplicateQuest(id: number) {
@@ -609,8 +637,18 @@ export function daysSince(task: CleanTask): number | null {
 }
 
 export function dueIn(task: CleanTask): number | null {
+  if (task.weekdays.length > 0) return weekdayDueIn(task.weekdays, task.lastDone, today())
   const s = daysSince(task)
   return s === null ? null : task.everyDays - s
+}
+
+/** Dias fixos da semana: 0 = é hoje; negativo = um dia marcado passou sem fazer; positivo = faltam X dias. */
+export function weekdayDueIn(days: number[], lastDone: string | null, now: string): number {
+  let last = now
+  for (let i = 0; i < 7; i++) { const x = addDays(now, -i); if (days.includes(isoWeekday(x) ?? 0)) { last = x; break } }
+  if (lastDone === null || lastDone < last) return 0 - (daysBetween(last, now) ?? 0) || 0
+  for (let i = 1; i <= 7; i++) if (days.includes(isoWeekday(addDays(now, i)) ?? 0)) return i
+  return 7
 }
 
 export const isOverdue = (task: CleanTask) => (dueIn(task) ?? 0) <= 0 && task.lastDone !== today()
@@ -626,12 +664,33 @@ export function completeClean(id: number) {
   })
 }
 
-export function addCleanTask(room: string, title: string, everyDays: number) {
+export function addCleanTask(room: string, title: string, everyDays: number, weekdays: number[] = []) {
   update(d => {
     if (!title.trim() || !room.trim()) return d
-    return { ...d, cleanTasks: [...d.cleanTasks, { id: nextId(), room: room.trim(), title: title.trim(), everyDays: Math.max(1, everyDays), lastDone: null }] }
+    return { ...d, cleanTasks: [...d.cleanTasks, { id: nextId(), room: room.trim(), title: title.trim(), everyDays: Math.max(1, everyDays), lastDone: null, weekdays: cleanDays(weekdays) }] }
   })
 }
+
+/** Corrige uma tarefa de limpeza (nome, cômodo, frequência ou dias da semana). */
+export function editCleanTask(t: CleanTask) {
+  update(d => (!t.title.trim() || !t.room.trim() ? d : {
+    ...d,
+    cleanTasks: d.cleanTasks.map(x => (x.id === t.id ? { ...t, title: t.title.trim(), room: t.room.trim(), everyDays: Math.max(1, t.everyDays), weekdays: cleanDays(t.weekdays) } : x))
+  }))
+}
+
+/** Duplica um item logo abaixo do original. */
+function dupAt<T extends { id: number }>(items: T[], id: number, change: (x: T) => T): T[] {
+  const i = items.findIndex(x => x.id === id)
+  if (i < 0) return items
+  const out = [...items]
+  out.splice(i + 1, 0, { ...change(items[i]), id: nextId() })
+  return out
+}
+export const duplicateCleanTask = (id: number) => update(d => ({ ...d, cleanTasks: dupAt(d.cleanTasks, id, t => ({ ...t, lastDone: null })) }))
+export const duplicateGoal = (id: number) => update(d => ({ ...d, goals: dupAt(d.goals, id, g => ({ ...g, current: 0, milestones: 0, doneOn: null })) }))
+export const duplicatePlan = (id: number) => update(d => ({ ...d, plans: dupAt(d.plans, id, p => ({ ...p, name: `${p.name} (cópia)`, exercises: p.exercises.map(e => ({ ...e, muscles: [...e.muscles] })) })) }))
+export const duplicateReward = (id: number) => update(d => ({ ...d, rewards: dupAt(d.rewards, id, r => ({ ...r })) }))
 
 export const deleteCleanTask = (id: number) => update(d => ({ ...d, cleanTasks: d.cleanTasks.filter(t => t.id !== id) }))
 
