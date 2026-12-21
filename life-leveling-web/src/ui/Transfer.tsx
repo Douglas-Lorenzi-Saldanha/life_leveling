@@ -65,7 +65,7 @@ export function SendTransferDialog(p: { onClose: () => void }) {
 }
 
 /** Receber: lê os QR codes com a câmera (do celular ou a webcam do computador). */
-export function ReceiveTransferDialog(p: { onClose: () => void }) {
+export function ReceiveTransferDialog(p: { onClose: () => void; fresh?: boolean }) {
   const video = useRef<HTMLVideoElement>(null)
   const [frames, setFrames] = useState<Map<number, Frame>>(new Map())
   const [total, setTotal] = useState(0)
@@ -123,6 +123,8 @@ export function ReceiveTransferDialog(p: { onClose: () => void }) {
     const text = await decodeTransfer([...frames.values()], cleanCode(code))
     setBusy(false)
     if (!text) { G.notify('Código errado. Confira as 6 letras e números na tela do outro aparelho.'); return }
+    // aparelho novo (boas-vindas): não há o que perder, recebe direto
+    if (p.fresh) { if (importJson(text)) G.notify('Bem-vindo de volta, Jogador! Progresso recebido.'); else G.notify('Os dados recebidos não são um backup válido.'); return }
     setReady(text)
   }
 

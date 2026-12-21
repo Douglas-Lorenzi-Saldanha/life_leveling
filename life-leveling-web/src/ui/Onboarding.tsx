@@ -2,6 +2,9 @@
 import { useEffect, useState } from 'preact/hooks'
 import { S, completeOnboarding, effectiveTheme, markSplash, prestigeStars, rank, today } from '../game/game'
 import * as G from '../game/game'
+import { importJson, isEncrypted } from '../game/storage'
+import { ReceiveTransferDialog } from './Transfer'
+import { RestoreDialog } from './SettingsScreen'
 import type { ActivityLevel, DietGoal, Sex } from '../game/models'
 import { ACTIVITY_INFO, GOAL_INFO } from '../game/models'
 import { defaultDietProfile } from '../game/defaults'
@@ -68,6 +71,17 @@ export function Onboarding() {
   const [career, setCareer] = useState(true)
   const [theme, setTheme] = useState('SISTEMA')
   const [photo, setPhoto] = useState(false)
+  const [qr, setQr] = useState(false)
+  const [restore, setRestore] = useState<string | null>(null)
+
+  async function pickFile(e: Event) {
+    const f = (e.target as HTMLInputElement).files?.[0]
+    ;(e.target as HTMLInputElement).value = ''
+    if (!f) return
+    const text = await f.text()
+    if (isEncrypted(text)) setRestore(text)
+    else if (!importJson(text)) G.notify('Esse arquivo não é um backup do Life Leveling.')
+  }
   const [refused, setRefused] = useState(false)
 
   useEffect(() => { applyTheme(career ? 'RANK_E' : theme) }, [career, theme])
@@ -101,6 +115,20 @@ export function Onboarding() {
           <Chips>{([[1, 'Normal'], [1.3, 'Grande'], [1.5, 'Muito grande'], [2, 'Máximo']] as [number, string][]).map(([v, l]) =>
             <Chip label={l} on={Math.abs(G.S.data.settings.a11y.fontScale - v) < 0.01} color="var(--green)" onClick={() => G.setA11y({ ...G.S.data.settings.a11y, fontScale: v })} />)}</Chips>
           <div class="muted tiny">Mais opções de acessibilidade em Mais → Configurações.</div>
+          <div class="gap" />
+          <Panel title="JÁ É JOGADOR?" accent="var(--gold)">
+            <div class="small">Continue de onde parou: traga o progresso do seu celular (Android ou iPhone) ou do computador.</div>
+            <div class="gap" />
+            <Btn full solid color="var(--gold)" onClick={() => setQr(true)}>📷 Receber por QR code</Btn>
+            <div class="gap" />
+            <label class="btn full" style={{ display: 'block', textAlign: 'center', '--c': 'var(--gold)' } as Record<string, string>}>
+              📂 Restaurar arquivo de backup
+              <input type="file" accept=".json,application/json,text/plain" style={{ display: 'none' }} onChange={pickFile} />
+            </label>
+            <Hint>No celular com o app: Configurações → "Levar para o computador ou iPhone" mostra os QR codes.</Hint>
+          </Panel>
+          {qr && <ReceiveTransferDialog fresh onClose={() => setQr(false)} />}
+          {restore && <RestoreDialog text={restore} onClose={() => setRestore(null)} />}
         </div>
       )}
 

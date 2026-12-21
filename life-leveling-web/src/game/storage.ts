@@ -135,7 +135,7 @@ export function importJson(raw: string): boolean {
     return false
   }
   try { localStorage.removeItem(ARCHIVE) } catch { /* nada */ }
-  update(() => archiveOld(migrate({ ...parsed, archivedTx: 0, archivedMeals: 0, timer: { ...parsed.timer, phase: 'PARADO', endAt: 0, paused: false } })))
+  update(() => archiveOld(migrate({ ...parsed, settings: { ...parsed.settings, onboarded: true }, archivedTx: 0, archivedMeals: 0, timer: { ...parsed.timer, phase: 'PARADO', endAt: 0, paused: false } })))
   notify('Backup restaurado.')
   return true
 }

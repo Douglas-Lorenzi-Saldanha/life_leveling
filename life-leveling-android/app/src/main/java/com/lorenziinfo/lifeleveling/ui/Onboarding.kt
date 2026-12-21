@@ -74,6 +74,37 @@ fun OnboardingScreen() {
 
     val parsedBirth = dateDigitsToDate(birth)
 
+    // "Já sou Jogador": restaurar um backup (de outro celular, do iPhone ou do computador)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val backup = com.lorenziinfo.lifeleveling.backup.Backup
+    var pendingEncrypted by remember { mutableStateOf<String?>(null) }
+    fun restored(ok: Boolean) {
+        if (ok) Game.update { g -> g.copy(settings = g.settings.copy(onboarded = true)) }
+        else Game.notify("Esse arquivo não é um backup do Life Leveling.")
+    }
+    val loadBackup = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            val text = runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull()
+            when {
+                text == null -> Game.notify("Não consegui ler o arquivo.")
+                backup.isEncrypted(text) -> pendingEncrypted = text
+                else -> restored(Game.importJson(text))
+            }
+        }
+    }
+    pendingEncrypted?.let { text ->
+        TextInputDialog(
+            title = "Senha do backup", initial = "", confirm = "Restaurar", password = true,
+            onDismiss = { pendingEncrypted = null },
+            onConfirm = { pw ->
+                val plain = backup.decrypt(text, pw)
+                if (plain == null) Game.notify("Senha incorreta.") else { pendingEncrypted = null; restored(Game.importJson(plain)) }
+            }
+        )
+    }
+
     fun go(next: Int) {
         Sfx.play(Sfx.Sound.CHECK)
         step = next
@@ -112,6 +143,14 @@ fun OnboardingScreen() {
                             }
                         }
                         Text("Mais opções de acessibilidade em Mais → Configurações.", color = Sys.Muted, fontSize = 12.sp)
+                        Spacer(Modifier.height(8.dp))
+                        SystemPanel(title = "JÁ É JOGADOR?", accent = Sys.Gold) {
+                            Text("Continue de onde parou: restaure o arquivo de backup feito em outro celular, no iPhone ou no computador.", color = Sys.Text, fontSize = 13.sp)
+                            Spacer(Modifier.height(8.dp))
+                            SysButton("📂 Restaurar backup", Modifier.fillMaxWidth(), color = Sys.Gold, filled = true) {
+                                loadBackup.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+                            }
+                        }
                     }
 
                     // ------------------------------------------------- foto

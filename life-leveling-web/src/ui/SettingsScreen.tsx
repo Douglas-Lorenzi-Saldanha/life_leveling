@@ -145,7 +145,7 @@ function BackupDialog(p: { onClose: () => void }) {
   )
 }
 
-function RestoreDialog(p: { text: string; onClose: () => void }) {
+export function RestoreDialog(p: { text: string; onClose: () => void }) {
   const [pass, setPass] = useState('')
   const [err, setErr] = useState(false)
   const [busy, setBusy] = useState(false)
