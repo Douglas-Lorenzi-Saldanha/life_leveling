@@ -1,4 +1,6 @@
 import { render } from 'preact'
+import '@fontsource/rajdhani/latin-600.css'
+import '@fontsource/rajdhani/latin-700.css'
 import './ui/styles.css'
 import './ui/sfx'
 import { S, failFocus, tick } from './game/game'

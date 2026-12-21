@@ -88,8 +88,29 @@ export function init() {
 const MARK = 'lifeLevelingBackup'
 const ITERATIONS = 120_000
 
-export function exportJson(): string {
-  return JSON.stringify(withArchive(S.data, readArchive()))
+/** Backup com a foto de perfil junto (campo "avatar", data URL — o mesmo formato do Android). null = sem foto. */
+export function exportJson(avatar: string | null = getAvatar()): string {
+  const obj: Record<string, unknown> = { ...withArchive(S.data, readArchive()) }
+  if (avatar) obj.avatar = avatar
+  return JSON.stringify(obj)
+}
+
+/** Foto reduzida (para caber em poucos QR codes). */
+export async function smallAvatar(maxSide = 160): Promise<string | null> {
+  const src = getAvatar()
+  if (!src) return null
+  try {
+    const img = new Image()
+    img.src = src
+    await img.decode()
+    const k = Math.min(1, maxSide / Math.max(img.width, img.height))
+    const c = document.createElement('canvas')
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k)
+    c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
+    return c.toDataURL('image/jpeg', 0.7)
+  } catch {
+    return null
+  }
 }
 
 const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes))
@@ -133,6 +154,8 @@ export function importJson(raw: string): boolean {
     const j = JSON.parse(raw.trim())
     if (typeof j !== 'object' || j === null || !('player' in j)) return false
     parsed = normalize(j)
+    // foto de perfil que veio no backup (do Android, iPhone ou computador)
+    if (typeof j.avatar === 'string' && j.avatar.startsWith('data:image')) setAvatar(j.avatar, null)
   } catch {
     return false
   }

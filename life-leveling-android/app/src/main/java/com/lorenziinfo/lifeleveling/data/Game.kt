@@ -15,6 +15,7 @@ import com.lorenziinfo.lifeleveling.timer.TimerService
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.YearMonth
@@ -981,13 +982,13 @@ object Game {
         p.level >= 50 -> "MONARCA"
         p.level >= 35 -> "PORTAL_VERMELHO"
         p.level >= 20 -> "MANHWA"
-        p.level >= 10 -> "SISTEMA"
-        else -> "RANK_E"
+        // O começo já é a janela azul clássica do Sistema (Rank E continua como tema opcional)
+        else -> "SISTEMA"
     }
 
     /** Faixas de nível de cada tema da carreira (para mostrar nas Configurações). */
     val careerSteps = listOf(
-        1 to "RANK_E", 10 to "SISTEMA", 20 to "MANHWA", 35 to "PORTAL_VERMELHO", 50 to "MONARCA", 70 to "RANK_S"
+        1 to "SISTEMA", 20 to "MANHWA", 35 to "PORTAL_VERMELHO", 50 to "MONARCA", 70 to "RANK_S"
     )
 
     fun effectiveTheme(): String = if (data.settings.careerTheme) careerTheme() else data.settings.theme
@@ -1113,14 +1114,48 @@ object Game {
     // ----------------------------------------------------------------- backup
 
     /** Backup completo: o arquivo principal junto com o arquivo histórico. */
-    fun exportJson(): String = json.encodeToString(withArchive(data, readArchive()))
+    fun exportJson(): String = exportJson(avatarDataUrl())
+
+    /**
+     * Backup com a foto de perfil junto (campo "avatar", imagem em base64 — o mesmo formato da versão web).
+     * [avatar] = null deixa a foto de fora.
+     */
+    fun exportJson(avatar: String?): String {
+        val obj = json.encodeToJsonElement(GameData.serializer(), withArchive(data, readArchive())).jsonObject
+        return if (avatar == null) obj.toString()
+        else kotlinx.serialization.json.JsonObject(obj + ("avatar" to kotlinx.serialization.json.JsonPrimitive(avatar))).toString()
+    }
+
+    /** Foto de perfil como data URL (data:image/jpeg;base64,...). [maxSide] > 0 reduz a foto (para o QR code). */
+    fun avatarDataUrl(maxSide: Int = 0): String? = runCatching {
+        val f = avatarFile()
+        if (!f.exists()) return null
+        var bytes = f.readBytes()
+        if (maxSide > 0) {
+            val bmp = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            val k = maxSide.toFloat() / maxOf(bmp.width, bmp.height)
+            val small = if (k < 1f) android.graphics.Bitmap.createScaledBitmap(bmp, (bmp.width * k).toInt(), (bmp.height * k).toInt(), true) else bmp
+            val out = java.io.ByteArrayOutputStream()
+            small.compress(android.graphics.Bitmap.CompressFormat.JPEG, 70, out)
+            bytes = out.toByteArray()
+        }
+        "data:image/jpeg;base64," + java.util.Base64.getEncoder().encodeToString(bytes)
+    }.getOrNull()
 
     fun importJson(raw: String): Boolean {
-        val parsed = runCatching { json.decodeFromString<GameData>(raw.trim()) }.getOrNull() ?: return false
+        val obj = runCatching { json.parseToJsonElement(raw.trim()).jsonObject }.getOrNull() ?: return false
+        val parsed = runCatching { json.decodeFromJsonElement(GameData.serializer(), kotlinx.serialization.json.JsonObject(obj - "avatar")) }.getOrNull() ?: return false
+        // Foto de perfil que veio no backup (do celular, iPhone ou computador)
+        val avatar = (obj["avatar"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+        if (avatar != null && avatar.startsWith("data:image")) runCatching {
+            avatarFile().writeBytes(java.util.Base64.getDecoder().decode(avatar.substringAfter(",")))
+            avatarOriginalFile().delete()
+        }
         TimerAlarm.cancel(appContext)
         // O backup já traz o histórico completo: o arquivo antigo é substituído.
         runCatching { archiveFile().delete() }
         update { archiveOld(migrate(parsed).copy(archivedTx = 0, archivedMeals = 0, timer = parsed.timer.copy(phase = TimerPhase.PARADO, endAt = 0, paused = false))) }
+        if (avatar != null) avatarChanged()
         Reminder.schedule(appContext, data.settings)
         notify("Backup restaurado.")
         return true

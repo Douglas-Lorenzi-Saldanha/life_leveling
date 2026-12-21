@@ -132,6 +132,25 @@ fun OnboardingScreen() {
                     // ------------------------------------------------ chamado
                     0 -> {
                         SystemCall(onAccept = { go(1) })
+                        // Quem já joga: link discreto que abre a opção de restaurar
+                        var veteran by remember { mutableStateOf(false) }
+                        if (!veteran) {
+                            Text(
+                                "Você já é Jogador?", color = Sys.Muted, fontSize = 14.sp,
+                                textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth().clickableSilent { veteran = true }.padding(8.dp)
+                            )
+                        } else {
+                            SystemPanel(title = "JÁ É JOGADOR?", accent = Sys.Gold) {
+                                Text("Continue de onde parou: restaure o arquivo de backup feito em outro celular, no iPhone ou no computador. A foto de perfil vem junto.", color = Sys.Text, fontSize = 13.sp)
+                                Spacer(Modifier.height(8.dp))
+                                SysButton("Restaurar backup", Modifier.fillMaxWidth(), color = Sys.Gold, filled = true) {
+                                    loadBackup.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+                                }
+                                Text("Fechar", color = Sys.Muted, fontSize = 13.sp, modifier = Modifier.clickableSilent { veteran = false }.padding(top = 8.dp))
+                            }
+                        }
                         // Logo no começo, para quem precisa de letras maiores.
                         val a = Game.data.settings.a11y
                         Text("Aa  Tamanho do texto", color = Sys.Muted, fontSize = 13.sp)
@@ -140,15 +159,6 @@ fun OnboardingScreen() {
                                 Chip(l, kotlin.math.abs(a.fontScale - v) < 0.01f, color = Sys.Green) {
                                     Game.update { d -> d.copy(settings = d.settings.copy(a11y = d.settings.a11y.copy(fontScale = v))) }
                                 }
-                            }
-                        }
-                        Text("Mais opções de acessibilidade em Mais → Configurações.", color = Sys.Muted, fontSize = 12.sp)
-                        Spacer(Modifier.height(8.dp))
-                        SystemPanel(title = "JÁ É JOGADOR?", accent = Sys.Gold) {
-                            Text("Continue de onde parou: restaure o arquivo de backup feito em outro celular, no iPhone ou no computador.", color = Sys.Text, fontSize = 13.sp)
-                            Spacer(Modifier.height(8.dp))
-                            SysButton("📂 Restaurar backup", Modifier.fillMaxWidth(), color = Sys.Gold, filled = true) {
-                                loadBackup.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
                             }
                         }
                     }
@@ -245,7 +255,7 @@ fun OnboardingScreen() {
                             Spacer(Modifier.height(10.dp))
                             ChoiceCard(
                                 title = "Tema por carreira (recomendado)",
-                                text = "Começa no Rank E e o visual evolui conforme você sobe de nível, até o dourado do Rank S.",
+                                text = "Começa na janela azul clássica do Sistema e o visual evolui conforme você sobe de nível: ciano do manhwa, portal vermelho, monarca das sombras e o dourado do Rank S.",
                                 selected = career
                             ) { career = true }
                             Spacer(Modifier.height(8.dp))

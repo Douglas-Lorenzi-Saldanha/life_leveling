@@ -64,7 +64,7 @@ fun TransferDialog(onDismiss: () -> Unit) {
     }
     LaunchedEffect(Unit) {
         withContext(Dispatchers.Default) {
-            val s = Transfer.encode(Game.exportJson())
+            val s = Transfer.encode(Game.exportJson(Game.avatarDataUrl(160)))
             val writer = QRCodeWriter()
             val hints = mapOf(EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.L, EncodeHintType.MARGIN to 2)
             matrices = s.frames.map { writer.encode(it, BarcodeFormat.QR_CODE, 0, 0, hints) }

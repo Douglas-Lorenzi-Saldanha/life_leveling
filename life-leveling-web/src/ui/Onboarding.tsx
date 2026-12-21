@@ -72,6 +72,7 @@ export function Onboarding() {
   const [theme, setTheme] = useState('SISTEMA')
   const [photo, setPhoto] = useState(false)
   const [qr, setQr] = useState(false)
+  const [veteran, setVeteran] = useState(false)
   const [restore, setRestore] = useState<string | null>(null)
 
   async function pickFile(e: Event) {
@@ -84,7 +85,7 @@ export function Onboarding() {
   }
   const [refused, setRefused] = useState(false)
 
-  useEffect(() => { applyTheme(career ? 'RANK_E' : theme) }, [career, theme])
+  useEffect(() => { applyTheme(career ? 'SISTEMA' : theme) }, [career, theme])
   useEffect(() => () => applyTheme(effectiveTheme()), [])
 
   const next = () => { play('notice'); setStep(s => s + 1); window.scrollTo(0, 0) }
@@ -98,7 +99,7 @@ export function Onboarding() {
   }
 
   return (
-    <div class="screen" style={{ paddingBottom: 'calc(var(--safe-bottom) + 30px)' }}>
+    <div class="screen onb" style={{ paddingBottom: 'calc(var(--safe-bottom) + 30px)' }}>
       {step === 0 && (
         <div style={{ marginTop: '18vh' }}>
           <Panel title="NOTIFICAÇÃO">
@@ -111,22 +112,27 @@ export function Onboarding() {
               <div class="grow"><Btn full solid onClick={() => { unlockAudio(); next() }}>Aceitar</Btn></div>
             </div>
           </Panel>
-          <div class="muted small">Aa  Tamanho do texto</div>
-          <Chips>{([[1, 'Normal'], [1.3, 'Grande'], [1.5, 'Muito grande'], [2, 'Máximo']] as [number, string][]).map(([v, l]) =>
-            <Chip label={l} on={Math.abs(G.S.data.settings.a11y.fontScale - v) < 0.01} color="var(--green)" onClick={() => G.setA11y({ ...G.S.data.settings.a11y, fontScale: v })} />)}</Chips>
-          <div class="muted tiny">Mais opções de acessibilidade em Mais → Configurações.</div>
-          <div class="gap" />
-          <Panel title="JÁ É JOGADOR?" accent="var(--gold)">
-            <div class="small">Continue de onde parou: traga o progresso do seu celular (Android ou iPhone) ou do computador.</div>
-            <div class="gap" />
-            <Btn full solid color="var(--gold)" onClick={() => setQr(true)}>📷 Receber por QR code</Btn>
-            <div class="gap" />
-            <label class="btn full" style={{ display: 'block', textAlign: 'center', '--c': 'var(--gold)' } as Record<string, string>}>
-              📂 Restaurar arquivo de backup
-              <input type="file" accept=".json,application/json,text/plain" style={{ display: 'none' }} onChange={pickFile} />
-            </label>
-            <Hint>No celular com o app: Configurações → "Levar para o computador ou iPhone" mostra os QR codes.</Hint>
-          </Panel>
+          {!veteran ? (
+            <button class="link veteran-link" onClick={() => { play('click', 0.4); setVeteran(true) }}>Você já é Jogador?</button>
+          ) : (
+            <Panel title="JÁ É JOGADOR?" accent="var(--gold)">
+              <div class="small">Continue de onde parou: traga o progresso do seu celular (Android ou iPhone) ou do computador. A foto de perfil vem junto.</div>
+              <div class="gap" />
+              <Btn full solid color="var(--gold)" onClick={() => setQr(true)}>Receber por QR code</Btn>
+              <div class="gap" />
+              <label class="btn full" style={{ display: 'block', textAlign: 'center', '--c': 'var(--gold)' } as Record<string, string>}>
+                Restaurar arquivo de backup
+                <input type="file" accept=".json,application/json,text/plain" style={{ display: 'none' }} onChange={pickFile} />
+              </label>
+              <Hint>No celular com o app: Configurações → "Levar para o computador ou iPhone" mostra os QR codes. Ou mande o arquivo de backup para você mesmo (WhatsApp, e-mail, Google Drive) e abra aqui.</Hint>
+              <button class="link" onClick={() => setVeteran(false)}>Fechar</button>
+            </Panel>
+          )}
+          <div class="a11y-quick">
+            <span class="muted small">Aa Tamanho do texto</span>
+            <Chips>{([[1, 'Normal'], [1.3, 'Grande'], [1.5, 'Muito grande'], [2, 'Máximo']] as [number, string][]).map(([v, l]) =>
+              <Chip label={l} on={Math.abs(G.S.data.settings.a11y.fontScale - v) < 0.01} color="var(--green)" onClick={() => G.setA11y({ ...G.S.data.settings.a11y, fontScale: v })} />)}</Chips>
+          </div>
           {qr && <ReceiveTransferDialog fresh onClose={() => setQr(false)} />}
           {restore && <RestoreDialog text={restore} onClose={() => setRestore(null)} />}
         </div>
@@ -196,7 +202,7 @@ export function Onboarding() {
           <p>Como o Sistema deve aparecer para você?</p>
           <div class="col">
             <Chip label="Tema por carreira (recomendado)" on={career} onClick={() => setCareer(true)} />
-            <Hint>Começa no Rank E e o visual evolui conforme você sobe de nível, até o dourado do Rank S.</Hint>
+            <Hint>Começa na janela azul clássica do Sistema e o visual evolui conforme você sobe de nível: ciano do manhwa, portal vermelho, monarca das sombras e o dourado do Rank S.</Hint>
             <Chip label="Escolher um tema fixo" on={!career} onClick={() => setCareer(false)} />
           </div>
           {!career && (

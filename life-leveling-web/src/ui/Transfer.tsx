@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import qrcode from 'qrcode-generator'
 import jsQR from 'jsqr'
 import * as G from '../game/game'
-import { exportJson, importJson } from '../game/storage'
+import { exportJson, importJson, smallAvatar } from '../game/storage'
 import { cleanCode, decodeTransfer, encodeTransfer, parseFrame, type Frame } from '../game/transfer'
 import { Bar, Btn, Confirm, Dialog, Field, Hint } from './components'
 import { play } from './sfx'
@@ -34,7 +34,7 @@ export function SendTransferDialog(p: { onClose: () => void }) {
   const [session, setSession] = useState<{ code: string; frames: string[] } | null>(null)
   const [i, setI] = useState(0)
   const [slow, setSlow] = useState(false)
-  useEffect(() => { encodeTransfer(exportJson()).then(setSession) }, [])
+  useEffect(() => { smallAvatar().then(a => encodeTransfer(exportJson(a))).then(setSession) }, [])
   useEffect(() => {
     if (!session) return
     const t = setInterval(() => setI(x => (x + 1) % session.frames.length), slow ? 900 : 450)

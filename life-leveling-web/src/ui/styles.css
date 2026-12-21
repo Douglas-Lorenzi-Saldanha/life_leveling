@@ -293,3 +293,23 @@ html.a11y-rm .pfx .glow { display: none; }
 .sys-icon.bare { display: inline-flex; border: 0; background: none; box-shadow: none; clip-path: none; vertical-align: -0.15em; }
 .sys-icon.bare svg { filter: drop-shadow(0 0 2px currentColor); }
 html.a11y-hc .sys-icon svg { filter: none; }
+
+/* ---- fonte do Sistema (títulos, botões, números), igual no Android */
+:root { --font-sys: "Rajdhani", "Segoe UI", system-ui, sans-serif; }
+.sys-title .t, .panel-title, .topbar h1, .tabs::before, .btn, .tab, .dialog h2, .big, .timer, .levelup, .cell .v, .cell .k, .splash .t {
+  font-family: var(--font-sys); font-weight: 700;
+}
+.sys-title .t { font-size: 17px; letter-spacing: 4px; }
+.panel-title { font-size: 14px; letter-spacing: 3px; }
+.topbar h1 { font-size: 24px; letter-spacing: 3px; text-shadow: 0 0 10px var(--blue); }
+.btn { font-size: 16px; letter-spacing: .6px; }
+.btn.sm { font-size: 14px; }
+.tab { font-size: 13px; letter-spacing: .5px; }
+.dialog h2 { font-size: 20px; letter-spacing: 2px; text-transform: uppercase; text-shadow: 0 0 8px var(--blue); }
+.cell { clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px); border-color: color-mix(in srgb, var(--blue) 45%, transparent); background: color-mix(in srgb, var(--blue) 6%, transparent); }
+.cell .v { font-size: 22px; text-shadow: 0 0 8px var(--blue); }
+.cell .k { font-size: 12px; letter-spacing: 2px; }
+.veteran-link { display: block; margin: 4px auto 18px; background: none; border: 0; color: var(--muted); font-size: 14px; text-decoration: underline; text-underline-offset: 3px; padding: 8px; }
+.veteran-link:hover { color: var(--gold); }
+.a11y-quick { margin-top: 18px; opacity: .85; }
+@media (min-width: 900px) { .screen.onb { margin-left: auto; margin-right: auto; max-width: 760px; } }
