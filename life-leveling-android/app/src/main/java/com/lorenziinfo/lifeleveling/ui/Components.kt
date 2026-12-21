@@ -1,5 +1,13 @@
 package com.lorenziinfo.lifeleveling.ui
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.drawOutline
 import com.lorenziinfo.lifeleveling.data.setHideMoney
 import androidx.compose.ui.semantics.contentDescription
@@ -52,14 +60,17 @@ object Sys {
     val Panel: Color get() = t.panel
     val PanelDark: Color get() = t.panelDark
     val Blue: Color get() = t.accent
-    val BlueDim: Color get() = t.accentDim
-    val Text: Color get() = t.text
-    val Muted: Color get() = t.muted
+    val BlueDim: Color get() = if (Game.data.settings.a11y.highContrast) t.accent.copy(alpha = 0.75f) else t.accentDim
+    private val hc: Boolean get() = Game.data.settings.a11y.highContrast
+    private val cb: Boolean get() = Game.data.settings.a11y.colorBlind
+    val Text: Color get() = if (hc) Color.White else t.text
+    val Muted: Color get() = if (hc) Color(0xFFD3DCE8) else t.muted
     val Gold: Color get() = t.highlight
     val Purple: Color get() = t.secondary
-    val Red = Color(0xFFFF5C7A)
-    val Orange = Color(0xFFFFA94D)
-    val Green = Color(0xFF4ADE80)
+    // Daltonismo (paleta Okabe-Ito): ruim = vermelhão, atenção = amarelo, bom = azul-céu.
+    val Red: Color get() = if (cb) Color(0xFFFF7A3D) else Color(0xFFFF5C7A)
+    val Orange: Color get() = if (cb) Color(0xFFF0E442) else Color(0xFFFFA94D)
+    val Green: Color get() = if (cb) Color(0xFF56B4E9) else Color(0xFF4ADE80)
 }
 
 @Composable
@@ -76,7 +87,21 @@ fun LifeLevelingTheme(content: @Composable () -> Unit) {
         onSurfaceVariant = Sys.Muted,
         error = Sys.Red
     )
-    MaterialTheme(colorScheme = scheme, content = content)
+    val a = Game.data.settings.a11y
+    val base = LocalDensity.current
+    // Tamanho do texto do app soma com o do sistema; negrito e espaçamento valem para todos os textos.
+    CompositionLocalProvider(LocalDensity provides Density(base.density, base.fontScale * a.fontScale)) {
+        MaterialTheme(colorScheme = scheme) {
+            val style = LocalTextStyle.current.merge(
+                TextStyle(
+                    fontWeight = if (a.bold) FontWeight.SemiBold else null,
+                    letterSpacing = if (a.wideSpacing) 0.06.em else TextUnit.Unspecified,
+                    lineHeight = if (a.wideSpacing) 1.6.em else TextUnit.Unspecified
+                )
+            )
+            CompositionLocalProvider(LocalTextStyle provides style, content = content)
+        }
+    }
 }
 
 // ------------------------------------------------------------- componentes
@@ -98,8 +123,8 @@ fun SystemPanel(
             .fillMaxWidth()
             .drawBehind {
                 val o = outer.createOutline(size, layoutDirection, this)
-                drawOutline(o, accent.copy(alpha = 0.10f), style = androidx.compose.ui.graphics.drawscope.Stroke(9.dp.toPx()))
-                drawOutline(o, accent.copy(alpha = 0.22f), style = androidx.compose.ui.graphics.drawscope.Stroke(4.dp.toPx()))
+                if (!Game.data.settings.a11y.highContrast) drawOutline(o, accent.copy(alpha = 0.10f), style = androidx.compose.ui.graphics.drawscope.Stroke(9.dp.toPx()))
+                if (!Game.data.settings.a11y.highContrast) drawOutline(o, accent.copy(alpha = 0.22f), style = androidx.compose.ui.graphics.drawscope.Stroke(4.dp.toPx()))
             }
             .clip(outer)
             .background(
@@ -124,7 +149,7 @@ private fun lerpColor(a: Color, b: Color, t: Float) = androidx.compose.ui.graphi
 
 /** Brilho do texto do Sistema. */
 fun glow(color: Color, radius: Float = 14f) =
-    androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(color.copy(alpha = 0.9f), androidx.compose.ui.geometry.Offset.Zero, radius))
+    if (Game.data.settings.a11y.highContrast) androidx.compose.ui.text.TextStyle() else androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(color.copy(alpha = 0.9f), androidx.compose.ui.geometry.Offset.Zero, radius))
 
 /** Título da janela: quadrado com "!" e o nome centralizado numa faixa, como no anime. */
 @Composable
@@ -242,7 +267,9 @@ fun SysButton(
             fontWeight = FontWeight.Bold,
             fontSize = 14.sp,
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+            modifier = Modifier
+                .then(if (Game.data.settings.a11y.largeTouch) Modifier.heightIn(min = 56.dp) else Modifier)
+                .padding(horizontal = 14.dp, vertical = if (Game.data.settings.a11y.largeTouch) 16.dp else 10.dp)
         )
     }
 }
@@ -259,11 +286,14 @@ fun Chip(text: String, selected: Boolean, color: Color = Sys.Blue, onClick: () -
         border = BorderStroke(1.dp, if (selected) color else Sys.BlueDim),
         shape = RoundedCornerShape(14.dp)
     ) {
+        val a = Game.data.settings.a11y
         Text(
-            text,
+            // com daltonismo ou alto contraste, o ✓ mostra a opção marcada sem depender da cor
+            if (selected && (a.colorBlind || a.highContrast)) "✓ $text" else text,
             color = if (selected) color else Sys.Muted,
             fontSize = 13.sp,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+            fontWeight = if (selected && a.highContrast) FontWeight.Bold else null,
+            modifier = Modifier.padding(horizontal = if (a.largeTouch) 16.dp else 12.dp, vertical = if (a.largeTouch) 12.dp else 6.dp)
         )
     }
 }
@@ -290,11 +320,18 @@ fun SmallSquareButton(text: String, enabled: Boolean = true, color: Color = Sys.
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .size(36.dp)
+            .size(if (Game.data.settings.a11y.largeTouch) 48.dp else 36.dp)
             .alpha(if (enabled) 1f else 0.3f)
             .clip(RoundedCornerShape(4.dp))
             .border(1.dp, color, RoundedCornerShape(4.dp))
             .clickable(enabled = enabled) { Sfx.play(Sfx.Sound.CLICK, 0.5f); onClick() }
+            // leitor de tela: nomes no lugar dos símbolos
+            .semantics {
+                contentDescription = when (text) {
+                    "✕" -> "Apagar"; "↑" -> "Subir"; "↓" -> "Descer"; "+" -> "Aumentar"; "−", "-" -> "Diminuir"; "✎" -> "Editar"; "⋯" -> "Mais opções"
+                    else -> text
+                }
+            }
     ) {
         Text(text, color = color, fontSize = 18.sp, fontWeight = FontWeight.Bold)
     }

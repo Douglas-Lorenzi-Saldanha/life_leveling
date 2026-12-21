@@ -99,7 +99,20 @@ fun OnboardingScreen() {
                 StepDots(s, 6)
                 when (s) {
                     // ------------------------------------------------ chamado
-                    0 -> SystemCall(onAccept = { go(1) })
+                    0 -> {
+                        SystemCall(onAccept = { go(1) })
+                        // Logo no começo, para quem precisa de letras maiores.
+                        val a = Game.data.settings.a11y
+                        Text("Aa  Tamanho do texto", color = Sys.Muted, fontSize = 13.sp)
+                        FlowChips {
+                            listOf(1f to "Normal", 1.3f to "Grande", 1.5f to "Muito grande", 2f to "Máximo").forEach { (v, l) ->
+                                Chip(l, kotlin.math.abs(a.fontScale - v) < 0.01f, color = Sys.Green) {
+                                    Game.update { d -> d.copy(settings = d.settings.copy(a11y = d.settings.a11y.copy(fontScale = v))) }
+                                }
+                            }
+                        }
+                        Text("Mais opções de acessibilidade em Mais → Configurações.", color = Sys.Muted, fontSize = 12.sp)
+                    }
 
                     // ------------------------------------------------- foto
                     1 -> {

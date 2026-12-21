@@ -1,5 +1,9 @@
 package com.lorenziinfo.lifeleveling.ui
 
+import com.lorenziinfo.lifeleveling.data.FONT_SCALES
+import com.lorenziinfo.lifeleveling.data.setA11y
+import com.lorenziinfo.lifeleveling.data.a11y
+import com.lorenziinfo.lifeleveling.data.Accessibility
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -45,6 +49,7 @@ fun SettingsScreen() {
     val st = d.settings
     var confirmReset by remember { mutableStateOf(false) }
     var passwordDialog by remember { mutableStateOf(false) }
+    var transfer by remember { mutableStateOf(false) }
     var pendingEncrypted by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val backup = com.lorenziinfo.lifeleveling.backup.Backup
@@ -103,6 +108,9 @@ fun SettingsScreen() {
                 }
             }
         }
+
+        // ----------------------------------------------- acessibilidade
+        AccessibilityPanel()
 
         // ------------------------------------------------------- temas
         SystemPanel(title = "TEMA") {
@@ -260,6 +268,9 @@ fun SettingsScreen() {
         // ------------------------------------------------------ backup
         SystemPanel(title = "BACKUP", accent = Sys.Gold) {
             SectionHint("Seu progresso fica neste celular. O backup protege contra perda, roubo ou troca de aparelho.")
+            SysButton("📲 Levar para o computador ou iPhone (QR code)", Modifier.fillMaxWidth(), color = Sys.Blue, filled = true) { transfer = true }
+            if (transfer) TransferDialog(onDismiss = { transfer = false })
+            SectionHint("Também dá para levar pelo arquivo de backup: salve aqui e abra no outro aparelho (Configurações → Restaurar backup).")
 
             // Senha
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -453,4 +464,41 @@ private fun PasswordDialog(onDismiss: () -> Unit) {
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar", color = Sys.Muted) } }
     )
+}
+
+
+/** Acessibilidade: texto maior, contraste, menos animação, toque maior, daltonismo, espaçamento e avisos. */
+@Composable
+private fun AccessibilityPanel() {
+    val a = Game.a11y
+    SystemPanel(title = "ACESSIBILIDADE", accent = Sys.Green) {
+        Text("Tamanho do texto", color = Sys.Text, fontWeight = FontWeight.Bold)
+        FlowChips {
+            FONT_SCALES.forEach { (v, label) ->
+                Chip("$label (${(v * 100).toInt()}%)", kotlin.math.abs(a.fontScale - v) < 0.01f, color = Sys.Green) { Game.setA11y(a.copy(fontScale = v)) }
+            }
+        }
+        Text("Aa  Exemplo de texto do Sistema", color = Sys.Text, fontSize = 15.sp)
+        Spacer(Modifier.height(8.dp))
+        A11yRow("Texto em negrito", "Letras mais grossas, mais fáceis de ler.", a.bold) { Game.setA11y(a.copy(bold = it)) }
+        A11yRow("Alto contraste", "Texto branco, contornos fortes e sem brilho atrás das letras.", a.highContrast) { Game.setA11y(a.copy(highContrast = it)) }
+        A11yRow("Cores para daltonismo", "Bom = azul, atenção = amarelo, ruim = laranja-avermelhado. Opções marcadas ganham ✓.", a.colorBlind) { Game.setA11y(a.copy(colorBlind = it)) }
+        A11yRow("Botões maiores", "Botões e opções mais altos, para tocar sem errar (tremor, dedos grandes, pressa).", a.largeTouch) { Game.setA11y(a.copy(largeTouch = it)) }
+        A11yRow("Mais espaço entre letras e linhas", "Ajuda quem tem dislexia ou baixa visão.", a.wideSpacing) { Game.setA11y(a.copy(wideSpacing = it)) }
+        A11yRow("Reduzir animações", "Abertura quase instantânea, sem piscar nem pulsar (enjoo, epilepsia fotossensível, foco).", a.reduceMotion) { Game.setA11y(a.copy(reduceMotion = it)) }
+        A11yRow("Avisos ficam mais tempo", "As mensagens do Sistema ficam 6 segundos na tela em vez de 2.", a.longNotices) { Game.setA11y(a.copy(longNotices = it)) }
+        SectionHint("O app também respeita o tamanho de fonte do celular e funciona com o TalkBack (leitor de tela do Android).")
+        if (a != Accessibility()) SysButton("Voltar ao padrão", Modifier.fillMaxWidth(), color = Sys.Muted) { Game.setA11y(Accessibility()) }
+    }
+}
+
+@Composable
+private fun A11yRow(title: String, hint: String, on: Boolean, onChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Sys.Text)
+            Text(hint, color = Sys.Muted, fontSize = 12.sp)
+        }
+        SysSwitch(checked = on, onCheckedChange = onChange)
+    }
 }

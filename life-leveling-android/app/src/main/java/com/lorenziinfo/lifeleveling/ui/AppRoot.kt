@@ -249,7 +249,7 @@ private fun NoticeHost(modifier: Modifier) {
     val current = Game.notices.firstOrNull()
     LaunchedEffect(current?.first) {
         if (current != null) {
-            delay(2300)
+            delay(if (Game.data.settings.a11y.longNotices) 6000 else 2300)
             if (Game.notices.isNotEmpty()) Game.notices.removeAt(0)
         }
     }

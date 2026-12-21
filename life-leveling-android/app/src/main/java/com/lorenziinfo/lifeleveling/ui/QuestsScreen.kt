@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -298,18 +299,26 @@ private fun QuestTemplatesDialog(onDismiss: () -> Unit) {
                         Column(Modifier.weight(1f)) {
                             Text(if (t.times > 1) "${t.title} (${t.times}x)" else t.title, color = Sys.Text, fontSize = 14.sp)
                             Text(
-                                "${t.stat.short} · Rank ${t.difficulty.label} · " + (if (t.daily) "diária" else "avulsa"),
+                                "${t.stat.short} · Rank ${t.difficulty.label} · sugestão: " + (if (t.daily) "diária" else "única"),
                                 color = Sys.Muted, fontSize = 11.sp
                             )
                         }
                         if (added) Text("✓ já tem", color = Sys.Green, fontSize = 12.sp)
-                        else SysButton("+", color = Sys.Gold) {
-                            Game.addQuest(t.title, t.stat, t.difficulty, t.daily, t.times)
-                            Game.notify("Quest adicionada: ${t.title}")
+                        else {
+                            // A pessoa escolhe: missão única (some depois de feita) ou diária (volta todo dia).
+                            SysButton("Única", color = Sys.Gold, filled = !t.daily) {
+                                Game.addQuest(t.title, t.stat, t.difficulty, false, t.times)
+                                Game.notify("Quest única adicionada: ${t.title}")
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            SysButton("Diária", color = Sys.Blue, filled = t.daily) {
+                                Game.addQuest(t.title, t.stat, t.difficulty, true, t.times)
+                                Game.notify("Missão diária adicionada: ${t.title}")
+                            }
                         }
                     }
                 }
-                SectionHint("Depois de adicionar, toque em ⋯ na quest para ajustar.")
+                SectionHint("Única: aparece uma vez e sai da lista quando você conclui. Diária: volta todo dia nas Missões diárias. O botão aceso é a sugestão. Depois dá para ajustar em ⋯ na quest.")
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Pronto", color = Sys.Blue) } }

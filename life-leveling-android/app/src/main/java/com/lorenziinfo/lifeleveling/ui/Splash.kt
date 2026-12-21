@@ -60,9 +60,11 @@ fun SplashScreen(onDone: () -> Unit) {
     )
 
     // Abertura completa só na primeira vez do dia; nas outras, uma versão curta (~1 s).
-    val short = remember { Game.data.settings.lastSplashDate == Game.today() && Game.data.settings.onboarded }
+    val reduce = Game.data.settings.a11y.reduceMotion
+    val short = remember { reduce || (Game.data.settings.lastSplashDate == Game.today() && Game.data.settings.onboarded) }
     LaunchedEffect(Unit) {
-        val k = if (short) 0.38f else 1f
+        // Reduzir animações: abertura quase instantânea.
+        val k = if (reduce) 0.12f else if (short) 0.38f else 1f
         Sfx.play(if (short) Sfx.Sound.NOTICE else Sfx.Sound.BOOT, if (short) 0.6f else 1f)
         launch { draw.animateTo(1f, tween((1100 * k).toInt(), easing = LinearEasing)) }
         launch {

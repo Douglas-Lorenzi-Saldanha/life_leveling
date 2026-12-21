@@ -100,7 +100,30 @@ data class Settings(
     /** Atributos enfraquecem quando ficam muito tempo sem uso. */
     val statDecay: Boolean = true,
     /** Tamanho do copo de água, em ml. */
-    val cupMl: Int = 250
+    val cupMl: Int = 250,
+    /** Opções de acessibilidade. */
+    val a11y: Accessibility = Accessibility()
+)
+
+/** Acessibilidade: o mesmo formato no Android e no iPhone/computador (o backup leva junto). */
+@Serializable
+data class Accessibility(
+    /** Tamanho do texto: 1.0 = normal, até 2.0. Soma com o tamanho do texto do sistema. */
+    val fontScale: Float = 1f,
+    /** Texto em negrito. */
+    val bold: Boolean = false,
+    /** Alto contraste: textos mais claros, contornos mais fortes, sem brilhos. */
+    val highContrast: Boolean = false,
+    /** Reduzir animações (abertura curta, sem pulsar nem brilhar). */
+    val reduceMotion: Boolean = false,
+    /** Botões e opções maiores, mais fáceis de tocar. */
+    val largeTouch: Boolean = false,
+    /** Cores seguras para daltonismo (vermelho/verde trocados por laranja/azul) e ✓ nas opções marcadas. */
+    val colorBlind: Boolean = false,
+    /** Mais espaço entre letras e linhas (ajuda dislexia e baixa visão). */
+    val wideSpacing: Boolean = false,
+    /** Avisos do Sistema ficam mais tempo na tela (para ler com calma). */
+    val longNotices: Boolean = false
 )
 
 /** Lançamento detectado numa notificação do banco, esperando confirmação. */

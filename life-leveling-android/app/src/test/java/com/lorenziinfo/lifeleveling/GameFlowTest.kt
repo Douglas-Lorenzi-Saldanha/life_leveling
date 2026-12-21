@@ -1,6 +1,10 @@
 package com.lorenziinfo.lifeleveling
 
 import com.lorenziinfo.lifeleveling.data.Settings
+import com.lorenziinfo.lifeleveling.backup.Transfer
+import com.lorenziinfo.lifeleveling.data.a11y
+import com.lorenziinfo.lifeleveling.data.setA11y
+import com.lorenziinfo.lifeleveling.data.Accessibility
 import com.lorenziinfo.lifeleveling.data.Defaults
 import com.lorenziinfo.lifeleveling.data.activeInjuries
 import com.lorenziinfo.lifeleveling.data.injuredMuscles
@@ -989,5 +993,28 @@ class GameFlowTest {
             assertTrue(a.name, a.exercises.isNotEmpty())
         }
         assertTrue(Defaults.plans().none { it.name.contains("Muay", ignoreCase = true) })
+    }
+
+    // ------------------------------------------------- acessibilidade e transferência
+
+    @Test
+    fun tamanhoDoTextoFicaEntreLimites() {
+        start(base())
+        Game.setA11y(Accessibility(fontScale = 5f, bold = true))
+        assertEquals(2f, Game.a11y.fontScale, 0.001f)
+        assertTrue(Game.a11y.bold)
+        Game.setA11y(Accessibility(fontScale = 0.1f))
+        assertEquals(0.85f, Game.a11y.fontScale, 0.001f)
+    }
+
+    @Test
+    fun transferenciaPorQrVoltaIgualEComCodigoErradoFalha() {
+        val json = "{\"player\":{\"name\":\"Teste\"}," + "\"log\":[" + (1..400).joinToString(",") { "{\"date\":\"2026-12-21\",\"text\":\"linha $it\"}" } + "]}"
+        val s = Transfer.encode(json, "ABC234")
+        assertTrue(s.frames.size > 1)
+        assertTrue(s.frames.all { it.startsWith("LLT1:") && it.length < 420 })
+        assertEquals(json, Transfer.decode(s.frames.shuffled(), "abc234"))
+        assertNull(Transfer.decode(s.frames, "ZZZ999"))
+        assertNull(Transfer.decode(s.frames.drop(1), "ABC234"))
     }
 }
