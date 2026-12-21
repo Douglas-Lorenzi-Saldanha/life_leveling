@@ -356,14 +356,34 @@ fun dateDigitsToDate(digits: String): java.time.LocalDate? = runCatching {
 
 /** Botão de olho: mostra ou esconde os valores em dinheiro (privacidade ao mostrar o app). */
 @Composable
-fun MoneyEye(modifier: Modifier = Modifier) {
+fun MoneyEye(modifier: Modifier = Modifier, color: Color = Sys.Gold) {
     val hidden = Game.data.settings.hideMoney
-    Text(
-        if (hidden) "🙈" else "👁",
-        fontSize = 20.sp,
-        modifier = modifier
+    // Olho em linha fina, no estilo do HUD do Sistema; cortado por um traço quando oculto.
+    androidx.compose.foundation.Canvas(
+        modifier
             .semantics { contentDescription = if (hidden) "Mostrar valores" else "Esconder valores" }
             .clickableSfx { Game.setHideMoney(!hidden) }
-            .padding(horizontal = 8.dp, vertical = 4.dp)
-    )
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .size(width = 24.dp, height = 18.dp)
+    ) {
+        val w = size.width
+        val h = size.height
+        val stroke = 1.6.dp.toPx()
+        val tint = if (hidden) color.copy(alpha = 0.55f) else color
+        val eye = androidx.compose.ui.graphics.Path().apply {
+            moveTo(0f, h / 2)
+            quadraticTo(w / 2, -h * 0.35f, w, h / 2)
+            quadraticTo(w / 2, h * 1.35f, 0f, h / 2)
+            close()
+        }
+        // brilho suave por trás
+        drawPath(eye, tint.copy(alpha = 0.18f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke * 3.5f))
+        drawPath(eye, tint, style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke))
+        if (hidden) {
+            drawLine(tint, androidx.compose.ui.geometry.Offset(w * 0.12f, h * 0.95f), androidx.compose.ui.geometry.Offset(w * 0.88f, h * 0.05f), strokeWidth = stroke)
+        } else {
+            drawCircle(tint, radius = h * 0.2f, center = center, style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke))
+            drawCircle(tint, radius = h * 0.08f, center = center)
+        }
+    }
 }

@@ -166,3 +166,8 @@ input[type=range] { width: 100%; accent-color: var(--blue); }
 
 canvas.chart { width: 100%; height: 150px; display: block; }
 .scanner video { width: 100%; border-radius: 8px; border: 1px solid var(--blue); background: #000; }
+
+/* botão de olho do Gold (estilo HUD) */
+.eye { background: none; border: 0; color: var(--gold); padding: 4px 6px; display: inline-grid; place-items: center; filter: drop-shadow(0 0 4px color-mix(in srgb, var(--gold) 60%, transparent)); }
+.eye.off { opacity: .55; filter: none; }
+.eye:active { transform: scale(.9); }

@@ -235,12 +235,18 @@ export function Empty(p: { children: ComponentChildren }) {
   return <div class="hint center" style={{ padding: '10px 0' }}>{p.children}</div>
 }
 
-/** Botão de olho: mostra ou esconde os valores em dinheiro (privacidade ao mostrar o app). */
+/** Botão de olho: mostra ou esconde os valores em dinheiro (privacidade ao mostrar o app).
+ *  Desenhado em linha fina, no estilo do HUD do Sistema; cortado por um traço quando oculto. */
 export function MoneyEye(p: { small?: boolean }) {
   const hidden = S.data.settings.hideMoney
+  const w = p.small ? 18 : 24, h = p.small ? 13 : 18
   return (
-    <button type="button" class="icon-btn" aria-label={hidden ? 'Mostrar valores' : 'Esconder valores'}
-      style={p.small ? { fontSize: '13px', padding: '0 2px' } : undefined}
-      onClick={e => { e.stopPropagation(); play('click', 0.4); setHideMoney(!hidden) }}>{hidden ? '🙈' : '👁'}</button>
+    <button type="button" class={`eye${hidden ? ' off' : ''}`} aria-label={hidden ? 'Mostrar valores' : 'Esconder valores'}
+      onClick={e => { e.stopPropagation(); play('click', 0.4); setHideMoney(!hidden) }}>
+      <svg width={w} height={h} viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+        <path d="M1 9 Q12 -3 23 9 Q12 21 1 9 Z" />
+        {hidden ? <path d="M4 16 L20 2" /> : <><circle cx="12" cy="9" r="3.6" /><circle cx="12" cy="9" r="1.2" fill="currentColor" /></>}
+      </svg>
+    </button>
   )
 }
