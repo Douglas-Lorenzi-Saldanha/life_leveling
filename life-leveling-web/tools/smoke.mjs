@@ -1,0 +1,192 @@
+// Teste de fumaça num iPhone 12 simulado.
+// No GitHub roda no WebKit (o motor do Safari); localmente pode usar o Chrome.
+//  1. Abre o app como um jogador novo e passa pelas boas-vindas.
+//  2. Abre as 5 abas e os módulos, usa as funções principais e tira prints.
+//  3. Toca em botões aleatórios. Qualquer erro de JavaScript faz o teste falhar.
+// Uso: node tools/smoke.mjs <url> <pasta-dos-prints>   (BROWSER=webkit|chromium, CHROME=/caminho)
+import { chromium, webkit, devices } from 'playwright-core'
+import { mkdirSync } from 'node:fs'
+
+const url = process.argv[2] ?? 'http://localhost:4173/'
+const out = process.argv[3] ?? 'prints'
+mkdirSync(out, { recursive: true })
+const engine = process.env.BROWSER === 'webkit' ? webkit : chromium
+const browser = await engine.launch(engine === chromium ? { executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', args: ['--no-sandbox'] } : {})
+const iphone = devices['iPhone 12']
+const ctx = await browser.newContext({ ...iphone, viewport: { width: 390, height: 844 }, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' })
+const page = await ctx.newPage()
+
+const errors = []
+page.on('pageerror', e => errors.push(`ERRO: ${e.message}\n${e.stack ?? ''}`))
+page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|favicon|net::|camera|getUserMedia|NotAllowed|NotFound/i.test(m.text())) errors.push(`console: ${m.text()}`) })
+
+const log = s => console.log(`[iphone] ${s}`)
+let n = 0
+const shot = async name => page.screenshot({ path: `${out}/${String(n++).padStart(2, '0')}_${name}.png` })
+const check = () => { if (errors.length) { console.log(errors.join('\n')); throw new Error('o app teve erro de JavaScript') } }
+const dismissLevelUp = async () => {
+  if (await page.locator('.levelup').isVisible().catch(() => false)) { await page.locator('.levelup').click(); await page.waitForTimeout(200) }
+}
+const tap = async (text, opts = {}) => {
+  await dismissLevelUp()
+  const loc = page.getByRole('button', { name: text, exact: opts.exact ?? false }).first()
+  await loc.scrollIntoViewIfNeeded({ timeout: 8000 })
+  await loc.tap({ timeout: 8000 })
+  await page.waitForTimeout(350)
+  check()
+}
+const fill = async (label, value) => { await page.getByLabel(label, { exact: true }).first().fill(value); await page.waitForTimeout(150) }
+const closeDialog = async () => { await page.locator('.overlay').last().click({ position: { x: 10, y: 10 } }).catch(() => {}); await page.waitForTimeout(250) }
+const scrollAll = async () => { for (let i = 0; i < 6; i++) { await page.mouse.wheel(0, 700); await page.waitForTimeout(120) } await page.evaluate(() => window.scrollTo(0, 0)) }
+
+try {
+  await page.goto(url, { waitUntil: 'networkidle' })
+  await page.waitForTimeout(600)
+  await shot('abertura')
+  await page.locator('.splash').click()
+  await page.waitForTimeout(400)
+
+  log('boas-vindas')
+  await tap('Recusar')
+  await tap('Aceitar')
+  await tap('Pular por agora')
+  await fill('Nome do Jogador', 'Robô de Teste')
+  await fill('Data de nascimento', '25041991')
+  await shot('registro')
+  await tap('Próximo')
+  await fill('Altura (cm)', '169')
+  await fill('Peso (kg)', '95,5')
+  await tap('Próximo')
+  await tap('Próximo')
+  await shot('conclusao')
+  await tap('Entrar no Sistema')
+  await page.waitForTimeout(500)
+  await page.locator('.levelup').click().catch(() => {})
+  await shot('status')
+
+  log('quests: concluir, repetir, modelos, objetivos')
+  await tap('Quests', { exact: true })
+  await page.locator('.check').first().tap()
+  await page.waitForTimeout(300)
+  await dismissLevelUp()
+  await tap('+ Nova quest')
+  await tap('Modelos prontos')
+  await shot('modelos_quest')
+  await page.locator('.dialog .btn', { hasText: '+' }).first().tap()
+  await tap('Pronto')
+  await tap('+ Novo objetivo')
+  await tap('Modelos prontos')
+  await page.locator('.dialog .btn', { hasText: '+' }).first().tap()
+  await tap('Pronto')
+  await tap('+1')
+  await page.getByRole('button', { name: 'Caí' }).first().tap()
+  await shot('quests')
+  await scrollAll()
+  check()
+
+  log('limpeza e timer')
+  await tap('Limpeza', { exact: true })
+  await page.locator('.check').first().tap()
+  await tap('Modo 15 minutos')
+  await shot('modo15')
+  await tap('Timer de 15 min')
+  await tap('INICIAR BLOCO')
+  await shot('timer')
+  await tap('Pausar')
+  await tap('Parar')
+  await tap('‹ Voltar')
+
+  log('treino')
+  await tap('Treino', { exact: true })
+  await page.getByRole('button', { name: 'Treinar' }).first().tap()
+  await page.locator('.dialog .check').first().tap()
+  await page.waitForTimeout(300)
+  await shot('treino_registro')
+  await tap('Concluir (+')
+  await tap('+ Registrar série')
+  await tap('Supino', { exact: true })
+  await fill('Peso (kg)', '60')
+  await tap('Registrar', { exact: true })
+  await scrollAll()
+  check()
+
+  log('módulos')
+  for (const mod of ['Loja', 'Finanças', 'Dieta', 'Estudos', 'Inventário', 'Configurações']) {
+    await tap('Mais', { exact: true })
+    await page.locator('.panel', { hasText: mod }).first().tap()
+    await page.waitForTimeout(300)
+    if (mod === 'Finanças') {
+      await tap('+ Conta')
+      await fill('Nome (ex.: Nubank, Caixa, Reserva)', 'Nubank')
+      await fill('Saldo atual', '1.250,00')
+      await tap('Salvar', { exact: true })
+      await tap('− Gasto')
+      await fill('Valor', '45,90')
+      await tap('Registrar', { exact: true })
+      await tap('+ Conta a pagar')
+      await fill('Nome (ex.: Internet, Celular parcelado)', 'Internet')
+      await fill('Valor', '99,90')
+      await tap('Salvar', { exact: true })
+      await page.getByRole('button', { name: 'Pagar' }).first().tap()
+      await page.waitForTimeout(300)
+      await page.locator('.dialog').getByRole('button', { name: 'Pagar' }).tap()
+      await page.waitForTimeout(300)
+    }
+    if (mod === 'Dieta') {
+      await tap('💧 +1 copo')
+      await tap('+ Refeição')
+      await fill('O que comeu?', 'Arroz, feijão e frango')
+      await fill('Calorias (kcal)', '650')
+      await fill('Proteína (g)', '40')
+      await tap('Registrar', { exact: true })
+      await tap('⚖ Registrar peso')
+      await fill('Peso de hoje (kg)', '95,1')
+      await fill('Peso-meta (kg, opcional)', '85')
+      await tap('Salvar', { exact: true })
+    }
+    if (mod === 'Inventário') {
+      await page.locator('.slot', { hasText: 'Novo' }).tap()
+      await fill('Nome', 'Iogurte')
+      await tap('🍎 Alimentos')
+      await fill('Validade', '01012020')
+      await tap('Salvar', { exact: true })
+    }
+    await shot(mod)
+    await scrollAll()
+    check()
+    await tap('‹ Voltar')
+  }
+
+  log('toques aleatórios')
+  for (let i = 0; i < 200; i++) {
+    const buttons = page.locator('button:visible, .task:visible, .slot:visible, .chip:visible')
+    const count = await buttons.count()
+    if (count === 0) break
+    const b = buttons.nth(Math.floor(Math.random() * count))
+    const text = (await b.textContent().catch(() => '')) ?? ''
+    // não zerar o progresso nem trocar de arquivo no meio do teste
+    if (/Zerar|Restaurar|Atualizar agora|Fazer backup|Salvar arquivo|Tirar ou escolher|Ler código/i.test(text)) continue
+    if (process.env.DEBUG) console.log(`  toque ${i}: ${text.trim().substring(0, 40)}`)
+    await b.tap({ timeout: 400, force: true }).catch(() => {})
+    await page.waitForTimeout(60)
+    if (i % 25 === 0) { await page.locator('.levelup').click().catch(() => {}); await closeDialog() }
+    check()
+  }
+  await shot('final')
+
+  log('dados continuam depois de recarregar')
+  await page.reload({ waitUntil: 'networkidle' })
+  await page.locator('.splash').click()
+  await page.waitForTimeout(400)
+  const name = await page.locator('text=Robô de Teste').count()
+  if (name === 0) throw new Error('o progresso não ficou salvo depois de recarregar')
+  check()
+  log('OK: nenhum erro')
+} catch (e) {
+  await shot('ERRO').catch(() => {})
+  console.log(errors.join('\n'))
+  console.log(`[iphone] FALHOU: ${e.message}`)
+  await browser.close()
+  process.exit(1)
+}
+await browser.close()

@@ -1,0 +1,235 @@
+import type { ComponentChildren } from 'preact'
+
+export type CSS = Record<string, string | number>
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { S, subscribe } from '../game/game'
+import type { GameData } from '../game/models'
+import { dateDigitsToIso, isoToDateDigits, maskDate } from '../game/dates'
+import { play } from './sfx'
+
+/** Redesenha o componente sempre que o estado do jogo muda. */
+export function useGame(): GameData {
+  const [, setN] = useState(0)
+  useEffect(() => subscribe(() => setN(x => x + 1)), [])
+  return S.data
+}
+
+export function Panel(p: { title?: string; right?: ComponentChildren; accent?: string; children: ComponentChildren; id?: string }) {
+  return (
+    <section class="panel" id={p.id} style={p.accent ? { '--accent': p.accent, borderColor: `color-mix(in srgb, ${p.accent} 55%, transparent)` } as CSS : undefined}>
+      {p.title && <div class="panel-title">{p.title}{p.right && <span class="right">{p.right}</span>}</div>}
+      {p.children}
+    </section>
+  )
+}
+
+export function Hint(p: { children: ComponentChildren }) {
+  return <div class="hint">{p.children}</div>
+}
+
+export function Btn(p: {
+  children: ComponentChildren; onClick?: () => void; color?: string; full?: boolean; sm?: boolean; solid?: boolean
+  disabled?: boolean; silent?: boolean; style?: CSS; type?: 'submit' | 'button'
+}) {
+  return (
+    <button
+      type={p.type ?? 'button'}
+      class={`btn${p.full ? ' full' : ''}${p.sm ? ' sm' : ''}${p.solid ? ' solid' : ''}`}
+      style={{ ...(p.color ? { '--c': p.color } : {}), ...p.style } as CSS}
+      disabled={p.disabled}
+      onClick={() => { if (!p.silent) play('click', 0.5); p.onClick?.() }}
+    >{p.children}</button>
+  )
+}
+
+export function Chip(p: { label: ComponentChildren; on: boolean; onClick: () => void; color?: string }) {
+  return (
+    <button type="button" class={`chip${p.on ? ' on' : ''}`} style={p.color ? { '--c': p.color } as CSS : undefined}
+      onClick={() => { play('click', 0.4); p.onClick() }}>{p.label}</button>
+  )
+}
+
+export function Chips(p: { children: ComponentChildren }) {
+  return <div class="chips">{p.children}</div>
+}
+
+export function Bar(p: { value: number; color?: string; height?: number }) {
+  const v = isFinite(p.value) ? Math.max(0, Math.min(1, p.value)) : 0
+  return (
+    <div class="bar" style={p.height ? { height: `${p.height}px` } : undefined}>
+      <i style={{ width: `${v * 100}%`, ...(p.color ? { '--c': p.color } : {}) } as CSS} />
+    </div>
+  )
+}
+
+export function TaskRow(p: {
+  title: ComponentChildren; subtitle?: ComponentChildren; done: boolean; badge?: string
+  onCheck: () => void; onMore?: () => void; moreIcon?: string
+}) {
+  return (
+    <div class={`task${p.done ? ' done' : ''}`}>
+      <button type="button" class={`check${p.done ? ' on' : ''}`} aria-label="Marcar como feita"
+        onClick={() => { if (!p.done) { play('check'); p.onCheck() } }}>{p.done ? '✓' : ''}</button>
+      <div class="grow">
+        <div class="t">{p.title}</div>
+        {p.subtitle && <div class="muted small">{p.subtitle}</div>}
+      </div>
+      {p.badge && !p.done && <span class="badge">{p.badge}</span>}
+      {p.onMore && <button type="button" class="icon-btn" aria-label="Opções" onClick={p.onMore}>{p.moreIcon ?? '⋯'}</button>}
+    </div>
+  )
+}
+
+export function Switch(p: { on: boolean; onChange: (v: boolean) => void; label?: string }) {
+  return (
+    <button type="button" role="switch" aria-checked={p.on} aria-label={p.label} class={`switch${p.on ? ' on' : ''}`}
+      onClick={() => { play(p.on ? 'uncheck' : 'check', 0.6); p.onChange(!p.on) }} />
+  )
+}
+
+export function SwitchRow(p: { title: string; subtitle?: string; on: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <div class="row" style={{ margin: '8px 0' }}>
+      <div class="grow"><div>{p.title}</div>{p.subtitle && <div class="muted small">{p.subtitle}</div>}</div>
+      <Switch on={p.on} onChange={p.onChange} label={p.title} />
+    </div>
+  )
+}
+
+export function Stepper(p: { label: string; value: number; unit?: string; min: number; max: number; step?: number; onChange: (v: number) => void }) {
+  const step = p.step ?? 1
+  return (
+    <div class="row" style={{ margin: '8px 0' }}>
+      <div class="grow">{p.label}</div>
+      <div class="stepper">
+        <Btn sm color="var(--muted)" onClick={() => p.onChange(Math.max(p.min, p.value - step))}>−</Btn>
+        <span class="v">{p.value}{p.unit ? ` ${p.unit}` : ''}</span>
+        <Btn sm onClick={() => p.onChange(Math.min(p.max, p.value + step))}>+</Btn>
+      </div>
+    </div>
+  )
+}
+
+export function Field(p: {
+  label: string; value: string; onInput: (v: string) => void; type?: 'text' | 'password' | 'email'; inputMode?: 'text' | 'decimal' | 'numeric' | 'tel' | 'email'
+  placeholder?: string; error?: boolean; autoFocus?: boolean; maxLength?: number; list?: string
+}) {
+  const ref = useRef<HTMLInputElement>(null)
+  useEffect(() => { if (p.autoFocus) setTimeout(() => ref.current?.focus(), 150) }, [])
+  return (
+    <label class="field">
+      <span>{p.label}</span>
+      <input ref={ref} class={`input${p.error ? ' err' : ''}`} {...({ type: p.type ?? 'text', list: p.list } as Record<string, string | undefined>)}
+        inputMode={p.inputMode} value={p.value} placeholder={p.placeholder} maxLength={p.maxLength} aria-label={p.label}
+        onInput={e => p.onInput((e.target as HTMLInputElement).value)} />
+    </label>
+  )
+}
+
+/** Campo de data com máscara dd/mm/aaaa (o teclado numérico do iPhone não tem "/"). */
+export function DateField(p: { label: string; iso: string | null; onChange: (iso: string | null, complete: boolean) => void }) {
+  const [digits, setDigits] = useState(isoToDateDigits(p.iso ?? ''))
+  const iso = dateDigitsToIso(digits)
+  return (
+    <label class="field">
+      <span>{p.label}</span>
+      <input class={`input${digits.length === 8 && !iso ? ' err' : ''}`} inputMode="numeric" placeholder="dd/mm/aaaa" aria-label={p.label}
+        value={maskDate(digits)}
+        onInput={e => {
+          const d = (e.target as HTMLInputElement).value.replace(/\D/g, '').substring(0, 8)
+          setDigits(d)
+          ;(e.target as HTMLInputElement).value = maskDate(d)
+          p.onChange(dateDigitsToIso(d), d.length === 0 || dateDigitsToIso(d) !== null)
+        }} />
+    </label>
+  )
+}
+
+export function Select<T extends string>(p: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
+  return (
+    <label class="field">
+      <span>{p.label}</span>
+      <select class="input" value={p.value} aria-label={p.label} onChange={e => p.onChange((e.target as HTMLSelectElement).value as T)}>
+        {p.options.map(([v, l]) => <option value={v}>{l}</option>)}
+      </select>
+    </label>
+  )
+}
+
+/** Janela que sobe de baixo (estilo folha do iPhone). */
+export function Dialog(p: { title: ComponentChildren; children: ComponentChildren; onClose: () => void; actions?: ComponentChildren; color?: string }) {
+  useEffect(() => {
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.body.style.overflow = prev }
+  }, [])
+  return (
+    <div class="overlay" onClick={e => { if (e.target === e.currentTarget) p.onClose() }}>
+      <div class="dialog" role="dialog" style={p.color ? { borderColor: p.color } : undefined}>
+        <h2 style={p.color ? { color: p.color } : undefined}>{p.title}</h2>
+        {p.children}
+        {p.actions && <div class="actions">{p.actions}</div>}
+      </div>
+    </div>
+  )
+}
+
+export function Confirm(p: { title: string; text?: string; okLabel?: string; danger?: boolean; onOk: () => void; onClose: () => void }) {
+  return (
+    <Dialog title={p.title} onClose={p.onClose} color={p.danger ? 'var(--red)' : undefined}
+      actions={<>
+        <Btn color="var(--muted)" onClick={p.onClose}>Cancelar</Btn>
+        <Btn color={p.danger ? 'var(--red)' : undefined} solid onClick={() => { p.onOk(); p.onClose() }}>{p.okLabel ?? 'Confirmar'}</Btn>
+      </>}>
+      {p.text && <p class="muted">{p.text}</p>}
+    </Dialog>
+  )
+}
+
+/** Gráfico de linha simples num canvas (pontos posicionados pela data). */
+export function LineChart(p: { points: { x: number; y: number }[]; goal?: number | null; color?: string; height?: number; fmt?: (v: number) => string }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const c = ref.current
+    if (!c || p.points.length === 0) return
+    const dpr = window.devicePixelRatio || 1
+    const w = c.clientWidth, h = p.height ?? 150
+    c.width = w * dpr; c.height = h * dpr
+    const g = c.getContext('2d')!
+    g.scale(dpr, dpr)
+    g.clearRect(0, 0, w, h)
+    const css = getComputedStyle(document.documentElement)
+    const col = p.color ?? css.getPropertyValue('--blue').trim()
+    const muted = css.getPropertyValue('--muted').trim()
+    const gold = css.getPropertyValue('--gold').trim()
+    const ys = p.points.map(q => q.y).concat(p.goal ? [p.goal] : [])
+    let lo = Math.min(...ys), hi = Math.max(...ys)
+    if (hi - lo < 0.5) { lo -= 1; hi += 1 }
+    const pad = (hi - lo) * 0.12
+    lo -= pad; hi += pad
+    const x0 = p.points[0].x, x1 = p.points[p.points.length - 1].x
+    const span = Math.max(1, x1 - x0)
+    const L = 34, R = 8, T = 8, B = 14
+    const X = (x: number) => p.points.length === 1 ? (L + w - R) / 2 : L + (w - L - R) * (x - x0) / span
+    const Y = (y: number) => T + (h - T - B) * (1 - (y - lo) / (hi - lo))
+    g.font = '10px -apple-system, sans-serif'
+    g.fillStyle = muted
+    const f = p.fmt ?? ((v: number) => v.toFixed(0))
+    g.fillText(f(hi - pad), 0, T + 8)
+    g.fillText(f(lo + pad), 0, h - B)
+    if (p.goal) {
+      g.strokeStyle = gold; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(L, Y(p.goal)); g.lineTo(w - R, Y(p.goal)); g.stroke(); g.setLineDash([])
+    }
+    g.strokeStyle = col; g.lineWidth = 2; g.shadowColor = col; g.shadowBlur = 6
+    g.beginPath()
+    p.points.forEach((q, i) => (i ? g.lineTo(X(q.x), Y(q.y)) : g.moveTo(X(q.x), Y(q.y))))
+    g.stroke()
+    g.shadowBlur = 0; g.fillStyle = col
+    p.points.forEach(q => { g.beginPath(); g.arc(X(q.x), Y(q.y), 2.5, 0, 7); g.fill() })
+  }, [p.points, p.goal, p.color])
+  return <canvas ref={ref} class="chart" style={{ height: `${p.height ?? 150}px` }} />
+}
+
+export function Empty(p: { children: ComponentChildren }) {
+  return <div class="hint center" style={{ padding: '10px 0' }}>{p.children}</div>
+}

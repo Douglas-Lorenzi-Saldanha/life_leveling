@@ -1,0 +1,232 @@
+import { useState } from 'preact/hooks'
+import * as G from '../game/game'
+import * as D from '../game/diet'
+import type { Item, ItemCategory, Reward } from '../game/models'
+import { ITEM_CATEGORIES, ITEM_INFO } from '../game/models'
+import { addDays, dayLabel, shortDateBr, todayIso } from '../game/dates'
+import { money, parseMoney } from '../game/finance'
+import { Btn, Chip, Chips, Confirm, DateField, Dialog, Field, Hint, Panel, Stepper, useGame } from './components'
+
+// ------------------------------------------------------------------- estudos
+
+export function StudyScreen() {
+  const d = useGame()
+  const [subject, setSubject] = useState(d.subjects[0] ?? '')
+  const [minutes, setMinutes] = useState(25)
+  const [questions, setQuestions] = useState(0)
+  const [newSubject, setNewSubject] = useState('')
+  const [exam, setExam] = useState(false)
+  const [showAll, setShowAll] = useState(false)
+  const t = todayIso()
+  const weekStart = addDays(t, -6)
+  const weekMin = d.studySessions.filter(s => s.date >= weekStart).reduce((a, s) => a + s.minutes, 0)
+  const total = d.studySessions.reduce((a, s) => a + s.minutes, 0)
+  const exams = d.exams.filter(e => !e.done)
+  return (
+    <div>
+      <Panel title="REGISTRAR ESTUDO" right={`semana: ${weekMin} min`}>
+        <Chips>{d.subjects.map(s => <Chip label={s} on={subject === s} onClick={() => setSubject(s)} />)}</Chips>
+        <div class="row">
+          <div class="grow"><Field label="Nova matéria" value={newSubject} onInput={setNewSubject} /></div>
+          <Btn sm disabled={!newSubject.trim()} onClick={() => { D.addSubject(newSubject); setSubject(newSubject.trim()); setNewSubject('') }}>+</Btn>
+        </div>
+        <Stepper label="Tempo" value={minutes} unit="min" min={5} max={240} step={5} onChange={setMinutes} />
+        <Stepper label="Questões feitas" value={questions} min={0} max={200} onChange={setQuestions} />
+        <Btn full solid disabled={!subject} onClick={() => D.logStudy(subject, minutes, questions)}>Registrar (+{D.studyXp(minutes, questions)} XP)</Btn>
+        <Hint>Total: {Math.floor(total / 60)}h {total % 60}min estudadas. Dica: use o timer de foco com a atividade "Estudo".</Hint>
+      </Panel>
+
+      <Panel title="PROVAS E ENTREGAS">
+        {exams.length === 0 && <Hint>Nenhuma prova ou entrega marcada.</Hint>}
+        {exams.map(e => {
+          const days = D.daysUntil(e.date)
+          return (
+            <div class="task">
+              <div class="grow"><div>{e.title}</div><div class={`tiny ${days < 0 ? 'red' : days <= 3 ? 'orange' : 'muted'}`}>{e.subject} · {shortDateBr(e.date)} · {days < 0 ? `passou há ${-days} dia(s)` : days === 0 ? 'hoje!' : `em ${days} dia(s)`}</div></div>
+              <Btn sm color="var(--green)" onClick={() => D.completeExam(e.id)}>Feito</Btn>
+              <button class="icon-btn" onClick={() => D.deleteExam(e.id)}>✕</button>
+            </div>
+          )
+        })}
+        <div class="gap" />
+        <Btn full onClick={() => setExam(true)}>+ Prova ou entrega</Btn>
+      </Panel>
+
+      <Panel title="HISTÓRICO">
+        {d.studySessions.slice(0, showAll ? 60 : 8).map(s => (
+          <div class="row small" style={{ margin: '4px 0' }}>
+            <span class="muted" style={{ width: '84px' }}>{dayLabel(s.date)}</span>
+            <span class="grow">{s.subject} · {s.minutes} min{s.questions ? ` · ${s.questions} questões` : ''}</span>
+            <button class="icon-btn" onClick={() => D.deleteStudy(s.id)}>✕</button>
+          </div>
+        ))}
+        {d.studySessions.length === 0 && <Hint>Nenhum estudo registrado ainda.</Hint>}
+        {d.studySessions.length > 8 && <button class="link" onClick={() => setShowAll(!showAll)}>{showAll ? '▾ Menos' : '▸ Ver mais'}</button>}
+      </Panel>
+      {exam && <ExamDialog onClose={() => setExam(false)} />}
+    </div>
+  )
+}
+
+function ExamDialog(p: { onClose: () => void }) {
+  const d = useGame()
+  const [subject, setSubject] = useState(d.subjects[0] ?? '')
+  const [title, setTitle] = useState('')
+  const [date, setDate] = useState<string | null>(null)
+  return (
+    <Dialog title="Prova ou entrega" onClose={p.onClose}
+      actions={<><Btn color="var(--muted)" onClick={p.onClose}>Cancelar</Btn><Btn solid disabled={!title.trim() || !date} onClick={() => { D.addExam(subject, title, date!); p.onClose() }}>Salvar</Btn></>}>
+      <Chips>{d.subjects.map(s => <Chip label={s} on={subject === s} onClick={() => setSubject(s)} />)}</Chips>
+      <Field label="O quê? (ex.: Prova de redes)" value={title} onInput={setTitle} />
+      <DateField label="Data" iso={date} onChange={iso => setDate(iso)} />
+      <Hint>Concluir: +50 XP.</Hint>
+    </Dialog>
+  )
+}
+
+// ---------------------------------------------------------------- inventário
+
+export function InventoryScreen() {
+  const d = useGame()
+  const [cat, setCat] = useState<ItemCategory | null>(null)
+  const [editing, setEditing] = useState<Item | null>(null)
+  const [discard, setDiscard] = useState<Item | null>(null)
+  const expiring = D.expiringItems(3, d)
+  const items = d.items.filter(i => cat === null || i.category === cat)
+  const total = d.items.reduce((a, i) => a + i.value * i.quantity, 0)
+  return (
+    <div>
+      {expiring.length > 0 && (
+        <Panel title="VALIDADE" accent="var(--red)">
+          {expiring.map(i => {
+            const days = D.daysToExpiry(i)!
+            return (
+              <div class="task">
+                <span>{days < 0 ? '☠' : '⚠'}</span>
+                <div class="grow"><div class={days < 0 ? 'red bold' : 'orange'}>{i.name}</div><div class="tiny muted">{days < 0 ? `VENCIDO há ${-days} dia(s). Não coma.` : days === 0 ? 'vence hoje' : `vence em ${days} dia(s)`}</div></div>
+                <Btn sm color="var(--red)" onClick={() => setDiscard(i)}>🗑 Jogar fora</Btn>
+              </div>
+            )
+          })}
+        </Panel>
+      )}
+      <Panel title="INVENTÁRIO" right={`${d.items.length} itens · ${money(total)}`}>
+        <Chips>
+          <Chip label="Tudo" on={cat === null} onClick={() => setCat(null)} />
+          {ITEM_CATEGORIES.filter(c => d.items.some(i => i.category === c)).map(c => <Chip label={`${ITEM_INFO[c].glyph} ${ITEM_INFO[c].label}`} on={cat === c} onClick={() => setCat(c)} />)}
+        </Chips>
+        <div class="slots">
+          {items.map(i => {
+            const days = D.daysToExpiry(i)
+            return (
+              <div class={`slot${days !== null && days < 0 ? ' bad' : days !== null && days <= 3 ? ' warn' : ''}`} onClick={() => setEditing(i)}>
+                <span class="g">{days !== null && days < 0 ? '☠' : ITEM_INFO[i.category].glyph}</span>
+                <span class="n">{i.name}</span>
+                {i.quantity > 1 && <span class="q">x{i.quantity}</span>}
+              </div>
+            )
+          })}
+          <div class="slot" onClick={() => setEditing({ id: 0, name: '', category: cat ?? 'OUTROS', quantity: 1, value: 0, location: '', notes: '', addedAt: '', expiry: null })}>
+            <span class="g blue">+</span><span class="n muted">Novo</span>
+          </div>
+        </div>
+        <Hint>Catalogar um item: +3 XP (até 10 por dia). Alimentos com validade ficam vermelhos quando vencem.</Hint>
+      </Panel>
+      {editing && <ItemDialog item={editing} onClose={() => setEditing(null)} onDiscard={() => { setDiscard(editing); setEditing(null) }} />}
+      {discard && <Confirm title="Jogar fora?" text={`${discard.name}${D.isExpired(discard) ? ' (vencido)' : ''} sai do inventário.`} okLabel="🗑 Jogar fora" danger onOk={() => D.discardItem(discard.id)} onClose={() => setDiscard(null)} />}
+    </div>
+  )
+}
+
+function ItemDialog(p: { item: Item; onClose: () => void; onDiscard: () => void }) {
+  const it = p.item
+  const isNew = it.id === 0
+  const [name, setName] = useState(it.name)
+  const [category, setCategory] = useState<ItemCategory>(it.category)
+  const [quantity, setQuantity] = useState(it.quantity)
+  const [value, setValue] = useState(it.value ? it.value.toFixed(2).replace('.', ',') : '')
+  const [location, setLocation] = useState(it.location)
+  const [notes, setNotes] = useState(it.notes)
+  const [expiry, setExpiry] = useState<string | null>(it.expiry)
+  const [expiryOk, setExpiryOk] = useState(true)
+  const [key, setKey] = useState(0)
+  const [del, setDel] = useState(false)
+  const t = todayIso()
+  return (
+    <Dialog title={isNew ? 'Novo item' : it.name} onClose={p.onClose}
+      actions={<><Btn color="var(--muted)" onClick={p.onClose}>Cancelar</Btn><Btn solid disabled={!name.trim() || !expiryOk} onClick={() => {
+        D.saveItem({ ...it, name: name.trim(), category, quantity, value: parseMoney(value) ?? 0, location: location.trim(), notes: notes.trim(), expiry }); p.onClose()
+      }}>Salvar</Btn></>}>
+      <Field label="Nome" value={name} onInput={setName} />
+      <Chips>{ITEM_CATEGORIES.map(c => <Chip label={`${ITEM_INFO[c].glyph} ${ITEM_INFO[c].label}`} on={category === c} onClick={() => setCategory(c)} />)}</Chips>
+      <Stepper label="Quantidade" value={quantity} min={1} max={999} onChange={setQuantity} />
+      {(category === 'ALIMENTOS' || expiry) && <>
+        <DateField key={key} label="Validade" iso={expiry} onChange={(iso, ok) => { setExpiry(iso); setExpiryOk(ok) }} />
+        <Chips>
+          {([['3 dias', 3], ['1 semana', 7], ['1 mês', 30], ['6 meses', 180]] as [string, number][]).map(([l, n]) => <Chip label={l} on={expiry === addDays(t, n)} onClick={() => { setExpiry(addDays(t, n)); setExpiryOk(true); setKey(key + 1) }} />)}
+          <Chip label="Sem validade" on={expiry === null} onClick={() => { setExpiry(null); setExpiryOk(true); setKey(key + 1) }} />
+        </Chips>
+      </>}
+      <Field label="Valor de cada (R$, opcional)" value={value} inputMode="decimal" onInput={v => setValue(v.replace(/[^\d,.]/g, ''))} />
+      <Field label="Onde está guardado" value={location} onInput={setLocation} />
+      <Field label="Anotação" value={notes} onInput={setNotes} />
+      {!isNew && <div class="row">
+        <div class="grow"><Btn full color="var(--green)" onClick={() => { D.consumeItem(it.id); p.onClose() }}>Consumi 1</Btn></div>
+        <div class="grow"><Btn full color="var(--red)" onClick={p.onDiscard}>🗑 Jogar fora</Btn></div>
+      </div>}
+      {!isNew && <button class="link" onClick={() => setDel(true)}>Apagar do inventário (sem registrar)</button>}
+      {del && <Confirm title="Apagar item?" text={it.name} danger okLabel="Apagar" onOk={() => { D.deleteItem(it.id); p.onClose() }} onClose={() => setDel(false)} />}
+    </Dialog>
+  )
+}
+
+// ---------------------------------------------------------------------- loja
+
+export function ShopScreen() {
+  const d = useGame()
+  const [editing, setEditing] = useState<Reward | null>(null)
+  const [buy, setBuy] = useState<Reward | null>(null)
+  return (
+    <div>
+      <Panel title="LOJA DO SISTEMA" accent="var(--purple)" right={`💎 ${d.crystals}`}>
+        <Hint>Cristais vêm do XP (1 a cada 5 XP). Troque por recompensas reais, sem culpa: você mereceu.</Hint>
+        {d.rewards.map(r => (
+          <div class="task">
+            <span style={{ fontSize: '22px' }}>{r.glyph}</span>
+            <div class="grow"><div>{r.name}</div><div class="purple small">{r.cost} 💎</div></div>
+            <Btn sm color="var(--purple)" disabled={d.crystals < r.cost} onClick={() => setBuy(r)}>Comprar</Btn>
+            <button class="icon-btn" onClick={() => setEditing(r)}>✎</button>
+          </div>
+        ))}
+        <div class="gap" />
+        <Btn full color="var(--purple)" onClick={() => setEditing({ id: 0, name: '', cost: 50, glyph: '🎁' })}>+ Recompensa</Btn>
+      </Panel>
+      <Panel title="ESCUDO DE SEQUÊNCIA" right={`🛡 ${d.streakShields}/${G.MAX_SHIELDS}`}>
+        <Hint>Se você falhar um dia da Missão Diária, o escudo é usado sozinho e a sequência continua. Você ganha 1 a cada 7 dias seguidos.</Hint>
+        <Btn full disabled={d.streakShields >= G.MAX_SHIELDS} onClick={G.buyShield}>Comprar escudo ({G.SHIELD_COST} 💎)</Btn>
+      </Panel>
+      {editing && <RewardDialog reward={editing} onClose={() => setEditing(null)} />}
+      {buy && <Confirm title={`${buy.glyph} ${buy.name}`} text={`Gastar ${buy.cost} 💎?`} okLabel="Comprar" onOk={() => G.buyReward(buy.id)} onClose={() => setBuy(null)} />}
+    </div>
+  )
+}
+
+const GLYPHS = ['🎁', '📺', '🎮', '🍫', '🍔', '🛋', '🎬', '☕', '🍕', '🛍', '🏍', '😴']
+
+function RewardDialog(p: { reward: Reward; onClose: () => void }) {
+  const [name, setName] = useState(p.reward.name)
+  const [cost, setCost] = useState(p.reward.cost)
+  const [glyph, setGlyph] = useState(p.reward.glyph)
+  const isNew = p.reward.id === 0
+  return (
+    <Dialog title={isNew ? 'Nova recompensa' : 'Editar recompensa'} color="var(--purple)" onClose={p.onClose}
+      actions={<>
+        {!isNew && <Btn color="var(--red)" onClick={() => { G.deleteReward(p.reward.id); p.onClose() }}>Apagar</Btn>}
+        <Btn solid color="var(--purple)" disabled={!name.trim()} onClick={() => { G.saveReward({ ...p.reward, name: name.trim(), cost, glyph }); p.onClose() }}>Salvar</Btn>
+      </>}>
+      <Field label="Recompensa (ex.: 1 episódio de série)" value={name} onInput={setName} />
+      <Stepper label="Preço" value={cost} unit="💎" min={5} max={2000} step={5} onChange={setCost} />
+      <Chips>{GLYPHS.map(g => <Chip label={g} on={glyph === g} onClick={() => setGlyph(g)} />)}</Chips>
+    </Dialog>
+  )
+}

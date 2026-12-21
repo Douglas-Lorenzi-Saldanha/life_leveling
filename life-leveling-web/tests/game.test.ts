@@ -1,0 +1,379 @@
+// Testes das regras: os mesmos casos do app Android (GameRulesTest / GameFlowTest).
+import { beforeEach, describe, expect, it } from 'vitest'
+import * as G from '../src/game/game'
+import * as F from '../src/game/finance'
+import * as D from '../src/game/diet'
+import { newGameData, normalize } from '../src/game/defaults'
+import { addDays, todayIso, weekId, dayOfYear, daysBetween, monthsBetween, lengthOfMonth, dateDigitsToIso, maskDate } from '../src/game/dates'
+import { ACHIEVEMENTS } from '../src/game/achievements'
+import { QUEST_TEMPLATES, GOAL_TEMPLATES } from '../src/game/templates'
+import type { GameData, Quest } from '../src/game/models'
+import { decrypt, encrypt } from '../src/game/storage'
+
+const d = () => G.S.data
+const hoje = () => todayIso()
+
+const base = (over: Partial<GameData> = {}): GameData =>
+  newGameData({ quests: [], achievements: Object.fromEntries(ACHIEVEMENTS.map(a => [a.id, '2026-01-01'])), ...over })
+
+const quest = (id: number, title: string, daily: boolean, over: Partial<Quest> = {}): Quest => ({
+  id, title, stat: 'FORCA', difficulty: 'E', daily, lastDone: null, penalty: false, times: 1, doneCount: 0, countDate: null, ...over
+})
+
+beforeEach(() => G.setDataForTest(base()))
+
+describe('datas', () => {
+  it('contas de dias e meses', () => {
+    expect(addDays('2026-12-31', 1)).toBe('2027-01-01')
+    expect(addDays('2024-03-01', -1)).toBe('2024-02-29')
+    expect(daysBetween('2026-12-17', '2026-12-20')).toBe(3)
+    expect(monthsBetween('2026-11', '2027-02')).toBe(3)
+    expect(lengthOfMonth('2027-02')).toBe(28)
+    expect(dayOfYear('2026-02-01')).toBe(32)
+    expect(weekId('2026-12-20')).toBe('2026-W51')
+    expect(weekId('2027-01-01')).toBe('2026-W53')
+    expect(weekId('2026-01-01')).toBe('2026-W01')
+  })
+  it('máscara de data', () => {
+    expect(maskDate('25041991')).toBe('25/04/1991')
+    expect(dateDigitsToIso('25041991')).toBe('1991-04-25')
+    expect(dateDigitsToIso('31021991')).toBeNull()
+  })
+})
+
+describe('XP e níveis', () => {
+  it('sobe de nível e não dá pontos livres', () => {
+    G.setDataForTest(G.gainXp(base(), 150, 'FORCA', 'teste'))
+    expect(d().player.level).toBe(2)
+    expect(d().player.xp).toBe(50)
+    expect(d().player.freePoints).toBe(0)
+  })
+  it('atributo sobe a cada 100 XP e divide pelo peso', () => {
+    G.setDataForTest(G.gainXpSplit(base(), 100, { FORCA: 60, VITALIDADE: 40 }, 't'))
+    expect(d().player.statXp.FORCA).toBe(60)
+    expect(d().player.statXp.VITALIDADE).toBe(40)
+    G.setDataForTest(G.gainXp(d(), 50, 'FORCA', 't'))
+    expect(d().player.stats.FORCA).toBe(2)
+    expect(d().player.statXp.FORCA).toBe(10)
+  })
+  it('nível máximo 100 e prestígio dá bônus (arredonda como o Kotlin)', () => {
+    let x = base({ player: { ...base().player, level: 99, xp: 0 } })
+    x = G.gainXp(x, 100000, null, 't')
+    expect(x.player.level).toBe(100)
+    const p = { ...base().player, prestige: 1 }
+    expect(G.gainXp(base({ player: p }), 100, null, 't').player.totalXp).toBe(110)
+    expect(G.gainXp(base({ player: p }), 25, null, 't').player.totalXp).toBe(28) // 27,5 → 28 (par)
+    expect(G.gainXp(base({ player: p }), 35, null, 't').player.totalXp).toBe(38) // 38,5 → 38 (par)
+  })
+  it('cristais: 1 a cada 5 XP', () => {
+    expect(G.gainXp(base(), 100, null, 't').crystals).toBe(20)
+    expect(G.crystalsFor(3)).toBe(1)
+  })
+  it('prestígio volta ao nível 1 e mantém atributos', () => {
+    const stats = { FORCA: 40, AGILIDADE: 40, VITALIDADE: 40, INTELIGENCIA: 40, DISCIPLINA: 40 }
+    G.setDataForTest(base({ player: { ...base().player, level: 100, stats } }))
+    G.doPrestige()
+    expect(d().player.level).toBe(1)
+    expect(d().player.prestige).toBe(1)
+    expect(d().player.stats).toEqual(stats)
+  })
+})
+
+describe('quests e missão diária', () => {
+  it('quest dá XP uma vez só', () => {
+    G.setDataForTest(base({ quests: [quest(1, 'Ler', false, { difficulty: 'B' })] }))
+    G.completeQuest(1); G.completeQuest(1)
+    expect(d().player.totalXp).toBe(50)
+  })
+  it('missão diária completa: sequência, bônus e HP', () => {
+    G.setDataForTest(base({ hp: 50, quests: [quest(1, 'A', true), quest(2, 'B', true)] }))
+    G.completeQuest(1)
+    expect(d().player.streak).toBe(0)
+    G.completeQuest(2)
+    expect(d().player.streak).toBe(1)
+    expect(d().player.totalXp).toBe(120)
+    expect(d().hp).toBeGreaterThan(70)
+  })
+  it('7 dias seguidos dão escudo', () => {
+    G.setDataForTest(base({ player: { ...base().player, streak: 6 }, quests: [quest(1, 'A', true)] }))
+    G.completeQuest(1)
+    expect(d().streakShields).toBe(1)
+  })
+  it('quest que repete (garrafa 4x)', () => {
+    G.setDataForTest(base({ quests: [quest(1, 'Garrafa', true, { stat: 'VITALIDADE', times: 4 })] }))
+    for (let i = 0; i < 3; i++) G.completeQuest(1)
+    expect(G.questCount(d().quests[0])).toBe(3)
+    expect(G.isDone(d().quests[0])).toBe(false)
+    G.completeQuest(1)
+    expect(G.isDone(d().quests[0])).toBe(true)
+    expect(d().player.totalXp).toBe(140)
+    expect(G.questCount(quest(1, 'x', true, { times: 4, doneCount: 3, countDate: '2020-01-01' }))).toBe(0)
+  })
+  it('duplicar e editar', () => {
+    G.setDataForTest(base({ quests: [quest(1, 'Ler', false, { lastDone: '2026-01-01' }), quest(2, 'Outra', false)] }))
+    G.duplicateQuest(1)
+    expect(d().quests.length).toBe(3)
+    expect(d().quests[1].title).toBe('Ler')
+    expect(d().quests[1].lastDone).toBeNull()
+    G.editQuest({ ...d().quests[2], title: 'Nova', times: 50 })
+    expect(d().quests[2].title).toBe('Nova')
+    expect(d().quests[2].times).toBe(20)
+  })
+  it('modelos prontos válidos', () => {
+    expect(QUEST_TEMPLATES.flatMap(c => c.items).length).toBeGreaterThanOrEqual(30)
+    expect(GOAL_TEMPLATES.flatMap(c => c.items).every(g => g.target > 0 && g.unit)).toBe(true)
+  })
+})
+
+describe('virada de dia', () => {
+  const q1 = quest(1, 'A', true)
+  it('dois dias sem abrir com dois escudos', () => {
+    const r = G.rolloverDay(base({ player: { ...base().player, streak: 12 }, streakShields: 2, quests: [q1], lastDayChecked: '2026-12-17', lastDailyClear: '2026-12-17' }), '2026-12-20')
+    expect(r.player.streak).toBe(12)
+    expect(r.streakShields).toBe(0)
+    expect(r.shieldDays).toEqual(expect.arrayContaining(['2026-12-18', '2026-12-19']))
+  })
+  it('mais dias perdidos que escudos zera a sequência', () => {
+    const r = G.rolloverDay(base({ player: { ...base().player, streak: 12 }, streakShields: 2, quests: [q1], lastDayChecked: '2026-12-15', lastDailyClear: '2026-12-15' }), '2026-12-20')
+    expect(r.player.streak).toBe(0)
+    expect(r.streakShields).toBe(2)
+    expect(r.quests.filter(q => q.penalty).length).toBe(1)
+  })
+  it('penalidade não acumula', () => {
+    const r = G.rolloverDay(base({ player: { ...base().player, streak: 3 }, quests: [q1, quest(2, 'P', false, { penalty: true })], lastDayChecked: '2026-12-18', lastDailyClear: '2026-12-10' }), '2026-12-20')
+    expect(r.quests.filter(q => q.penalty).length).toBe(1)
+  })
+  it('ontem cumprida: tudo certo', () => {
+    const r = G.rolloverDay(base({ player: { ...base().player, streak: 3 }, quests: [q1], lastDayChecked: '2026-12-19', lastDailyClear: '2026-12-19' }), '2026-12-20')
+    expect(r.player.streak).toBe(3)
+    expect(r.quests.length).toBe(1)
+  })
+})
+
+describe('objetivos, loja e HP', () => {
+  it('objetivo: marcos de 25% e conclusão', () => {
+    G.addGoal('Ler 12 livros', 'INTELIGENCIA', 12, 'livros', null)
+    const id = d().goals[0].id
+    G.setGoalProgress(id, 2); expect(d().player.totalXp).toBe(0)
+    G.setGoalProgress(id, 6); expect(d().player.totalXp).toBe(50)
+    G.setGoalProgress(id, 5); G.setGoalProgress(id, 6); expect(d().player.totalXp).toBe(50)
+    G.setGoalProgress(id, 12)
+    expect(d().player.totalXp).toBe(350)
+    expect(d().goals[0].doneOn).not.toBeNull()
+    expect(d().crystals).toBe(50 + 2 * G.crystalsFor(25) + G.crystalsFor(300))
+  })
+  it('loja e escudos', () => {
+    G.setDataForTest(base({ crystals: 20 }))
+    G.buyReward(1)
+    expect(d().crystals).toBe(20)
+    G.setDataForTest(base({ crystals: 1000 }))
+    for (let i = 0; i < 5; i++) G.buyShield()
+    expect(d().streakShields).toBe(3)
+    expect(d().crystals).toBe(1000 - 3 * 150)
+  })
+  it('HP zerado dá penalidade', () => {
+    G.setDataForTest(base({ hp: 10, crystals: 80, badHabits: [{ id: 1, name: 'Doce', damage: 15 }] }))
+    G.registerBadHabit(1)
+    expect(d().hp).toBe(50)
+    expect(d().crystals).toBe(30)
+    expect(d().quests.filter(q => q.penalty).length).toBe(1)
+  })
+})
+
+describe('limpeza e treino', () => {
+  it('XP pela frequência e dungeon em ordem', () => {
+    G.setDataForTest(base({ cleanTasks: [{ id: 1, room: 'C', title: 'Louça', everyDays: 1, lastDone: null }, { id: 2, room: 'B', title: 'Ban', everyDays: 7, lastDone: null }] }))
+    G.completeClean(1); G.completeClean(2); G.completeClean(2)
+    expect(d().player.totalXp).toBe(60)
+    G.setDataForTest(base({ dungeon: [{ id: 1, title: 'Lixo', tip: '', blocks: 1, done: false }, { id: 2, title: 'Louça', tip: '', blocks: 2, done: false }] }))
+    G.completeDungeonStep(2)
+    expect(d().player.totalXp).toBe(0)
+    G.completeDungeonStep(1); G.completeDungeonStep(2)
+    expect(d().dungeonClears).toBe(1)
+    expect(d().player.totalXp).toBe(50 + 100 + 300)
+  })
+  it('modo 15 minutos cabe no tempo', () => {
+    const picked = G.quickClean(15, newGameData().cleanTasks)
+    expect(picked.reduce((a, t) => a + G.estimateMinutes(t), 0)).toBeLessThanOrEqual(15)
+    expect(picked.length).toBeGreaterThan(0)
+  })
+  it('recorde de carga dá bônus', () => {
+    G.logLift('Supino', 60, 8); G.logLift('Supino', 70, 8); G.logLift('Supino', 50, 8)
+    expect(d().player.totalXp).toBe(70)
+    G.logLift('Supino', 0, 8)
+    expect(d().lifts.length).toBe(3)
+  })
+})
+
+describe('finanças', () => {
+  const wallets = () => base({
+    wallets: [
+      { id: 1, name: 'Nubank', kind: 'BANCO', balance: 1000, parentId: null },
+      { id: 2, name: 'Reserva', kind: 'CAIXINHA', balance: 0, parentId: 1 },
+      { id: 3, name: 'Caixa', kind: 'BANCO', balance: 500, parentId: null }
+    ]
+  })
+  const bal = (id: number) => d().wallets.find(w => w.id === id)!.balance
+  it('gasto, transferência, caixinha', () => {
+    G.setDataForTest(wallets())
+    F.addExpense(45.9, 'DELIVERY', 'iFood', false, 1)
+    expect(bal(1)).toBeCloseTo(954.1)
+    F.transfer(1, 3, 200)
+    expect(F.gold()).toBeCloseTo(1454.1)
+    F.transfer(1, 2, 100)
+    expect(d().player.totalXp).toBe(5 + 15)
+  })
+  it('apagar e editar devolvem o saldo', () => {
+    G.setDataForTest(wallets())
+    F.addExpense(100, 'MERCADO', 'Mercado', true, 1)
+    F.editTransaction({ ...d().transactions[0], amount: 30 })
+    expect(bal(1)).toBeCloseTo(970)
+    F.editTransaction({ ...d().transactions[0], walletId: 3 })
+    expect(bal(1)).toBeCloseTo(1000)
+    expect(bal(3)).toBeCloseTo(470)
+    F.deleteTransaction(d().transactions[0].id)
+    expect(bal(3)).toBeCloseTo(500)
+  })
+  it('contas: parcelada, fixa e única', () => {
+    const p = { id: 1, name: 'TV', amount: 100, kind: 'PARCELADA' as const, dueDay: 31, startMonth: '2026-11', installments: 3, paidMonths: [], category: 'COMPRAS' as const, walletId: null, active: true }
+    expect(F.dueFor(p, '2026-10')).toBeNull()
+    expect(F.dueFor({ ...p, kind: 'FIXA' }, '2027-02')?.dueDate).toBe('2027-02-28')
+    expect(F.dueFor(p, '2027-01')?.index).toBe(3)
+    expect(F.dueFor(p, '2027-02')).toBeNull()
+    expect(F.dueFor({ ...p, kind: 'FIXA' }, '2030-05')?.total).toBe(0)
+  })
+  it('pagar conta uma vez por mês e apagar reabre', () => {
+    const mes = todayIso().substring(0, 7)
+    const conta = { id: 10, name: 'Internet', amount: 150, kind: 'FIXA' as const, dueDay: 10, startMonth: mes, installments: 1, paidMonths: [], category: 'CONTAS' as const, walletId: null, active: true }
+    G.setDataForTest({ ...wallets(), bills: [conta] })
+    const due = F.dueFor(conta, mes)!
+    F.payBill(due, 150, 1); F.payBill({ ...due, bill: d().bills[0] }, 150, 1)
+    expect(bal(1)).toBeCloseTo(850)
+    F.deleteTransaction(d().transactions[0].id)
+    expect(d().bills[0].paidMonths).not.toContain(mes)
+  })
+  it('XP de registro limitado a 5 por dia e ids únicos', () => {
+    G.setDataForTest(wallets())
+    for (let i = 0; i < 7; i++) F.addExpense(1, 'OUTROS', 'x', true, 1)
+    expect(d().player.totalXp).toBe(25)
+    expect(new Set(d().transactions.map(t => t.id)).size).toBe(7)
+  })
+  it('alerta de orçamento', () => {
+    expect(F.budgetAlert(70, 85, 100)).toBe('80')
+    expect(F.budgetAlert(90, 120, 100)).toBe('estourou')
+    expect(F.budgetAlert(10, 20, 0)).toBeNull()
+  })
+  it('dinheiro no formato brasileiro', () => {
+    expect(F.money(1032.9)).toBe('R$ 1.032,90')
+    expect(F.parseMoney('1.234,56')).toBeCloseTo(1234.56)
+    expect(F.parseMoney('12.50')).toBeCloseTo(12.5)
+    expect(F.parseMoney('abc')).toBeNull()
+  })
+})
+
+describe('dieta', () => {
+  const perfil = (goal: 'EMAGRECER' | 'MANTER' = 'EMAGRECER') => base({
+    dietProfile: { sex: 'MASCULINO', birthDate: addDays(String(+hoje().substring(0, 4) - 35) + hoje().substring(4), -1), heightCm: 169, activity: 'SEDENTARIO', goal, addExerciseKcal: false, stepGoal: 8000 },
+    weights: [{ date: '2026-01-01', kg: 90 }]
+  })
+  it('TMB de Mifflin e piso', () => {
+    G.setDataForTest(perfil())
+    expect(D.bmr()).toBe(1786)
+    expect(D.tdee()).toBe(Math.trunc(1786 * 1.2))
+    expect(D.calorieTarget()!).toBeGreaterThanOrEqual(1786)
+  })
+  it('fechar o dia dentro e acima da meta', () => {
+    G.setDataForTest(perfil('MANTER'))
+    const alvo = D.calorieTarget()!
+    G.setDataForTest({ ...d(), meals: [{ id: 1, date: hoje(), type: 'ALMOCO', description: '', healthy: true, kcal: alvo, protein: 0 }] })
+    D.closeCalorieDay()
+    expect(d().player.totalXp).toBe(30)
+  })
+  it('água dá XP uma vez por dia; pesagem corrige sem XP', () => {
+    G.setDataForTest(base({ waterGoal: 2 }))
+    D.addWater(1); D.addWater(1); D.addWater(1)
+    expect(d().player.totalXp).toBe(15)
+    D.logWeight(5); D.logWeight(90); D.logWeight(89.5)
+    expect(d().weights.length).toBe(1)
+    expect(d().player.totalXp).toBe(25)
+  })
+  it('meta de proteína', () => {
+    expect(D.proteinTarget(base({ weights: [{ date: '2026-01-01', kg: 122 }], dietProfile: { ...base().dietProfile, heightCm: 169 } }))).toBe(114)
+    expect(D.proteinTarget(base({ weightGoal: 90, weights: [{ date: '2026-01-01', kg: 122 }] }))).toBe(144)
+  })
+  it('progresso do peso, ritmo e previsão', () => {
+    const p = G.weightProgress([{ date: '2026-10-01', kg: 120 }, { date: '2026-12-20', kg: 110 }], 100, '2026-12-20')!
+    expect(p.goalFraction).toBeCloseTo(0.5)
+    const ws = [0, 1, 2, 3, 4].map(w => ({ date: addDays('2026-12-20', -7 * (4 - w)), kg: 112 - 0.5 * w }))
+    const r = G.weightProgress(ws, 100, '2026-12-20')!
+    expect(r.weeklyRate!).toBeCloseTo(-0.5, 2)
+    expect(Math.abs(daysBetween(r.eta!, addDays('2026-12-20', 140))!)).toBeLessThanOrEqual(2)
+  })
+  it('inventário: validade, consumir e jogar fora', () => {
+    G.setDataForTest(base({ items: [
+      { id: 1, name: 'Pão', category: 'ALIMENTOS', quantity: 2, value: 0, location: '', notes: '', addedAt: '', expiry: addDays(hoje(), 1) },
+      { id: 2, name: 'Arroz', category: 'ALIMENTOS', quantity: 1, value: 0, location: '', notes: '', addedAt: '', expiry: addDays(hoje(), 30) },
+      { id: 3, name: 'Leite', category: 'ALIMENTOS', quantity: 1, value: 0, location: '', notes: '', addedAt: '', expiry: '2020-01-01' }
+    ] }))
+    expect(D.expiringItems(3).map(i => i.id)).toEqual([3, 1])
+    D.consumeItem(1); expect(d().items[0].quantity).toBe(1)
+    D.discardItem(3); expect(d().items.some(i => i.id === 3)).toBe(false)
+  })
+})
+
+describe('arquivo histórico, backup e dados do Android', () => {
+  const tx = (id: number, date: string) => ({ id, date, amount: 10, income: false, walletId: null, category: null, description: '', essential: true, billId: null, billMonth: null, transferTo: null })
+  it('registros antigos vão pro arquivo e voltam no backup', () => {
+    const e = base({ transactions: [tx(1, '2026-12-01'), tx(2, '2025-12-21'), tx(3, '2025-12-19')] })
+    const [fica, vai] = G.splitForArchive(e, '2026-12-20')
+    expect(fica.transactions.map(t => t.id)).toEqual([1, 2])
+    expect(vai.transactions.map(t => t.id)).toEqual([3])
+    expect(G.withArchive(fica, vai).transactions.map(t => t.id)).toEqual([1, 2, 3])
+  })
+  it('lê um backup do Android (campos faltando e enums)', () => {
+    const android = {
+      version: 1,
+      player: { name: 'Douglas', level: 3, xp: 20, totalXp: 270, stats: { FORCA: 2 }, statXp: { FORCA: 10 }, streak: 2, bestStreak: 5 },
+      quests: [{ id: 1, title: 'Ler', stat: 'INTELIGENCIA', difficulty: 'D', daily: true, lastDone: null }],
+      settings: { theme: 'MONARCA', budgets: { DELIVERY: 200 } },
+      transactions: [tx(5, '2026-12-01')],
+      financeVersion: 1, fixVersion: 1, campoNovoDesconhecido: 123
+    }
+    const g = normalize(android)
+    expect(g.player.name).toBe('Douglas')
+    expect(g.player.stats.FORCA).toBe(2)
+    expect(g.player.stats.AGILIDADE).toBe(1)
+    expect(g.quests[0].times).toBe(1)
+    expect(g.settings.budgets.DELIVERY).toBe(200)
+    expect(g.settings.sfxVolume).toBe(0.8)
+    expect(g.cleanTasks.length).toBeGreaterThan(0)
+    expect(JSON.parse(JSON.stringify(g)).campoNovoDesconhecido).toBeUndefined()
+  })
+  it('migra dados da versão 1.0 (gastos e dívidas antigos)', () => {
+    const old = normalize({ player: { name: 'X' }, expenses: [{ id: 1, date: '2026-01-01', amount: 30, category: 'MERCADO', essential: true }], incomes: [{ id: 2, date: '2026-01-02', amount: 100 }], debts: [{ id: 3, name: 'Cartão', total: 500, paid: 100 }] })
+    const m = G.migrate(old)
+    expect(m.transactions.length).toBe(2)
+    expect(m.bills[0].amount).toBe(400)
+    expect(m.financeVersion).toBe(1)
+  })
+  it('backup com senha (mesmo formato do Android)', async () => {
+    const enc = await encrypt('{"oi":1}', 'senha123')
+    expect(JSON.parse(enc).lifeLevelingBackup).toBe(2)
+    expect(await decrypt(enc, 'senha123')).toBe('{"oi":1}')
+    expect(await decrypt(enc, 'errada')).toBeNull()
+  })
+  it('desfazer volta o estado', () => {
+    G.setDataForTest(base({ wallets: [{ id: 1, name: 'N', kind: 'BANCO', balance: 100, parentId: null }] }))
+    F.addExpense(50, 'MERCADO', 'x', true, 1)
+    G.undo()
+    expect(d().wallets[0].balance).toBe(100)
+  })
+  it('ids nunca repetem', () => {
+    const ids = Array.from({ length: 5000 }, () => G.nextId())
+    expect(new Set(ids).size).toBe(5000)
+  })
+  it('semana de dados não quebra o relatório', () => {
+    const r = G.weekReport(base())
+    expect(r.xp).toBe(0)
+  })
+})

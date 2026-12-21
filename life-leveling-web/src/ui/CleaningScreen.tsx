@@ -1,0 +1,163 @@
+import { useState } from 'preact/hooks'
+import * as G from '../game/game'
+import type { CleanTask, Stat } from '../game/models'
+import { ROOMS } from '../game/defaults'
+import { Bar, Btn, Chip, Chips, Confirm, Dialog, Field, Hint, Panel, Stepper, SwitchRow, TaskRow, useGame } from './components'
+
+export function CleaningScreen(p: { openTimer: () => void }) {
+  const d = useGame()
+  const [quick, setQuick] = useState(false)
+  const [adding, setAdding] = useState(false)
+  const [toDelete, setToDelete] = useState<CleanTask | null>(null)
+  const steps = d.dungeon
+  const doneSteps = steps.filter(s => s.done).length
+  const next = steps.find(s => !s.done)
+  const rooms = [...new Set([...ROOMS, ...d.cleanTasks.map(t => t.room)])].filter(r => d.cleanTasks.some(t => t.room === r))
+
+  return (
+    <div>
+      <Panel title="DUNGEON: RESGATE" accent="var(--purple)">
+        <div class="small">Progresso: {doneSteps} / {steps.length}</div>
+        <Bar value={steps.length ? doneSteps / steps.length : 0} color="var(--purple)" />
+        {steps.map(s => (
+          <TaskRow key={s.id}
+            title={`${s.id}. ${s.title}`}
+            subtitle={s === next ? s.tip : s.done ? undefined : '🔒 Libera depois da etapa anterior'}
+            done={s.done} badge={s === next ? `+${G.dungeonStepXp(s)} XP` : undefined}
+            onCheck={() => { if (s === next) G.completeDungeonStep(s.id); else G.notify('Faça as etapas na ordem: a próxima é a liberada.') }} />
+        ))}
+        {doneSteps === steps.length && steps.length > 0 && (
+          <><div class="green bold">DUNGEON CONCLUÍDA ({d.dungeonClears}x)</div><Btn sm color="var(--purple)" onClick={G.resetDungeon}>Reabrir a dungeon</Btn></>
+        )}
+        <Hint>Cada etapa vale blocos de 25 min. Use o timer: 1 bloco por vez.</Hint>
+      </Panel>
+
+      <div class="col" style={{ marginBottom: '12px' }}>
+        <Btn full solid color="var(--gold)" onClick={() => setQuick(true)}>⚡ Modo 15 minutos</Btn>
+        <Btn full onClick={p.openTimer}>⏱ Abrir timer de limpeza</Btn>
+      </div>
+
+      {rooms.map(room => {
+        const tasks = d.cleanTasks.filter(t => t.room === room).sort((a, b) => (G.dueIn(a) ?? -999) - (G.dueIn(b) ?? -999))
+        const overdue = tasks.filter(G.isOverdue).length
+        return (
+          <Panel title={room.toUpperCase()} right={overdue ? <span class="orange">{overdue} pendente(s)</span> : <span class="green">em dia</span>}>
+            {tasks.map(t => <CleanRow t={t} onDelete={() => setToDelete(t)} />)}
+          </Panel>
+        )
+      })}
+      <Btn full onClick={() => setAdding(true)}>+ Nova tarefa de limpeza</Btn>
+
+      {quick && <QuickDialog onClose={() => setQuick(false)} openTimer={p.openTimer} />}
+      {adding && <NewCleanDialog onClose={() => setAdding(false)} />}
+      {toDelete && <Confirm title="Apagar tarefa?" text={`${toDelete.room}: ${toDelete.title}`} okLabel="Apagar" danger onOk={() => G.deleteCleanTask(toDelete.id)} onClose={() => setToDelete(null)} />}
+    </div>
+  )
+}
+
+function CleanRow(p: { t: CleanTask; onDelete: () => void }) {
+  const t = p.t
+  const due = G.dueIn(t)
+  const doneToday = t.lastDone === G.today()
+  const state = doneToday ? 'feita hoje' : t.lastDone === null ? 'nunca feita' : due! <= 0 ? (due === 0 ? 'vence hoje' : `atrasada ${-due!} dia(s)`) : `em ${due} dia(s)`
+  const every = t.everyDays === 1 ? 'todo dia' : `a cada ${t.everyDays} dias`
+  return (
+    <TaskRow title={t.title} done={doneToday}
+      subtitle={<span>{every} · <span class={!doneToday && G.isOverdue(t) ? 'orange' : ''}>{state}</span></span>}
+      badge={`+${G.cleanXp(t)} XP`} onCheck={() => G.completeClean(t.id)} onMore={p.onDelete} moreIcon="✕" />
+  )
+}
+
+function QuickDialog(p: { onClose: () => void; openTimer: () => void }) {
+  const d = useGame()
+  const [picked] = useState(() => G.quickClean(15))
+  return (
+    <Dialog title="⚡ Modo 15 minutos" color="var(--gold)" onClose={p.onClose}
+      actions={picked.length > 0 ? <Btn solid color="var(--gold)" onClick={() => {
+        G.setTimerDurations(15, d.timer.breakMin)
+        G.setTimerLabel('Modo 15 minutos', 'DISCIPLINA')
+        p.onClose(); p.openTimer()
+      }}>⏱ Timer de 15 min</Btn> : <Btn solid onClick={p.onClose}>Fechar</Btn>}>
+      {picked.length === 0 ? <p>Tudo em dia! Nenhuma tarefa atrasada.</p> : (
+        <>
+          <p class="small">Missão relâmpago (~{picked.reduce((a, t) => a + G.estimateMinutes(t), 0)} min):</p>
+          {picked.map(t => {
+            const cur = d.cleanTasks.find(x => x.id === t.id) ?? t
+            return <TaskRow title={`${cur.room}: ${cur.title}`} subtitle={`~${G.estimateMinutes(cur)} min`} done={cur.lastDone === G.today()} badge={`+${G.cleanXp(cur)} XP`} onCheck={() => G.completeClean(cur.id)} />
+          })}
+          <Hint>Começar é o mais difícil. São só 15 minutos.</Hint>
+        </>
+      )}
+    </Dialog>
+  )
+}
+
+function NewCleanDialog(p: { onClose: () => void }) {
+  const [room, setRoom] = useState('Cozinha')
+  const [custom, setCustom] = useState('')
+  const [title, setTitle] = useState('')
+  const [every, setEvery] = useState(7)
+  const r = custom.trim() || room
+  return (
+    <Dialog title="Nova tarefa" onClose={p.onClose}
+      actions={<><Btn color="var(--muted)" onClick={p.onClose}>Cancelar</Btn><Btn solid disabled={!title.trim()} onClick={() => { G.addCleanTask(r, title, every); p.onClose() }}>Criar</Btn></>}>
+      <Field label="Tarefa (ex.: limpar o espelho)" value={title} onInput={setTitle} />
+      <div class="muted small">Cômodo</div>
+      <Chips>{ROOMS.map(x => <Chip label={x} on={!custom.trim() && room === x} onClick={() => { setRoom(x); setCustom('') }} />)}</Chips>
+      <Field label="Ou um cômodo novo" value={custom} onInput={setCustom} />
+      <Stepper label="Repetir a cada" value={every} unit="dia(s)" min={1} max={90} onChange={setEvery} />
+    </Dialog>
+  )
+}
+
+// ------------------------------------------------------------------ timer
+
+const TIMER_LABELS: [string, Stat][] = [['Limpeza', 'DISCIPLINA'], ['Estudo', 'INTELIGENCIA'], ['Canal / projeto', 'INTELIGENCIA'], ['Organização', 'DISCIPLINA']]
+
+const fmtClock = (ms: number) => {
+  const s = Math.ceil(ms / 1000)
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
+}
+
+export function TimerScreen() {
+  const d = useGame()
+  const t = d.timer
+  const blocksToday = t.blocksDate === G.today() ? t.blocksToday : 0
+  const total = (t.phase === 'PAUSA' ? t.breakMin : t.focusMin) * 60_000
+  const rem = G.remainingMs(t)
+  return (
+    <div>
+      <Panel title="[ TIMER DE FOCO ]" right={`Blocos hoje: ${blocksToday}`}>
+        <div class="center small muted">{t.phase === 'FOCO' ? `FOCO · ${t.label}` : t.phase === 'PAUSA' ? 'PAUSA' : `Pronto · ${t.label}`}{t.paused ? ' (pausado)' : ''}</div>
+        <div class="timer">{fmtClock(rem)}</div>
+        <Bar value={t.phase === 'PARADO' ? 0 : 1 - rem / total} color={t.phase === 'PAUSA' ? 'var(--green)' : undefined} />
+        <div class="gap" />
+        {t.phase === 'PARADO' && <Btn full solid onClick={G.startFocus}>INICIAR BLOCO (+{G.blockXp(t)} XP)</Btn>}
+        {t.phase !== 'PARADO' && (
+          <div class="row">
+            {t.paused ? <div class="grow"><Btn full solid onClick={G.resumeTimer}>Continuar</Btn></div>
+              : t.phase === 'FOCO' ? <div class="grow"><Btn full onClick={G.pauseTimer}>Pausar</Btn></div>
+                : <div class="grow"><Btn full color="var(--green)" onClick={G.stopTimer}>Pular pausa</Btn></div>}
+            <Btn color="var(--red)" onClick={G.stopTimer}>Parar</Btn>
+          </div>
+        )}
+      </Panel>
+
+      {t.phase === 'PARADO' && (
+        <Panel title="CONFIGURAR">
+          <div class="muted small">Atividade</div>
+          <Chips>{TIMER_LABELS.map(([l, s]) => <Chip label={l} on={t.label === l} onClick={() => G.setTimerLabel(l, s)} />)}</Chips>
+          <Stepper label="Foco" value={t.focusMin} unit="min" min={5} max={120} step={5} onChange={v => G.setTimerDurations(v, t.breakMin)} />
+          <Stepper label="Pausa" value={t.breakMin} unit="min" min={1} max={60} onChange={v => G.setTimerDurations(t.focusMin, v)} />
+          <SwitchRow title="Modo foco rígido" subtitle="Sair do app por mais de 10 segundos durante o foco faz o bloco falhar. No iPhone, bloquear a tela também conta." on={t.strict} onChange={G.setStrict} />
+        </Panel>
+      )}
+
+      <Panel title="REGRAS DO BLOCO">
+        <p class="small">1. Sem vontade nenhuma? Combine só 1 bloco. Depois que começa, fica fácil continuar.</p>
+        <p class="small">2. Durante o foco, celular longe. No iPhone o alarme só toca com o app aberto; se você sair, o bloco continua contando e é concluído quando você voltar.</p>
+        <p class="small">3. A cada 3 blocos, faça uma pausa maior de 20 minutos.</p>
+      </Panel>
+    </div>
+  )
+}

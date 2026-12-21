@@ -1,0 +1,253 @@
+// Modelos do jogo. O formato é o MESMO do app Android (nomes dos campos e dos enums),
+// para que um backup feito num aparelho possa ser restaurado no outro.
+
+export type Stat = 'FORCA' | 'AGILIDADE' | 'VITALIDADE' | 'INTELIGENCIA' | 'DISCIPLINA'
+export const STATS: Stat[] = ['FORCA', 'AGILIDADE', 'VITALIDADE', 'INTELIGENCIA', 'DISCIPLINA']
+export const STAT_INFO: Record<Stat, { label: string; short: string; description: string }> = {
+  FORCA: { label: 'Força', short: 'FOR', description: 'Musculação e cargas' },
+  AGILIDADE: { label: 'Agilidade', short: 'AGI', description: 'Muay thai e artes marciais' },
+  VITALIDADE: { label: 'Vitalidade', short: 'VIT', description: 'Cardio, saúde e resistência' },
+  INTELIGENCIA: { label: 'Inteligência', short: 'INT', description: 'Estudos e aprendizado' },
+  DISCIPLINA: { label: 'Disciplina', short: 'DIS', description: 'Limpeza, rotina e foco' }
+}
+
+export type Difficulty = 'E' | 'D' | 'C' | 'B' | 'A' | 'S'
+export const DIFFICULTIES: Difficulty[] = ['E', 'D', 'C', 'B', 'A', 'S']
+export const DIFF_XP: Record<Difficulty, number> = { E: 10, D: 20, C: 35, B: 50, A: 80, S: 120 }
+
+export type StatMap = Partial<Record<Stat, number>>
+
+export interface Player {
+  name: string
+  level: number
+  xp: number
+  totalXp: number
+  freePoints: number
+  stats: StatMap
+  statXp: StatMap
+  streak: number
+  bestStreak: number
+  prestige: number
+}
+
+export interface Quest {
+  id: number
+  title: string
+  stat: Stat
+  difficulty: Difficulty
+  daily: boolean
+  lastDone: string | null
+  penalty: boolean
+  times: number
+  doneCount: number
+  countDate: string | null
+}
+
+export interface Goal {
+  id: number
+  title: string
+  stat: Stat
+  target: number
+  unit: string
+  current: number
+  deadline: string | null
+  milestones: number
+  doneOn: string | null
+}
+
+export type ExpenseCategory = 'MERCADO' | 'CONTAS' | 'TRANSPORTE' | 'SAUDE' | 'DELIVERY' | 'LAZER' | 'COMPRAS' | 'OUTROS'
+export const EXPENSE_CATEGORIES: ExpenseCategory[] = ['MERCADO', 'CONTAS', 'TRANSPORTE', 'SAUDE', 'DELIVERY', 'LAZER', 'COMPRAS', 'OUTROS']
+export const CATEGORY_INFO: Record<ExpenseCategory, { label: string; essential: boolean }> = {
+  MERCADO: { label: 'Mercado', essential: true },
+  CONTAS: { label: 'Contas da casa', essential: true },
+  TRANSPORTE: { label: 'Moto / transporte', essential: true },
+  SAUDE: { label: 'Saúde', essential: true },
+  DELIVERY: { label: 'Lanche / delivery', essential: false },
+  LAZER: { label: 'Lazer / jogos', essential: false },
+  COMPRAS: { label: 'Compras', essential: false },
+  OUTROS: { label: 'Outros', essential: false }
+}
+
+export interface Settings {
+  reminderEnabled: boolean
+  reminderHour: number
+  reminderMinute: number
+  monthlyNonEssentialLimit: number
+  theme: string
+  soundEnabled: boolean
+  avatarVersion: number
+  onboarded: boolean
+  sfxVolume: number
+  careerTheme: boolean
+  lastSplashDate: string
+  bankReading: boolean
+  budgets: Partial<Record<ExpenseCategory, number>>
+}
+
+export interface PendingTx { id: number; at: number; amount: number; income: boolean; merchant: string; source: string }
+export interface Reward { id: number; name: string; cost: number; glyph: string }
+export interface BadHabit { id: number; name: string; damage: number }
+export interface CleanTask { id: number; room: string; title: string; everyDays: number; lastDone: string | null }
+export interface DungeonStep { id: number; title: string; tip: string; blocks: number; done: boolean }
+
+export type WorkoutType = 'MUSCULACAO' | 'MUAY_THAI' | 'CARDIO' | 'CALISTENIA' | 'OUTRO'
+export type TrainPlace = 'ACADEMIA' | 'CASA' | 'LUTA' | 'RUA'
+export const TRAIN_PLACES: TrainPlace[] = ['ACADEMIA', 'CASA', 'LUTA', 'RUA']
+export const PLACE_INFO: Record<TrainPlace, { label: string; glyph: string }> = {
+  ACADEMIA: { label: 'Academia', glyph: '🏋' },
+  CASA: { label: 'Casa', glyph: '🏠' },
+  LUTA: { label: 'Muay thai / luta', glyph: '🥊' },
+  RUA: { label: 'Rua / ar livre', glyph: '🏃' }
+}
+
+export interface Exercise { name: string; sets: number; reps: string; weightKg: number }
+export interface WorkoutPlan { id: number; name: string; place: TrainPlace; exercises: Exercise[]; statSplit: StatMap; notes: string }
+export interface Workout {
+  id: number; date: string; type: WorkoutType; minutes: number; notes: string
+  planName: string; place: TrainPlace | null; statSplit: StatMap; exercisesDone: string[]
+}
+export interface LiftRecord { id: number; date: string; exercise: string; weightKg: number; reps: number }
+export const oneRepMax = (l: LiftRecord) => (l.reps <= 1 ? l.weightKg : l.weightKg * (1 + l.reps / 30))
+
+export type TimerPhase = 'PARADO' | 'FOCO' | 'PAUSA'
+export interface TimerState {
+  focusMin: number; breakMin: number; phase: TimerPhase; endAt: number; pausedRemainingMs: number
+  paused: boolean; label: string; stat: Stat; blocksToday: number; blocksDate: string; strict: boolean
+}
+
+export interface LogEntry { date: string; text: string }
+export interface WeightEntry { date: string; kg: number }
+
+export type MealType = 'CAFE' | 'ALMOCO' | 'LANCHE' | 'JANTA'
+export const MEAL_TYPES: MealType[] = ['CAFE', 'ALMOCO', 'LANCHE', 'JANTA']
+export const MEAL_LABEL: Record<MealType, string> = { CAFE: 'Café da manhã', ALMOCO: 'Almoço', LANCHE: 'Lanche', JANTA: 'Janta' }
+export interface Meal { id: number; date: string; type: MealType; description: string; healthy: boolean; kcal: number; protein: number }
+
+export type Sex = 'MASCULINO' | 'FEMININO'
+export type ActivityLevel = 'SEDENTARIO' | 'LEVE' | 'MODERADO' | 'INTENSO'
+export const ACTIVITY_INFO: Record<ActivityLevel, { label: string; factor: number }> = {
+  SEDENTARIO: { label: 'Sedentário (quase sem exercício)', factor: 1.2 },
+  LEVE: { label: 'Leve (1 a 3 treinos por semana)', factor: 1.375 },
+  MODERADO: { label: 'Moderado (3 a 5 por semana)', factor: 1.55 },
+  INTENSO: { label: 'Intenso (6 a 7 por semana)', factor: 1.725 }
+}
+export type DietGoal = 'EMAGRECER' | 'MANTER' | 'GANHAR'
+export const GOAL_INFO: Record<DietGoal, { label: string; delta: number }> = {
+  EMAGRECER: { label: 'Emagrecer', delta: -500 },
+  MANTER: { label: 'Manter o peso', delta: 0 },
+  GANHAR: { label: 'Ganhar massa', delta: 300 }
+}
+export interface DietProfile {
+  sex: Sex; birthDate: string; heightCm: number; activity: ActivityLevel; goal: DietGoal
+  addExerciseKcal: boolean; stepGoal: number
+}
+export interface SavedFood { id: number; name: string; kcal: number; protein: number }
+export interface Fast { id: number; start: number; end: number | null; targetHours: number }
+export interface StudySession { id: number; date: string; subject: string; minutes: number; questions: number }
+export interface Exam { id: number; subject: string; title: string; date: string; done: boolean }
+
+export type ItemCategory = 'ELETRONICOS' | 'FERRAMENTAS' | 'ROUPAS' | 'TREINO' | 'MOTO' | 'CASA' | 'ALIMENTOS' | 'COLECAO' | 'DOCUMENTOS' | 'OUTROS'
+export const ITEM_CATEGORIES: ItemCategory[] = ['ELETRONICOS', 'FERRAMENTAS', 'ROUPAS', 'TREINO', 'MOTO', 'CASA', 'ALIMENTOS', 'COLECAO', 'DOCUMENTOS', 'OUTROS']
+export const ITEM_INFO: Record<ItemCategory, { label: string; glyph: string }> = {
+  ELETRONICOS: { label: 'Eletrônicos', glyph: '⚡' },
+  FERRAMENTAS: { label: 'Ferramentas', glyph: '⚒' },
+  ROUPAS: { label: 'Roupas', glyph: '👕' },
+  TREINO: { label: 'Equip. de treino', glyph: '🥊' },
+  MOTO: { label: 'Moto', glyph: '🏍' },
+  CASA: { label: 'Casa', glyph: '🏠' },
+  ALIMENTOS: { label: 'Alimentos', glyph: '🍎' },
+  COLECAO: { label: 'Games / coleção', glyph: '🎮' },
+  DOCUMENTOS: { label: 'Documentos', glyph: '📄' },
+  OUTROS: { label: 'Outros', glyph: '✦' }
+}
+export interface Item {
+  id: number; name: string; category: ItemCategory; quantity: number; value: number
+  location: string; notes: string; addedAt: string; expiry: string | null
+}
+
+export type WalletKind = 'BANCO' | 'CAIXINHA' | 'VOUCHER' | 'DINHEIRO'
+export const WALLET_KINDS: WalletKind[] = ['BANCO', 'CAIXINHA', 'VOUCHER', 'DINHEIRO']
+export const WALLET_INFO: Record<WalletKind, { label: string; glyph: string }> = {
+  BANCO: { label: 'Conta bancária', glyph: '🏦' },
+  CAIXINHA: { label: 'Caixinha / investimento', glyph: '📦' },
+  VOUCHER: { label: 'Vale (Flash, VR...)', glyph: '💳' },
+  DINHEIRO: { label: 'Dinheiro vivo', glyph: '💵' }
+}
+export interface Wallet { id: number; name: string; kind: WalletKind; balance: number; parentId: number | null }
+export interface Transaction {
+  id: number; date: string; amount: number; income: boolean; walletId: number | null
+  category: ExpenseCategory | null; description: string; essential: boolean
+  billId: number | null; billMonth: string | null; transferTo: number | null
+}
+export type BillKind = 'FIXA' | 'PARCELADA' | 'UNICA'
+export const BILL_LABEL: Record<BillKind, string> = { FIXA: 'Conta fixa mensal', PARCELADA: 'Parcelada', UNICA: 'Pagamento único' }
+export interface Bill {
+  id: number; name: string; amount: number; kind: BillKind; dueDay: number; startMonth: string
+  installments: number; paidMonths: string[]; category: ExpenseCategory; walletId: number | null; active: boolean
+}
+export interface BillDue { bill: Bill; month: string; index: number; total: number; dueDate: string; paid: boolean }
+
+export interface GameData {
+  version: number
+  player: Player
+  quests: Quest[]
+  cleanTasks: CleanTask[]
+  dungeon: DungeonStep[]
+  dungeonClears: number
+  workouts: Workout[]
+  lifts: LiftRecord[]
+  timer: TimerState
+  lastDayChecked: string
+  lastDailyClear: string
+  log: LogEntry[]
+  settings: Settings
+  expenses: unknown[]
+  incomes: unknown[]
+  debts: unknown[]
+  lastNoSpendDay: string
+  noSpendStreak: number
+  wallets: Wallet[]
+  transactions: Transaction[]
+  bills: Bill[]
+  financeVersion: number
+  weights: WeightEntry[]
+  weightGoal: number
+  waterDate: string
+  waterCups: number
+  waterGoal: number
+  waterRewardDate: string
+  meals: Meal[]
+  mealPrepWeek: string
+  dietProfile: DietProfile
+  savedFoods: SavedFood[]
+  fasts: Fast[]
+  activeFast: Fast | null
+  calorieDayClosed: string
+  hcDate: string
+  hcSteps: number
+  hcActiveKcal: number
+  hcSyncAt: number
+  stepsRewardDate: string
+  subjects: string[]
+  studySessions: StudySession[]
+  exams: Exam[]
+  items: Item[]
+  plans: WorkoutPlan[]
+  xpByDate: Record<string, number>
+  dailyClears: string[]
+  achievements: Record<string, string>
+  equippedTitle: string
+  fixVersion: number
+  crystals: number
+  rewards: Reward[]
+  streakShields: number
+  shieldDays: string[]
+  hp: number
+  badHabits: BadHabit[]
+  pendingTx: PendingTx[]
+  archivedTx: number
+  archivedMeals: number
+  goals: Goal[]
+}
+
+export interface Archive { transactions: Transaction[]; meals: Meal[] }

@@ -1,0 +1,76 @@
+name: Gerar versão iPhone (web)
+
+# Build separado do Android: só roda quando a pasta life-leveling-web muda.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'life-leveling-web/**'
+      - '.github/workflows/gerar-web-iphone.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: web-iphone
+  cancel-in-progress: false
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: life-leveling-web
+    env:
+      WEB_VERSION: 1.0.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: life-leveling-web/package-lock.json
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Testes das regras do jogo
+        run: npm test
+
+      - name: Compilar
+        run: npm run build
+
+      # Teste num iPhone 12 simulado com o WebKit (o motor do Safari).
+      # Se o app der erro, a versão NÃO é publicada.
+      - name: Teste no iPhone 12 (WebKit)
+        run: |
+          npx playwright-core install --with-deps webkit
+          npx vite preview --port 4173 --strictPort &
+          sleep 3
+          BROWSER=webkit node tools/smoke.mjs http://localhost:4173/ prints
+
+      - name: Guardar prints do teste
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: prints-iphone
+          path: life-leveling-web/prints
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Publicar no GitHub Pages
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: life-leveling-web/dist
+          publish_branch: gh-pages
+          commit_message: "Versão iPhone ${{ env.WEB_VERSION }}"
+
+      # Só uma tag (sem release), para não empurrar os APKs para fora
+      # da lista que o app Android consulta.
+      - name: Marcar a versão
+        run: |
+          git tag "web-v$WEB_VERSION"
+          git push origin "web-v$WEB_VERSION"

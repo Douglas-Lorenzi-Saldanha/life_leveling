@@ -1,0 +1,175 @@
+import { useEffect, useState } from 'preact/hooks'
+import * as G from '../game/game'
+import { S, clearLevelUp, dismissNotice, effectiveTheme } from '../game/game'
+import { applyTheme } from './theme'
+import { Btn, Panel, useGame } from './components'
+import { Onboarding, Splash } from './Onboarding'
+import { StatusScreen } from './StatusScreen'
+import { QuestsScreen } from './QuestsScreen'
+import { CleaningScreen, TimerScreen } from './CleaningScreen'
+import { TrainingScreen } from './TrainingScreen'
+import { FinanceScreen } from './FinanceScreen'
+import { DietScreen } from './DietScreen'
+import { InventoryScreen, ShopScreen, StudyScreen } from './OtherScreens'
+import { SettingsScreen } from './SettingsScreen'
+import { applyUpdate, onUpdateAvailable } from './pwa'
+import { play } from './sfx'
+
+type Tab = 'status' | 'quests' | 'limpeza' | 'treino' | 'mais'
+type Module = 'LOJA' | 'FINANCAS' | 'DIETA' | 'ESTUDOS' | 'INVENTARIO' | 'CONFIG' | 'TIMER'
+
+const TABS: [Tab, string, string][] = [['status', '◈', 'Status'], ['quests', '◆', 'Quests'], ['limpeza', '✦', 'Limpeza'], ['treino', '⚔', 'Treino'], ['mais', '☰', 'Mais']]
+const MODULES: [Module, string, string, string][] = [
+  ['LOJA', '💎', 'Loja', 'Troque cristais por recompensas'],
+  ['FINANCAS', '🪙', 'Finanças', 'Gold, contas, pagamentos, extrato'],
+  ['DIETA', '🍽', 'Dieta', 'Calorias, refeições, jejum, peso'],
+  ['ESTUDOS', '📚', 'Estudos', 'Sessões, matérias e provas'],
+  ['INVENTARIO', '🎒', 'Inventário', 'Seus itens e alimentos com validade'],
+  ['CONFIG', '⚙', 'Configurações', 'Tema, sons, backup, versão']
+]
+const MODULE_TITLE: Record<Module, string> = { LOJA: 'LOJA', FINANCAS: 'FINANÇAS', DIETA: 'DIETA', ESTUDOS: 'ESTUDOS', INVENTARIO: 'INVENTÁRIO', CONFIG: 'CONFIGURAÇÕES', TIMER: 'TIMER' }
+
+export function App() {
+  const d = useGame()
+  const [splash, setSplash] = useState(true)
+  const [tab, setTab] = useState<Tab>('status')
+  const [module, setModule] = useState<Module | null>(null)
+  const [update, setUpdate] = useState<string | null>(null)
+
+  const theme = effectiveTheme()
+  useEffect(() => applyTheme(theme), [theme])
+  useEffect(() => onUpdateAvailable(setUpdate), [])
+  useEffect(() => { window.scrollTo(0, 0) }, [tab, module])
+
+  if (splash) return <Splash onDone={() => { setSplash(false); play('boot', 0.7) }} />
+  if (!d.settings.onboarded) return <><Onboarding /><Notices /></>
+
+  const go = (t: Tab) => { play('click', 0.4); setModule(null); setTab(t) }
+  const open = (m: Module) => { play('click', 0.4); setModule(m) }
+
+  let content
+  if (module) {
+    content = (
+      <>
+        <div class="topbar">
+          <button class="back" onClick={() => setModule(null)}>‹ Voltar</button>
+          <h1>{MODULE_TITLE[module]}</h1>
+        </div>
+        {module === 'LOJA' && <ShopScreen />}
+        {module === 'FINANCAS' && <FinanceScreen />}
+        {module === 'DIETA' && <DietScreen />}
+        {module === 'ESTUDOS' && <StudyScreen />}
+        {module === 'INVENTARIO' && <InventoryScreen />}
+        {module === 'CONFIG' && <SettingsScreen />}
+        {module === 'TIMER' && <TimerScreen />}
+      </>
+    )
+  } else {
+    content = (
+      <>
+        <div class="topbar"><h1>{TABS.find(t => t[0] === tab)![2].toUpperCase()}</h1><span class="small muted">💎 {d.crystals} · Nv {d.player.level}</span></div>
+        {tab === 'status' && <StatusScreen goTo={t => go(t as Tab)} open={m => open(m as Module)} />}
+        {tab === 'quests' && <QuestsScreen />}
+        {tab === 'limpeza' && <CleaningScreen openTimer={() => open('TIMER')} />}
+        {tab === 'treino' && <TrainingScreen />}
+        {tab === 'mais' && (
+          <div>
+            {MODULES.map(([m, icon, label, desc]) => (
+              <div class="panel row" style={{ cursor: 'pointer' }} onClick={() => open(m)}>
+                <span style={{ fontSize: '26px' }}>{icon}</span>
+                <div class="grow"><div class="bold">{label}</div><div class="muted small">{desc}</div></div>
+                <span class="blue">›</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </>
+    )
+  }
+
+  return (
+    <>
+      <main class="screen">
+        {update && (
+          <Panel title="NOVA VERSÃO DO SISTEMA" accent="var(--gold)">
+            <div class="small">Versão {update} disponível. Seu progresso continua salvo.</div>
+            <div class="gap" />
+            <Btn full solid color="var(--gold)" onClick={applyUpdate}>Atualizar agora</Btn>
+          </Panel>
+        )}
+        <TimerBanner onOpen={() => open('TIMER')} hidden={module === 'TIMER'} />
+        {content}
+      </main>
+      <nav class="tabs">
+        {TABS.map(([t, icon, label]) => (
+          <button class={`tab${!module && tab === t ? ' on' : ''}`} onClick={() => go(t)} aria-label={label}>
+            <span class="ico">{icon}</span>{label}
+          </button>
+        ))}
+      </nav>
+      <UndoBar />
+      <LevelUp />
+      <Notices />
+    </>
+  )
+}
+
+function TimerBanner(p: { onOpen: () => void; hidden: boolean }) {
+  const d = useGame()
+  const t = d.timer
+  if (p.hidden || t.phase === 'PARADO') return null
+  const ms = G.remainingMs(t)
+  const s = Math.ceil(ms / 1000)
+  return (
+    <div class="panel row" onClick={p.onOpen} style={{ padding: '8px 12px' }}>
+      <span>⏱</span>
+      <span class="grow small">{t.phase === 'FOCO' ? `Foco · ${t.label}` : 'Pausa'}{t.paused ? ' (pausado)' : ''}</span>
+      <b class="blue mono">{String(Math.floor(s / 60)).padStart(2, '0')}:{String(s % 60).padStart(2, '0')}</b>
+    </div>
+  )
+}
+
+function Notices() {
+  useGame()
+  const list = S.notices.slice(0, 2)
+  useEffect(() => {
+    if (list.length === 0) return
+    const first = list[0]
+    const t = setTimeout(() => dismissNotice(first.id), list.length > 1 ? 1800 : 3000)
+    return () => clearTimeout(t)
+  }, [list.map(n => n.id).join(',')])
+  return (
+    <div class="notices" aria-live="polite">
+      {list.map(n => <div class="notice" key={n.id}>{n.text}</div>)}
+    </div>
+  )
+}
+
+function UndoBar() {
+  useGame()
+  const [, tick] = useState(0)
+  useEffect(() => { const iv = setInterval(() => tick(x => x + 1), 1000); return () => clearInterval(iv) }, [])
+  if (!S.undoLabel || Date.now() > S.undoUntil) return null
+  return (
+    <div class="undo">
+      <span class="grow small">Ação registrada: {S.undoLabel}</span>
+      <Btn sm onClick={G.undo} silent>Desfazer</Btn>
+    </div>
+  )
+}
+
+function LevelUp() {
+  useGame()
+  if (S.levelUp === null) return null
+  return (
+    <div class="levelup" onClick={clearLevelUp}>
+      <div class="box">
+        <div class="small muted" style={{ letterSpacing: '4px' }}>[ SISTEMA ]</div>
+        <div class="bold" style={{ letterSpacing: '6px', margin: '8px 0' }}>LEVEL UP!</div>
+        <div class="lv">{S.levelUp}</div>
+        <div class="small muted" style={{ marginTop: '8px' }}>Rank {G.rank(S.levelUp)} · {G.title(S.levelUp)}</div>
+        <div class="tiny muted" style={{ marginTop: '14px' }}>Toque para continuar</div>
+      </div>
+    </div>
+  )
+}
