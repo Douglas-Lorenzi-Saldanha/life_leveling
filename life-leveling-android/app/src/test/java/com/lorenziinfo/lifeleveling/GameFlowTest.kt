@@ -1,6 +1,23 @@
 package com.lorenziinfo.lifeleveling
 
 import com.lorenziinfo.lifeleveling.data.Settings
+import com.lorenziinfo.lifeleveling.data.Defaults
+import com.lorenziinfo.lifeleveling.data.activeInjuries
+import com.lorenziinfo.lifeleveling.data.injuredMuscles
+import com.lorenziinfo.lifeleveling.data.injuriesFor
+import com.lorenziinfo.lifeleveling.data.healInjury
+import com.lorenziinfo.lifeleveling.data.addInjury
+import com.lorenziinfo.lifeleveling.data.addMeal
+import com.lorenziinfo.lifeleveling.data.carbsToday
+import com.lorenziinfo.lifeleveling.data.tracksCarbs
+import com.lorenziinfo.lifeleveling.data.healthTips
+import com.lorenziinfo.lifeleveling.data.proteinTarget
+import com.lorenziinfo.lifeleveling.data.startFast
+import com.lorenziinfo.lifeleveling.data.fastingNeedsDoctor
+import com.lorenziinfo.lifeleveling.data.fastingBlockReason
+import com.lorenziinfo.lifeleveling.data.BodyArea
+import com.lorenziinfo.lifeleveling.data.DietStyle
+import com.lorenziinfo.lifeleveling.data.HealthCondition
 import com.lorenziinfo.lifeleveling.data.Templates
 import com.lorenziinfo.lifeleveling.data.healthyWeightRange
 import com.lorenziinfo.lifeleveling.data.BmiClass
@@ -897,5 +914,79 @@ class GameFlowTest {
         val avisos = Game.expiringItems(3)
         assertEquals(listOf(1L), avisos.map { it.id })
         assertNotNull(Game.daysToExpiry(avisos.first()))
+    }
+
+    // ------------------------------------------------------------ saúde e lesões
+
+    private fun comCondicao(vararg c: HealthCondition, goal: DietGoal = DietGoal.EMAGRECER) =
+        perfil(goal).let { it.copy(dietProfile = it.dietProfile.copy(conditions = c.toList())) }
+
+    @Test
+    fun gestanteNaoConsegueComecarJejumNemTemDeficit() {
+        start(comCondicao(HealthCondition.GESTANTE))
+        assertNotNull(Game.fastingBlockReason())
+        Game.startFast(16)
+        assertNull(d.activeFast)
+        assertEquals(maxOf(Game.tdee()!!, Game.calorieFloor()), Game.calorieTarget())
+    }
+
+    @Test
+    fun diabetesExigeLiberacaoMedicaEMostraCarboidratos() {
+        start(comCondicao(HealthCondition.DIABETES_2))
+        assertNull(Game.fastingBlockReason())
+        assertTrue(Game.fastingNeedsDoctor())
+        assertTrue(Game.tracksCarbs())
+        assertTrue(Game.healthTips().any { it.first == "Diabetes" })
+        Game.addMeal(MealType.ALMOCO, "Arroz e feijão", true, 600, 30, 70)
+        assertEquals(70, Game.carbsToday())
+    }
+
+    @Test
+    fun doencaRenalDesligaMetaDeProteina() {
+        start(comCondicao(HealthCondition.DOENCA_RENAL))
+        assertNull(Game.proteinTarget())
+        start(perfil())
+        assertNotNull(Game.proteinTarget())
+    }
+
+    @Test
+    fun lowCarbMostraCampoDeCarboidrato() {
+        start(perfil().let { it.copy(dietProfile = it.dietProfile.copy(style = DietStyle.LOW_CARB)) })
+        assertTrue(Game.tracksCarbs())
+        start(perfil())
+        assertTrue(!Game.tracksCarbs())
+    }
+
+    @Test
+    fun lesaoNoJoelhoAvisaNoAgachamentoENaoNoSupino() {
+        start(base())
+        Game.addInjury(BodyArea.JOELHO, null, "Direito", "condromalácia")
+        val agacho = Exercise("Agachamento", 4, "10", muscles = listOf(Muscle.QUADRICEPS, Muscle.GLUTEOS))
+        val supino = Exercise("Supino", 4, "10", muscles = listOf(Muscle.PEITO, Muscle.TRICEPS))
+        assertEquals(1, Game.injuriesFor(agacho).size)
+        assertTrue(Game.injuriesFor(supino).isEmpty())
+        assertTrue(Muscle.QUADRICEPS in Game.injuredMuscles())
+        Game.healInjury(d.injuries.first().id)
+        assertTrue(Game.activeInjuries().isEmpty())
+        assertTrue(Game.injuriesFor(agacho).isEmpty())
+    }
+
+    @Test
+    fun lesaoEmMusculoEspecificoPrecisaDoMusculo() {
+        start(base())
+        Game.addInjury(BodyArea.MUSCULO, null, "", "")
+        assertTrue(d.injuries.isEmpty())
+        Game.addInjury(BodyArea.MUSCULO, Muscle.LOMBAR, "", "")
+        assertEquals(setOf(Muscle.LOMBAR), Game.injuredMuscles())
+    }
+
+    @Test
+    fun atividadesProntasSomam100EMuayThaiNaoEFixo() {
+        assertTrue(Templates.activities.size >= 20)
+        Templates.activities.forEach { a ->
+            assertEquals(a.name, 100, a.split.values.sum())
+            assertTrue(a.name, a.exercises.isNotEmpty())
+        }
+        assertTrue(Defaults.plans().none { it.name.contains("Muay", ignoreCase = true) })
     }
 }

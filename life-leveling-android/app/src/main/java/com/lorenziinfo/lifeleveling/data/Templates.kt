@@ -37,7 +37,8 @@ object Templates {
             QuestTemplate("Flexões", Stat.FORCA, Difficulty.E, daily = true, times = 3),
             QuestTemplate("Abdominais", Stat.FORCA, Difficulty.E, daily = true, times = 3),
             QuestTemplate("Agachamentos", Stat.FORCA, Difficulty.E, daily = true, times = 3),
-            QuestTemplate("Treino de muay thai", Stat.AGILIDADE, Difficulty.B, daily = false),
+            QuestTemplate("Treino de luta ou arte marcial", Stat.AGILIDADE, Difficulty.B, daily = false),
+            QuestTemplate("Praticar um esporte", Stat.AGILIDADE, Difficulty.C, daily = false),
             QuestTemplate("Pular corda 10 minutos", Stat.AGILIDADE, Difficulty.D, daily = false),
             QuestTemplate("Treino de academia", Stat.FORCA, Difficulty.C, daily = false)
         )),
@@ -86,7 +87,7 @@ object Templates {
             GoalTemplate("Treinar 100 vezes", Stat.FORCA, 100.0, "treinos"),
             GoalTemplate("Correr 5 km sem parar", Stat.VITALIDADE, 5.0, "km"),
             GoalTemplate("Fazer 50 flexões seguidas", Stat.FORCA, 50.0, "flexões"),
-            GoalTemplate("Graduar no muay thai", Stat.AGILIDADE, 1.0, "graduação")
+            GoalTemplate("Subir de faixa / graduação no esporte", Stat.AGILIDADE, 1.0, "graduação")
         )),
         Category("Dinheiro", "🪙", listOf(
             GoalTemplate("Montar reserva de emergência", Stat.DISCIPLINA, 5000.0, "R$"),
@@ -157,6 +158,50 @@ object Templates {
             CleanTemplate("Casa toda", "Trocar o filtro / limpar o ventilador", 30),
             CleanTemplate("Casa toda", "Revisar a validade da despensa", 14),
             CleanTemplate("Casa toda", "Lavar a moto", 14)
+        ))
+    )
+
+    /** Atividades prontas (cada um escolhe a sua): viram treinos com os atributos e músculos já definidos. */
+    data class ActivityTemplate(val name: String, val place: TrainPlace, val split: Map<Stat, Int>, val exercises: List<Exercise>)
+
+    private fun ex(name: String, sets: Int, reps: String, vararg m: Muscle) = Exercise(name, sets, reps, muscles = m.toList())
+    private val LEGS = arrayOf(Muscle.QUADRICEPS, Muscle.POSTERIORES, Muscle.GLUTEOS, Muscle.PANTURRILHAS)
+    private val CORE = arrayOf(Muscle.ABDOMEN, Muscle.OBLIQUOS, Muscle.LOMBAR)
+
+    val activities: List<Category<ActivityTemplate>> = listOf(
+        Category("Cardio", "🏃", listOf(
+            ActivityTemplate("Corrida", TrainPlace.RUA, mapOf(Stat.VITALIDADE to 60, Stat.AGILIDADE to 40), listOf(ex("Corrida", 1, "30 min", *LEGS))),
+            ActivityTemplate("Caminhada", TrainPlace.RUA, mapOf(Stat.VITALIDADE to 80, Stat.DISCIPLINA to 20), listOf(ex("Caminhada", 1, "40 min", *LEGS))),
+            ActivityTemplate("Ciclismo", TrainPlace.RUA, mapOf(Stat.VITALIDADE to 60, Stat.FORCA to 40), listOf(ex("Pedal", 1, "45 min", Muscle.QUADRICEPS, Muscle.GLUTEOS, Muscle.PANTURRILHAS))),
+            ActivityTemplate("Natação", TrainPlace.PISCINA, mapOf(Stat.VITALIDADE to 50, Stat.FORCA to 30, Stat.AGILIDADE to 20), listOf(ex("Nado", 1, "30 min", Muscle.COSTAS, Muscle.OMBROS, Muscle.PEITO, Muscle.TRICEPS, *CORE))),
+            ActivityTemplate("Pular corda", TrainPlace.CASA, mapOf(Stat.VITALIDADE to 50, Stat.AGILIDADE to 50), listOf(ex("Corda", 5, "2 min", Muscle.PANTURRILHAS, Muscle.QUADRICEPS, Muscle.OMBROS))),
+            ActivityTemplate("Trilha", TrainPlace.RUA, mapOf(Stat.VITALIDADE to 70, Stat.FORCA to 30), listOf(ex("Trilha", 1, "1 h", *LEGS)))
+        )),
+        Category("Lutas", "🥊", listOf(
+            ActivityTemplate("Muay thai", TrainPlace.LUTA, mapOf(Stat.AGILIDADE to 60, Stat.VITALIDADE to 30, Stat.FORCA to 10), listOf(ex("Corda", 3, "3 min", Muscle.PANTURRILHAS), ex("Sombra", 3, "3 min", Muscle.OMBROS, *CORE), ex("Saco / manopla", 5, "3 min", Muscle.OMBROS, Muscle.PEITO, Muscle.TRICEPS, Muscle.QUADRICEPS, *CORE))),
+            ActivityTemplate("Boxe", TrainPlace.LUTA, mapOf(Stat.AGILIDADE to 50, Stat.VITALIDADE to 30, Stat.FORCA to 20), listOf(ex("Sombra", 3, "3 min", Muscle.OMBROS), ex("Saco", 5, "3 min", Muscle.OMBROS, Muscle.PEITO, Muscle.TRICEPS, *CORE))),
+            ActivityTemplate("Jiu-jitsu", TrainPlace.LUTA, mapOf(Stat.FORCA to 40, Stat.AGILIDADE to 40, Stat.VITALIDADE to 20), listOf(ex("Técnica", 1, "30 min", Muscle.COSTAS, Muscle.ANTEBRACO, *CORE), ex("Rola", 5, "5 min", Muscle.COSTAS, Muscle.BICEPS, Muscle.ANTEBRACO, *LEGS, *CORE))),
+            ActivityTemplate("Judô", TrainPlace.LUTA, mapOf(Stat.FORCA to 50, Stat.AGILIDADE to 50), listOf(ex("Quedas e técnica", 1, "40 min", Muscle.COSTAS, Muscle.ANTEBRACO, Muscle.QUADRICEPS, *CORE))),
+            ActivityTemplate("Karatê / taekwondo", TrainPlace.LUTA, mapOf(Stat.AGILIDADE to 70, Stat.VITALIDADE to 30), listOf(ex("Kihon / chutes", 1, "40 min", Muscle.QUADRICEPS, Muscle.GLUTEOS, Muscle.OBLIQUOS, Muscle.OMBROS)))
+        )),
+        Category("Esportes", "⚽", listOf(
+            ActivityTemplate("Futebol", TrainPlace.QUADRA, mapOf(Stat.AGILIDADE to 50, Stat.VITALIDADE to 50), listOf(ex("Partida", 1, "60 min", *LEGS))),
+            ActivityTemplate("Basquete", TrainPlace.QUADRA, mapOf(Stat.AGILIDADE to 60, Stat.VITALIDADE to 40), listOf(ex("Partida", 1, "60 min", *LEGS, Muscle.OMBROS))),
+            ActivityTemplate("Vôlei", TrainPlace.QUADRA, mapOf(Stat.AGILIDADE to 70, Stat.VITALIDADE to 30), listOf(ex("Partida", 1, "60 min", Muscle.QUADRICEPS, Muscle.PANTURRILHAS, Muscle.OMBROS))),
+            ActivityTemplate("Tênis / beach tennis", TrainPlace.QUADRA, mapOf(Stat.AGILIDADE to 60, Stat.VITALIDADE to 40), listOf(ex("Partida", 1, "60 min", Muscle.OMBROS, Muscle.ANTEBRACO, Muscle.OBLIQUOS, *LEGS))),
+            ActivityTemplate("Skate / patins", TrainPlace.RUA, mapOf(Stat.AGILIDADE to 80, Stat.VITALIDADE to 20), listOf(ex("Sessão", 1, "45 min", Muscle.QUADRICEPS, Muscle.PANTURRILHAS, *CORE))),
+            ActivityTemplate("Escalada", TrainPlace.ACADEMIA, mapOf(Stat.FORCA to 60, Stat.AGILIDADE to 40), listOf(ex("Vias", 6, "1 via", Muscle.COSTAS, Muscle.ANTEBRACO, Muscle.BICEPS, Muscle.OMBROS, *CORE)))
+        )),
+        Category("Corpo e mente", "🧘", listOf(
+            ActivityTemplate("Yoga", TrainPlace.ESTUDIO, mapOf(Stat.AGILIDADE to 50, Stat.VITALIDADE to 30, Stat.DISCIPLINA to 20), listOf(ex("Sequência", 1, "45 min", *CORE, Muscle.POSTERIORES, Muscle.OMBROS))),
+            ActivityTemplate("Pilates", TrainPlace.ESTUDIO, mapOf(Stat.FORCA to 40, Stat.AGILIDADE to 40, Stat.VITALIDADE to 20), listOf(ex("Aula", 1, "50 min", *CORE, Muscle.GLUTEOS))),
+            ActivityTemplate("Dança", TrainPlace.ESTUDIO, mapOf(Stat.AGILIDADE to 70, Stat.VITALIDADE to 30), listOf(ex("Aula", 1, "60 min", *LEGS, *CORE))),
+            ActivityTemplate("Alongamento", TrainPlace.CASA, mapOf(Stat.AGILIDADE to 70, Stat.VITALIDADE to 30), listOf(ex("Alongamento", 1, "15 min", Muscle.POSTERIORES, Muscle.LOMBAR, Muscle.OMBROS)))
+        )),
+        Category("Força", "🏋", listOf(
+            ActivityTemplate("Funcional / crossfit", TrainPlace.ACADEMIA, mapOf(Stat.FORCA to 50, Stat.VITALIDADE to 30, Stat.AGILIDADE to 20), listOf(ex("Circuito", 4, "10 min", *LEGS, *CORE, Muscle.OMBROS, Muscle.PEITO))),
+            ActivityTemplate("Calistenia", TrainPlace.CASA, mapOf(Stat.FORCA to 60, Stat.AGILIDADE to 20, Stat.VITALIDADE to 20), listOf(ex("Flexão", 4, "até a falha", Muscle.PEITO, Muscle.TRICEPS, Muscle.OMBROS), ex("Barra fixa", 4, "até a falha", Muscle.COSTAS, Muscle.BICEPS), ex("Agachamento", 4, "20", *LEGS))),
+            ActivityTemplate("Academia: corpo todo", TrainPlace.ACADEMIA, mapOf(Stat.FORCA to 80, Stat.VITALIDADE to 20), listOf(ex("Agachamento", 4, "10", *LEGS), ex("Supino", 4, "10", Muscle.PEITO, Muscle.TRICEPS, Muscle.OMBROS), ex("Remada", 4, "10", Muscle.COSTAS, Muscle.BICEPS), ex("Desenvolvimento", 3, "10", Muscle.OMBROS, Muscle.TRICEPS)))
         ))
     )
 }

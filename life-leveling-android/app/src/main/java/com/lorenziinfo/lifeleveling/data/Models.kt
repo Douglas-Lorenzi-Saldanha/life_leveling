@@ -6,7 +6,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 enum class Stat(val label: String, val short: String, val description: String) {
     FORCA("Força", "FOR", "Musculação e cargas"),
-    AGILIDADE("Agilidade", "AGI", "Muay thai e artes marciais"),
+    AGILIDADE("Agilidade", "AGI", "Esportes, lutas, dança e coordenação"),
     VITALIDADE("Vitalidade", "VIT", "Cardio, saúde e resistência"),
     INTELIGENCIA("Inteligência", "INT", "Estudos e aprendizado"),
     DISCIPLINA("Disciplina", "DIS", "Limpeza, rotina e foco")
@@ -144,7 +144,7 @@ data class DungeonStep(
 @Serializable
 enum class WorkoutType(val label: String, val stat: Stat) {
     MUSCULACAO("Musculação", Stat.FORCA),
-    MUAY_THAI("Muay thai / luta", Stat.AGILIDADE),
+    MUAY_THAI("Luta / artes marciais", Stat.AGILIDADE),
     CARDIO("Cardio / corrida", Stat.VITALIDADE),
     CALISTENIA("Calistenia (flexão, barra...)", Stat.FORCA),
     OUTRO("Outro", Stat.VITALIDADE)
@@ -154,8 +154,11 @@ enum class WorkoutType(val label: String, val stat: Stat) {
 enum class TrainPlace(val label: String, val glyph: String) {
     ACADEMIA("Academia", "🏋"),
     CASA("Casa", "🏠"),
-    LUTA("Muay thai / luta", "🥊"),
-    RUA("Rua / ar livre", "🏃")
+    LUTA("Luta / artes marciais", "🥊"),
+    RUA("Rua / ar livre", "🏃"),
+    QUADRA("Quadra / esporte", "⚽"),
+    PISCINA("Piscina", "🏊"),
+    ESTUDIO("Estúdio (yoga, dança)", "🧘")
 }
 
 @Serializable
@@ -263,7 +266,9 @@ data class Meal(
     val healthy: Boolean,
     val kcal: Int = 0,
     /** Proteína em gramas. */
-    val protein: Int = 0
+    val protein: Int = 0,
+    /** Carboidratos em gramas (útil para diabetes e low carb). */
+    val carbs: Int = 0
 )
 
 @Serializable
@@ -294,7 +299,68 @@ data class DietProfile(
     val goal: DietGoal = DietGoal.EMAGRECER,
     /** Somar as calorias gastas em exercício (do relógio) à meta do dia. */
     val addExerciseKcal: Boolean = false,
-    val stepGoal: Int = 8000
+    val stepGoal: Int = 8000,
+    /** Condições de saúde informadas pelo jogador (ficam só no aparelho). */
+    val conditions: List<HealthCondition> = emptyList(),
+    /** Tipo de alimentação. */
+    val style: DietStyle = DietStyle.EQUILIBRADA
+)
+
+/** Condições que mudam as orientações da dieta e do jejum. */
+@Serializable
+enum class HealthCondition(val label: String) {
+    DIABETES_1("Diabetes tipo 1"),
+    DIABETES_2("Diabetes tipo 2"),
+    PRE_DIABETES("Pré-diabetes"),
+    HIPERTENSAO("Pressão alta"),
+    COLESTEROL("Colesterol alto"),
+    DOENCA_RENAL("Doença nos rins"),
+    GESTANTE("Gestante"),
+    LACTANTE("Amamentando"),
+    CELIACO("Doença celíaca"),
+    INTOLERANCIA_LACTOSE("Intolerância à lactose"),
+    TRANSTORNO_ALIMENTAR("Histórico de transtorno alimentar")
+}
+
+/** Tipos de alimentação. */
+@Serializable
+enum class DietStyle(val label: String) {
+    EQUILIBRADA("Equilibrada"),
+    LOW_CARB("Low carb"),
+    VEGETARIANA("Vegetariana"),
+    VEGANA("Vegana"),
+    MEDITERRANEA("Mediterrânea"),
+    SEM_GLUTEN("Sem glúten"),
+    SEM_LACTOSE("Sem lactose")
+}
+
+/** Regiões do corpo para registrar lesões e limitações. */
+@Serializable
+enum class BodyArea(val label: String, val muscles: List<Muscle>) {
+    PESCOCO("Pescoço", listOf(Muscle.TRAPEZIO)),
+    OMBRO("Ombro", listOf(Muscle.OMBROS)),
+    COTOVELO("Cotovelo", listOf(Muscle.BICEPS, Muscle.TRICEPS, Muscle.ANTEBRACO)),
+    PUNHO("Punho / mão", listOf(Muscle.ANTEBRACO)),
+    COLUNA("Coluna / lombar", listOf(Muscle.LOMBAR, Muscle.COSTAS)),
+    QUADRIL("Quadril", listOf(Muscle.GLUTEOS)),
+    JOELHO("Joelho", listOf(Muscle.QUADRICEPS, Muscle.POSTERIORES)),
+    TORNOZELO("Tornozelo / pé", listOf(Muscle.PANTURRILHAS)),
+    MUSCULO("Músculo específico", emptyList())
+}
+
+/** Lesão ou limitação registrada. */
+@Serializable
+data class Injury(
+    val id: Long,
+    val area: BodyArea,
+    /** Para "músculo específico". */
+    val muscle: Muscle? = null,
+    /** Esquerdo, Direito ou Ambos. */
+    val side: String = "",
+    val note: String = "",
+    val since: String,
+    /** Dia em que marcou como recuperada (null = ainda ativa). */
+    val healedOn: String? = null
 )
 
 @Serializable
@@ -553,7 +619,8 @@ data class GameData(
     val statDecayedThrough: Map<Stat, String> = emptyMap(),
     /** Água de hoje em ml (substitui os copos). */
     val waterMl: Int = 0,
-    val waterGoalMl: Int = 2000
+    val waterGoalMl: Int = 2000,
+    val injuries: List<Injury> = emptyList()
 )
 
 

@@ -1,5 +1,15 @@
 package com.lorenziinfo.lifeleveling.ui
 
+import com.lorenziinfo.lifeleveling.data.INJURY_ALERT
+import com.lorenziinfo.lifeleveling.data.deleteInjury
+import com.lorenziinfo.lifeleveling.data.healInjury
+import com.lorenziinfo.lifeleveling.data.addInjury
+import com.lorenziinfo.lifeleveling.data.injuryLabel
+import com.lorenziinfo.lifeleveling.data.injuriesFor
+import com.lorenziinfo.lifeleveling.data.injuredMuscles
+import com.lorenziinfo.lifeleveling.data.activeInjuries
+import com.lorenziinfo.lifeleveling.data.BodyArea
+import com.lorenziinfo.lifeleveling.data.Templates
 import com.lorenziinfo.lifeleveling.data.Muscle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -47,6 +57,7 @@ import java.time.LocalDate
 fun TrainingScreen() {
     val d = Game.data
     var placeFilter by remember { mutableStateOf<TrainPlace?>(null) }
+    var activities by remember { mutableStateOf(false) }
     var logging by remember { mutableStateOf<WorkoutPlan?>(null) }
     var editing by remember { mutableStateOf<WorkoutPlan?>(null) }
 
@@ -82,7 +93,7 @@ fun TrainingScreen() {
 
         // ---------------------------------------------- meus treinos
         SystemPanel(title = "MEUS TREINOS") {
-            SectionHint("Monte seus treinos da academia, de casa ou de luta e escolha quais atributos cada um treina.")
+            SectionHint("Monte seus treinos (academia, casa, esporte, luta, dança...) ou pegue uma atividade pronta. Cada um escolhe quais atributos treina.")
             FlowChips {
                 Chip("Todos", placeFilter == null) { placeFilter = null }
                 TrainPlace.entries.forEach { p ->
@@ -95,6 +106,8 @@ fun TrainingScreen() {
                 PlanCard(plan, onLog = { logging = plan }, onEdit = { editing = plan })
             }
             Spacer(Modifier.height(8.dp))
+            SysButton("📦 Atividades prontas", Modifier.fillMaxWidth(), color = Sys.Gold) { activities = true }
+            Spacer(Modifier.height(6.dp))
             SysButton("+ Criar treino", Modifier.fillMaxWidth(), filled = true) {
                 editing = WorkoutPlan(
                     id = 0, name = "", place = placeFilter ?: TrainPlace.ACADEMIA,
@@ -105,6 +118,8 @@ fun TrainingScreen() {
 
         // -------------------------------------------- recordes de carga
         MuscleMapPanel()
+        InjuryPanel()
+        if (activities) ActivityTemplatesDialog(onDismiss = { activities = false })
 
         SystemPanel(title = "RECORDES DE CARGA", accent = Sys.Gold) {
             SectionHint("Registre sua melhor série. Bater o recorde estimado dá +40 XP de Força.")
@@ -276,6 +291,15 @@ private fun LogPlanDialog(plan: WorkoutPlan, onDismiss: () -> Unit) {
                 }
                 if (restLeft > 0) ProgressBar(restLeft / (restSecs * 1000f), color = Sys.Gold)
                 SectionHint("Ao marcar um exercício, o descanso começa sozinho. Vibra quando acabar.")
+                val planHurt = plan.exercises.flatMap { Game.injuriesFor(it) }.distinctBy { it.id }
+                if (planHurt.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "⚠ Este treino usa regiões com lesão: " + planHurt.joinToString { Game.injuryLabel(it) } +
+                            ". Reduza carga ou amplitude, ou pule o exercício. Se doer, pare.",
+                        color = Sys.Red, fontSize = 12.sp
+                    )
+                }
                 if (plan.exercises.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
                     Text("Marque o que fez:", color = Sys.Muted, fontSize = 12.sp)
@@ -381,6 +405,8 @@ private fun PlanEditorDialog(plan: WorkoutPlan, onDismiss: () -> Unit) {
                             Text(e.name, color = Sys.Text)
                             Text(exerciseDetail(e), color = Sys.Muted, fontSize = 12.sp)
                             if (e.muscles.isEmpty()) Text("Toque para marcar os músculos", color = Sys.Orange, fontSize = 11.sp)
+                            val hurt = Game.injuriesFor(e)
+                            if (hurt.isNotEmpty()) Text("⚠ Cuidado: " + hurt.joinToString { Game.injuryLabel(it) }, color = Sys.Red, fontSize = 11.sp)
                         }
                         SmallSquareButton("↑", enabled = i > 0) {
                             val item = exercises.removeAt(i)
@@ -523,8 +549,8 @@ private fun MuscleMapPanel() {
         if (usedInPlans.isEmpty()) {
             SectionHint("Marque os grupos musculares dos exercícios (em Meus treinos → editar) para o mapa acender conforme você treina.")
         }
-        BodyMap(intensity = intensity)
-        Text("Últimos 7 dias: quanto mais treinado, mais brilha (azul → dourado).", color = Sys.Muted, fontSize = 11.sp)
+        BodyMap(intensity = intensity, injured = Game.injuredMuscles(d))
+        Text("Últimos 7 dias: quanto mais treinado, mais brilha (azul → dourado). Contorno vermelho = lesão registrada.", color = Sys.Muted, fontSize = 11.sp)
         val today = java.time.LocalDate.now()
         val forgotten = usedInPlans.mapNotNull { m ->
             val last = Game.lastTrained(m)
@@ -539,4 +565,110 @@ private fun MuscleMapPanel() {
             }
         }
     }
+}
+
+
+/** Biblioteca de atividades prontas: corrida, natação, futebol, lutas, yoga, dança... */
+@Composable
+private fun ActivityTemplatesDialog(onDismiss: () -> Unit) {
+    var cat by remember { mutableStateOf(0) }
+    val existing = Game.data.plans.map { it.name.lowercase() }.toSet()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Sys.PanelDark,
+        title = { Text("Atividades prontas", color = Sys.Gold) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                FlowChips {
+                    Templates.activities.forEachIndexed { i, c -> Chip("${c.icon} ${c.name}", cat == i, color = Sys.Gold) { cat = i } }
+                }
+                Spacer(Modifier.height(6.dp))
+                Templates.activities[cat].items.forEach { t ->
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text("${t.place.glyph} ${t.name}", color = Sys.Text, fontSize = 14.sp)
+                            Text(Game.splitLabel(t.split), color = Sys.Muted, fontSize = 11.sp)
+                        }
+                        if (t.name.lowercase() in existing) Text("✓ já tem", color = Sys.Green, fontSize = 12.sp)
+                        else SysButton("+", color = Sys.Gold) {
+                            Game.savePlan(WorkoutPlan(0, t.name, t.place, t.exercises, t.split))
+                            Game.notify("Treino adicionado: ${t.name}")
+                        }
+                    }
+                }
+                SectionHint("Depois de adicionar, toque em editar no treino para ajustar exercícios, músculos e atributos.")
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Pronto", color = Sys.Blue) } }
+    )
+}
+
+
+/** Lesões e limitações: o app avisa nos treinos que usam essas regiões. */
+@Composable
+private fun InjuryPanel() {
+    val d = Game.data
+    val active = Game.activeInjuries(d)
+    val healed = d.injuries.filter { it.healedOn != null }.takeLast(3)
+    var adding by remember { mutableStateOf(false) }
+    SystemPanel(title = "LESÕES E LIMITAÇÕES", accent = Sys.Red) {
+        if (active.isEmpty()) {
+            SectionHint("Tem joelho, ombro, coluna ou outra região que precisa de cuidado? Registre aqui: ela fica marcada em vermelho no mapa e os treinos que usam essa região mostram um aviso.")
+        }
+        active.forEach { i ->
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 3.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text("✚ " + Game.injuryLabel(i), color = Sys.Red, fontWeight = FontWeight.Bold)
+                    Text(
+                        listOf(i.note, "desde " + java.time.LocalDate.parse(i.since).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")))
+                            .filter { it.isNotBlank() }.joinToString(" · "),
+                        color = Sys.Muted, fontSize = 12.sp
+                    )
+                }
+                SysButton("Recuperei", color = Sys.Green) { Game.healInjury(i.id) }
+                Spacer(Modifier.width(4.dp))
+                SmallSquareButton("✕", color = Sys.Muted) { Game.deleteInjury(i.id) }
+            }
+        }
+        if (healed.isNotEmpty()) {
+            Text("Recuperadas: " + healed.joinToString { Game.injuryLabel(it) }, color = Sys.Green, fontSize = 12.sp)
+        }
+        SysButton("+ Registrar lesão ou limitação", Modifier.fillMaxWidth(), color = Sys.Red) { adding = true }
+        Text("⚕ $INJURY_ALERT", color = Sys.Muted, fontSize = 11.sp)
+    }
+    if (adding) InjuryDialog(onDismiss = { adding = false })
+}
+
+@Composable
+private fun InjuryDialog(onDismiss: () -> Unit) {
+    var area by remember { mutableStateOf(BodyArea.JOELHO) }
+    var muscle by remember { mutableStateOf<Muscle?>(null) }
+    var side by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Sys.PanelDark,
+        title = { Text("Lesão ou limitação", color = Sys.Red) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("Região", color = Sys.Muted, fontSize = 12.sp)
+                FlowChips { BodyArea.entries.forEach { a -> Chip(a.label, area == a, color = Sys.Red) { area = a } } }
+                if (area == BodyArea.MUSCULO) {
+                    Text("Toque no músculo", color = Sys.Muted, fontSize = 12.sp)
+                    BodyMap(selected = setOfNotNull(muscle), onToggle = { m -> muscle = m })
+                    muscle?.let { Text(it.label, color = Sys.Red, fontWeight = FontWeight.Bold) }
+                }
+                Text("Lado", color = Sys.Muted, fontSize = 12.sp)
+                FlowChips { listOf("", "Esquerdo", "Direito", "Ambos").forEach { s -> Chip(s.ifBlank { "Não se aplica" }, side == s) { side = s } } }
+                OutlinedTextField(note, { note = it.take(120) }, label = { Text("Observação (ex.: tendinite, evitar agachamento fundo)") }, modifier = Modifier.fillMaxWidth())
+                SectionHint("Se ainda não foi avaliado, procure um ortopedista ou fisioterapeuta antes de voltar a treinar essa região.")
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = area != BodyArea.MUSCULO || muscle != null, onClick = { Game.addInjury(area, muscle, side, note); onDismiss() }) {
+                Text("Registrar", color = Sys.Red)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar", color = Sys.Muted) } }
+    )
 }

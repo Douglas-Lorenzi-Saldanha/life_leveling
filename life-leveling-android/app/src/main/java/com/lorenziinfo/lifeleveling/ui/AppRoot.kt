@@ -104,7 +104,7 @@ fun AppRoot() {
         }
     }
 
-    Box(Modifier.fillMaxSize().background(Sys.Bg)) {
+    Box(Modifier.fillMaxSize().systemBackground()) {
         Scaffold(
             containerColor = Sys.Bg,
             bottomBar = {

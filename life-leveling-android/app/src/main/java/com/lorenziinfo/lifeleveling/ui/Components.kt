@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -87,27 +88,113 @@ fun SystemPanel(
     accent: Color = Sys.Blue,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    // Janela do Sistema (estilo anime/manhwa): cantos chanfrados, borda dupla com brilho,
+    // fundo azul-escuro em degradê e o título numa faixa com o ícone "!".
+    val outer = androidx.compose.foundation.shape.CutCornerShape(12.dp)
+    val inner = androidx.compose.foundation.shape.CutCornerShape(9.dp)
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(6.dp))
-            .background(Sys.Panel)
-            .border(1.dp, accent.copy(alpha = 0.7f), RoundedCornerShape(6.dp))
-            .padding(14.dp)
+            .drawBehind {
+                val o = outer.createOutline(size, layoutDirection, this)
+                drawOutline(o, accent.copy(alpha = 0.10f), style = androidx.compose.ui.graphics.drawscope.Stroke(9.dp.toPx()))
+                drawOutline(o, accent.copy(alpha = 0.22f), style = androidx.compose.ui.graphics.drawscope.Stroke(4.dp.toPx()))
+            }
+            .clip(outer)
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(lerpColor(Sys.Panel, accent, 0.10f), Sys.Panel, Sys.PanelDark)
+                )
+            )
+            .border(1.5.dp, accent.copy(alpha = 0.95f), outer)
+            .padding(4.dp)
+            .border(0.8.dp, accent.copy(alpha = 0.35f), inner)
+            .padding(horizontal = 12.dp, vertical = 12.dp)
     ) {
         if (title != null) {
-            Text(
-                "[ $title ]",
-                color = accent,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
-                letterSpacing = 2.sp,
-                fontSize = 14.sp
-            )
+            SystemTitle(title, accent)
             Spacer(Modifier.height(10.dp))
         }
         content()
     }
+}
+
+private fun lerpColor(a: Color, b: Color, t: Float) = androidx.compose.ui.graphics.lerp(a, b, t)
+
+/** Brilho do texto do Sistema. */
+fun glow(color: Color, radius: Float = 14f) =
+    androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(color.copy(alpha = 0.9f), androidx.compose.ui.geometry.Offset.Zero, radius))
+
+/** Título da janela: quadrado com "!" e o nome centralizado numa faixa, como no anime. */
+@Composable
+fun SystemTitle(title: String, accent: Color = Sys.Blue) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier
+                .size(26.dp)
+                .clip(RoundedCornerShape(5.dp))
+                .background(accent.copy(alpha = 0.12f))
+                .border(1.2.dp, accent, RoundedCornerShape(5.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("!", color = accent, fontWeight = FontWeight.Black, fontSize = 15.sp, style = glow(accent))
+        }
+        Spacer(Modifier.width(8.dp))
+        Box(
+            Modifier
+                .weight(1f)
+                .clip(androidx.compose.foundation.shape.CutCornerShape(5.dp))
+                .background(
+                    androidx.compose.ui.graphics.Brush.horizontalGradient(
+                        listOf(accent.copy(alpha = 0.05f), accent.copy(alpha = 0.20f), accent.copy(alpha = 0.05f))
+                    )
+                )
+                .border(1.dp, accent.copy(alpha = 0.75f), androidx.compose.foundation.shape.CutCornerShape(5.dp))
+                .padding(vertical = 5.dp, horizontal = 8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                title.uppercase(),
+                color = Sys.Text,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 3.sp,
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center,
+                style = glow(accent, 10f)
+            )
+        }
+    }
+}
+
+/** Divisória com o título no meio (ex.: — ALSO TRACKS —), como nas janelas do anime. */
+@Composable
+fun SystemDivider(title: String, accent: Color = Sys.Blue) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f).height(1.dp).background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.Transparent, accent))))
+        Text(
+            " $title ", color = accent, fontWeight = FontWeight.Bold, letterSpacing = 2.sp, fontSize = 12.sp,
+            style = glow(accent, 8f)
+        )
+        Box(Modifier.weight(1f).height(1.dp).background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(accent, Color.Transparent))))
+    }
+}
+
+/** Fundo do app: azul-escuro com grade sutil e brilho no centro, como a tela do Sistema. */
+fun Modifier.systemBackground(): Modifier = this.drawBehind {
+    drawRect(Sys.Bg)
+    drawRect(
+        androidx.compose.ui.graphics.Brush.radialGradient(
+            listOf(Sys.Blue.copy(alpha = 0.10f), Color.Transparent),
+            center = androidx.compose.ui.geometry.Offset(size.width / 2, size.height * 0.35f),
+            radius = size.maxDimension * 0.7f
+        )
+    )
+    val step = 28.dp.toPx()
+    val line = Sys.BlueDim.copy(alpha = 0.10f)
+    var x = 0f
+    while (x < size.width) { drawLine(line, androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Offset(x, size.height), 1f); x += step }
+    var y = 0f
+    while (y < size.height) { drawLine(line, androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(size.width, y), 1f); y += step }
 }
 
 @Composable

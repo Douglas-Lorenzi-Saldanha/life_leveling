@@ -82,7 +82,7 @@ fun OnboardingScreen() {
     Box(
         Modifier
             .fillMaxSize()
-            .background(Sys.Bg)
+            .systemBackground()
     ) {
         AnimatedContent(
             targetState = step,

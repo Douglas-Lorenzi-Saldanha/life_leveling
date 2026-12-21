@@ -66,6 +66,8 @@ fun BodyMap(
     modifier: Modifier = Modifier,
     selected: Set<Muscle> = emptySet(),
     intensity: Map<Muscle, Float> = emptyMap(),
+    /** Regiões com lesão: contorno vermelho. */
+    injured: Set<Muscle> = emptySet(),
     onToggle: ((Muscle) -> Unit)? = null
 ) {
     val polys = remember { MUSCLE_SHAPES.map { Poly(it.muscle, it.back, parse(it.d)) } }
@@ -115,6 +117,10 @@ fun BodyMap(
                             if (on || heat > 0.5f) drawPath(p.path, line.copy(alpha = 0.25f), style = Stroke(width = 3f))
                             drawPath(p.path, fill)
                             drawPath(p.path, line, style = Stroke(width = 0.8f))
+                            if (m in injured) {
+                                drawPath(p.path, Sys.Red.copy(alpha = 0.3f), style = Stroke(width = 3f))
+                                drawPath(p.path, Sys.Red, style = Stroke(width = 1.2f))
+                            }
                         }
                     }
                 }

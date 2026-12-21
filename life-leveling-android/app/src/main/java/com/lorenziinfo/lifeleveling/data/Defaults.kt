@@ -99,11 +99,6 @@ object Defaults {
             mapOf(Stat.FORCA to 50, Stat.VITALIDADE to 30, Stat.AGILIDADE to 20)
         ),
         WorkoutPlan(
-            4, "Muay thai", TrainPlace.LUTA,
-            listOf(Exercise("Corda", 3, "3 min"), Exercise("Sombra", 3, "3 min"), Exercise("Saco / manopla", 5, "3 min")),
-            mapOf(Stat.AGILIDADE to 60, Stat.VITALIDADE to 30, Stat.FORCA to 10)
-        ),
-        WorkoutPlan(
             5, "Caminhada / corrida", TrainPlace.RUA,
             listOf(Exercise("Caminhada ou corrida leve", 1, "30 min")),
             mapOf(Stat.VITALIDADE to 70, Stat.AGILIDADE to 30)

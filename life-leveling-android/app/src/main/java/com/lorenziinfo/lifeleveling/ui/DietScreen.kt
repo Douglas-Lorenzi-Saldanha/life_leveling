@@ -1,5 +1,15 @@
 package com.lorenziinfo.lifeleveling.ui
 
+import com.lorenziinfo.lifeleveling.data.FAST_STOP_SIGNS
+import com.lorenziinfo.lifeleveling.data.HEALTH_DISCLAIMER
+import com.lorenziinfo.lifeleveling.data.carbsToday
+import com.lorenziinfo.lifeleveling.data.tracksCarbs
+import com.lorenziinfo.lifeleveling.data.fastingNeedsDoctor
+import com.lorenziinfo.lifeleveling.data.fastingBlockReason
+import com.lorenziinfo.lifeleveling.data.deficitBlocked
+import com.lorenziinfo.lifeleveling.data.healthTips
+import com.lorenziinfo.lifeleveling.data.DietStyle
+import com.lorenziinfo.lifeleveling.data.HealthCondition
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -101,6 +111,8 @@ fun DietScreen() {
     var mealDesc by remember { mutableStateOf("") }
     var mealKcal by remember { mutableStateOf("") }
     var mealProtein by remember { mutableStateOf("") }
+    var mealCarbs by remember { mutableStateOf("") }
+    var fastConfirm by remember { mutableStateOf(false) }
     var product by remember { mutableStateOf<com.lorenziinfo.lifeleveling.food.FoodLookup.Product?>(null) }
     var searching by remember { mutableStateOf(false) }
     var healthy by remember { mutableStateOf(true) }
@@ -143,6 +155,9 @@ fun DietScreen() {
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
+        // ------------------------------------------------------------ saúde
+        HealthPanel(onProfile = { profileOpen = true })
+
         // ----------------------------------------------------- meta de calorias
         val target = Game.calorieTarget()
         val eaten = Game.kcalToday()
@@ -220,6 +235,10 @@ fun DietScreen() {
 
         // ------------------------------------------------------- refeições
         SystemPanel(title = "REFEIÇÕES DE HOJE") {
+            if (Game.tracksCarbs()) {
+                Text("Carboidratos hoje: ${Game.carbsToday()} g", color = Sys.Gold, fontWeight = FontWeight.Bold)
+                SectionHint("A meta de carboidratos é individual: combine com seu médico ou nutricionista.")
+            }
             FlowChips { MealType.entries.forEach { m -> Chip(m.label, mealType == m) { mealType = m } } }
             if (d.savedFoods.isNotEmpty()) {
                 Text("Alimentos frequentes (toque para preencher)", color = Sys.Muted, fontSize = 12.sp)
@@ -263,6 +282,14 @@ fun DietScreen() {
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth()
             )
+            if (Game.tracksCarbs()) {
+                OutlinedTextField(
+                    value = mealCarbs, onValueChange = { v -> mealCarbs = v.filter { it.isDigit() }.take(3) },
+                    label = { Text("Carboidratos (g)") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
             SectionHint("Não sabe as calorias? Use o código de barras, veja na embalagem ou pesquise \"calorias de ...\".")
             FlowChips {
                 Chip("Comida de verdade", healthy, color = Sys.Green) { healthy = true }
@@ -272,7 +299,8 @@ fun DietScreen() {
             val kcal = mealKcal.toIntOrNull() ?: 0
             SysButton("Registrar refeição  (+${if (healthy) 10 else 2} XP)", Modifier.fillMaxWidth(), filled = true) {
                 val prot = mealProtein.toIntOrNull() ?: 0
-                Game.addMeal(mealType, mealDesc, healthy, kcal, prot)
+                Game.addMeal(mealType, mealDesc, healthy, kcal, prot, mealCarbs.toIntOrNull() ?: 0)
+                mealCarbs = ""
                 if (saveAsFood && mealDesc.isNotBlank() && kcal > 0) Game.saveFood(mealDesc, kcal, prot)
                 mealDesc = ""
                 mealKcal = ""
@@ -290,6 +318,7 @@ fun DietScreen() {
                         subtitle = listOf(
                             if (m.kcal > 0) "${m.kcal} kcal" else "",
                             if (m.protein > 0) "${m.protein} g proteína" else "",
+                            if (m.carbs > 0) "${m.carbs} g carboidrato" else "",
                             if (m.healthy) "comida de verdade" else "besteira"
                         ).filter { it.isNotBlank() }.joinToString(" · "),
                         subtitleColor = if (m.healthy) Sys.Green else Sys.Orange,
@@ -319,7 +348,12 @@ fun DietScreen() {
                     }
                 }
                 SectionHint("$fastHours horas sem comer e ${24 - fastHours} horas de janela de alimentação. Água, café e chá sem açúcar estão liberados.")
-                SysButton("Começar jejum de ${fastHours}h", Modifier.fillMaxWidth(), color = Sys.Purple, filled = true) { Game.startFast(fastHours) }
+                val block = Game.fastingBlockReason()
+                if (block != null) {
+                    Text("⛔ $block", color = Sys.Orange, fontSize = 13.sp)
+                } else {
+                    SysButton("Começar jejum de ${fastHours}h", Modifier.fillMaxWidth(), color = Sys.Purple, filled = true) { fastConfirm = true }
+                }
             } else {
                 val elapsedMs = (Game.now - fast.start).coerceAtLeast(0)
                 val targetMs = fast.targetHours * 3_600_000L
@@ -343,10 +377,10 @@ fun DietScreen() {
                 }
             }
             Spacer(Modifier.height(8.dp))
+            Text("⚠ $FAST_STOP_SIGNS", color = Sys.Orange, fontSize = 12.sp)
             Text(
-                "Segurança: se sentir tontura, fraqueza, dor de cabeça forte ou mal-estar, quebre o jejum e coma. " +
-                    "Jejum não é indicado para quem tem diabetes, problemas de pressão, histórico de compulsão ou transtorno alimentar " +
-                    "sem acompanhamento médico. Na dúvida, fale com um médico ou nutricionista.",
+                "Jejum não é indicado sem acompanhamento para quem tem diabetes, doença nos rins, pressão descontrolada, " +
+                    "histórico de transtorno alimentar, gestantes, quem amamenta e menores de 18 anos. Na dúvida, fale com um médico ou nutricionista.",
                 color = Sys.Muted, fontSize = 11.sp
             )
             val doneFasts = d.fasts.filter { it.end != null }.take(5)
@@ -361,6 +395,8 @@ fun DietScreen() {
                 }
             }
         }
+
+        if (fastConfirm) FastConfirmDialog(fastHours, onDismiss = { fastConfirm = false })
 
         // ---------------------------------------------------------- relógio
         SystemPanel(title = "RELÓGIO (SAMSUNG HEALTH)", accent = Sys.Blue) {
@@ -555,6 +591,8 @@ private fun DietProfileDialog(profile: DietProfile, onDismiss: () -> Unit) {
     var height by remember { mutableStateOf(if (profile.heightCm > 0) profile.heightCm.toString() else "") }
     var activity by remember { mutableStateOf(profile.activity) }
     var goal by remember { mutableStateOf(profile.goal) }
+    var conditions by remember { mutableStateOf(profile.conditions.toSet()) }
+    var style by remember { mutableStateOf(profile.style) }
     var addExercise by remember { mutableStateOf(profile.addExerciseKcal) }
     var stepGoal by remember { mutableStateOf(profile.stepGoal) }
 
@@ -599,6 +637,17 @@ private fun DietProfileDialog(profile: DietProfile, onDismiss: () -> Unit) {
                     SysSwitch(checked = addExercise, onCheckedChange = { addExercise = it })
                 }
                 Stepper("Meta de passos", stepGoal, "", min = 2000, max = 20000, step = 1000) { stepGoal = it }
+                Spacer(Modifier.height(10.dp))
+                Text("Tipo de alimentação", color = Sys.Muted, fontSize = 12.sp)
+                FlowChips { DietStyle.entries.forEach { st -> Chip(st.label, style == st, color = Sys.Green) { style = st } } }
+                Spacer(Modifier.height(6.dp))
+                Text("Condições de saúde (opcional)", color = Sys.Muted, fontSize = 12.sp)
+                FlowChips {
+                    HealthCondition.entries.forEach { c ->
+                        Chip(c.label, c in conditions, color = Sys.Orange) { conditions = if (c in conditions) conditions - c else conditions + c }
+                    }
+                }
+                SectionHint("Fica só neste aparelho. Serve para o app mostrar orientações e travar o que pode ser perigoso (jejum, déficit de calorias).")
             }
         },
         confirmButton = {
@@ -611,7 +660,9 @@ private fun DietProfileDialog(profile: DietProfile, onDismiss: () -> Unit) {
                         activity = activity,
                         goal = goal,
                         addExerciseKcal = addExercise,
-                        stepGoal = stepGoal
+                        stepGoal = stepGoal,
+                        conditions = HealthCondition.entries.filter { it in conditions },
+                        style = style
                     )
                 )
                 if (Game.data.weights.isEmpty()) Game.notify("Registre seu peso no painel PESO para calcular a meta.")
@@ -858,4 +909,62 @@ private fun BmiPanel() {
         cls.alert?.let { Text("⚠ $it", color = color, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
         SectionHint("O IMC é uma referência geral: não separa músculo de gordura. Quem treina pesado pode ter IMC alto com saúde.")
     }
+}
+
+
+/** Saúde: aviso geral, orientações pela condição/tipo de dieta e atalho para o perfil. */
+@Composable
+private fun HealthPanel(onProfile: () -> Unit) {
+    val d = Game.data
+    val tips = Game.healthTips(d)
+    SystemPanel(title = "SAÚDE", accent = Sys.Orange) {
+        Text("⚕ $HEALTH_DISCLAIMER", color = Sys.Text, fontSize = 13.sp)
+        if (Game.deficitBlocked(d) && d.dietProfile.goal == DietGoal.EMAGRECER) {
+            Text("A meta de calorias está em \"manter\" por segurança (sem déficit) por causa do seu perfil.", color = Sys.Orange, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+        }
+        if (tips.isNotEmpty()) {
+            SystemDivider("ORIENTAÇÕES", Sys.Orange)
+            tips.forEach { (title, text) ->
+                Text(title, color = Sys.Gold, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text(text, color = Sys.Text, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp))
+            }
+            SectionHint("Orientações gerais. Quem define a sua dieta é o seu médico ou nutricionista.")
+        } else {
+            SectionHint("Tem diabetes, pressão alta, é vegetariano ou outra situação? Informe no perfil para o app mostrar orientações e travas de segurança.")
+        }
+        SysButton("Condições e tipo de dieta", Modifier.fillMaxWidth(), color = Sys.Orange) { onProfile() }
+    }
+}
+
+/** Confirmação antes do jejum, com os sinais de alerta e a exigência de liberação médica quando preciso. */
+@Composable
+private fun FastConfirmDialog(hours: Int, onDismiss: () -> Unit) {
+    val needsDoctor = Game.fastingNeedsDoctor()
+    var ok by remember { mutableStateOf(!needsDoctor) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Sys.PanelDark,
+        title = { Text("Começar jejum de ${hours}h?", color = Sys.Purple) },
+        text = {
+            Column {
+                if (needsDoctor) {
+                    Text(
+                        "Seu perfil indica uma condição em que o jejum pode ser perigoso (por exemplo, hipoglicemia no diabetes). " +
+                            "Só faça com liberação e orientação do seu médico.",
+                        color = Sys.Orange, fontSize = 13.sp
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
+                        SysSwitch(checked = ok, onCheckedChange = { ok = it })
+                        Spacer(Modifier.width(8.dp))
+                        Text("Meu médico liberou o jejum", color = Sys.Text)
+                    }
+                }
+                Text(FAST_STOP_SIGNS, color = Sys.Text, fontSize = 13.sp)
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = ok, onClick = { Game.startFast(hours); onDismiss() }) { Text("Começar", color = Sys.Purple) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar", color = Sys.Muted) } }
+    )
 }

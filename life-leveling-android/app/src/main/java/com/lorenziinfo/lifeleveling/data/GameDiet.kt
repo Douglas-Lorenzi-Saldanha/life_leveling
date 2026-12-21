@@ -103,7 +103,8 @@ fun Game.exerciseKcalToday(): Int = if (data.hcDate == today()) data.hcActiveKca
 /** Meta de calorias do dia (null se o perfil estiver incompleto). */
 fun Game.calorieTarget(): Int? {
     val t = tdee() ?: return null
-    var target = t + data.dietProfile.goal.delta
+    // Gestação, amamentação ou histórico de transtorno alimentar: sem déficit (meta = manter).
+    var target = t + if (deficitBlocked() && data.dietProfile.goal == DietGoal.EMAGRECER) 0 else data.dietProfile.goal.delta
     if (data.dietProfile.goal == DietGoal.EMAGRECER) target = maxOf(target, calorieFloor())
     if (data.dietProfile.addExerciseKcal) target += exerciseKcalToday()
     return target
@@ -125,6 +126,8 @@ fun Game.proteinToday(): Int = data.meals.filter { it.date == today() }.sumOf { 
  * para não superestimar: emagrecer 1,6 g/kg, manter 1,2 g/kg, ganhar massa 1,8 g/kg.
  */
 fun Game.proteinTarget(d: GameData = data): Int? {
+    // Doença nos rins: a proteína precisa ser definida pelo médico/nutricionista.
+    if (HealthCondition.DOENCA_RENAL in d.dietProfile.conditions) return null
     val current = d.weights.lastOrNull()?.kg ?: return null
     val h = d.dietProfile.heightCm / 100.0
     val base = when {
@@ -168,6 +171,7 @@ fun Game.closeCalorieDay() = act("dia de calorias") { d0 ->
 
 fun Game.startFast(hours: Int) = update { d ->
     if (d.activeFast != null) return@update d
+    fastingBlockReason(d)?.let { notify(it); return@update d }
     val h = hours.coerceIn(12, 18)
     val f = Fast(nextId(), System.currentTimeMillis(), null, h)
     TimerAlarm.scheduleNotice(
@@ -255,8 +259,8 @@ fun Game.healthyWeightRange(heightCm: Int = data.dietProfile.heightCm): Pair<Dou
     return 18.5 * h * h to 24.9 * h * h
 }
 
-fun Game.addMeal(type: MealType, description: String, healthy: Boolean, kcal: Int = 0, protein: Int = 0) = act("refeição") { d0 ->
-    val m = Meal(nextId(), today(), type, description.trim(), healthy, kcal.coerceAtLeast(0), protein.coerceAtLeast(0))
+fun Game.addMeal(type: MealType, description: String, healthy: Boolean, kcal: Int = 0, protein: Int = 0, carbs: Int = 0) = act("refeição") { d0 ->
+    val m = Meal(nextId(), today(), type, description.trim(), healthy, kcal.coerceAtLeast(0), protein.coerceAtLeast(0), carbs.coerceAtLeast(0))
     val d = d0.copy(meals = listOf(m) + d0.meals)
     if (healthy) gainXp(d, 10, Stat.VITALIDADE, "Refeição de verdade: ${type.label}")
     else gainXp(d, 2, Stat.DISCIPLINA, "Registro honesto: ${type.label}")
