@@ -118,6 +118,11 @@ fun StatusScreen() {
                 Text("💎 ${d.crystals} cristais", color = Sys.Purple, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.weight(1f))
                 Text("🛡 ${d.streakShields} escudo(s)", color = Sys.Blue, fontWeight = FontWeight.Bold, fontSize = 13.sp)
             }
+            val xpToday = d.xpByDate[Game.today()] ?: 0
+            Text(
+                "XP de hoje: $xpToday · " + if (xpToday < Game.FATIGUE_FULL) "XP cheio até ${Game.FATIGUE_FULL}" else "cansaço: o XP rende menos até amanhã",
+                color = if (xpToday >= Game.FATIGUE_FULL) Sys.Orange else Sys.Muted, fontSize = 11.sp
+            )
             Spacer(Modifier.height(12.dp))
 
             // Ficha do Jogador: os dados principais, como na janela de status do anime

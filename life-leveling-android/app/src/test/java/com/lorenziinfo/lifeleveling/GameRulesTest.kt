@@ -29,18 +29,18 @@ class GameRulesTest {
 
     @Test
     fun xpParaProximoNivelCresce() {
-        assertEquals(100, Game.xpToNext(1))
-        assertEquals(150, Game.xpToNext(2))
-        assertEquals(5050, Game.xpToNext(100))
+        assertEquals(150, Game.xpToNext(1))
+        assertEquals(210, Game.xpToNext(2))
+        assertEquals(6090, Game.xpToNext(100))
     }
 
     @Test
     fun levelUpGuardaOXpQueSobrou() {
-        val r = Game.gainXp(GameData(), 130, Stat.FORCA, "teste")
+        val r = Game.gainXp(GameData(), 190, Stat.FORCA, "teste")
         assertEquals(2, r.player.level)
-        assertEquals(30, r.player.xp)
+        assertEquals(40, r.player.xp)
         assertEquals(0, r.player.freePoints) // sem pontos livres: atributos só sobem com atividade
-        assertEquals(130, r.player.totalXp)
+        assertEquals(190, r.player.totalXp)
     }
 
     @Test
@@ -297,5 +297,16 @@ class GameRulesTest {
         assertEquals(114, Game.proteinTarget(d))
         // com meta de 90 kg: 90 x 1,6 = 144 g
         assertEquals(144, Game.proteinTarget(d.copy(weightGoal = 90.0)))
+    }
+
+    @Test
+    fun cansacoDoDiaReduzXpDepoisDe400() {
+        assertEquals(100, Game.fatigueXp(100, 0, "x"))
+        assertEquals(75, Game.fatigueXp(100, 350, "x"))
+        assertEquals(50, Game.fatigueXp(100, 500, "x"))
+        assertEquals(25, Game.fatigueXp(100, 700, "x"))
+        assertEquals(100, Game.fatigueXp(100, 900, "MISSÃO DIÁRIA CONCLUÍDA"))
+        assertEquals(50, Game.fatigueXp(50, 900, "CONQUISTA: x"))
+        assertEquals(1, Game.fatigueXp(2, 5000, "x"))
     }
 }

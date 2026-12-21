@@ -97,7 +97,7 @@ fun TrainingScreen() {
             FlowChips {
                 Chip("Todos", placeFilter == null) { placeFilter = null }
                 TrainPlace.entries.forEach { p ->
-                    Chip("${p.glyph} ${p.label}", placeFilter == p) { placeFilter = if (placeFilter == p) null else p }
+                    Chip(p.label, placeFilter == p) { placeFilter = if (placeFilter == p) null else p }
                 }
             }
             val plans = d.plans.filter { placeFilter == null || it.place == placeFilter }
@@ -230,7 +230,8 @@ private fun PlanCard(plan: WorkoutPlan, onLog: () -> Unit, onEdit: () -> Unit) {
             .padding(12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(plan.place.glyph, fontSize = 20.sp, modifier = Modifier.width(32.dp))
+            SysIcon(plan.place.icon, label = plan.place.label)
+            Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(plan.name, color = Sys.Text, fontWeight = FontWeight.Bold)
                 Text(
@@ -374,7 +375,7 @@ private fun PlanEditorDialog(plan: WorkoutPlan, onDismiss: () -> Unit) {
                 OutlinedTextField(name, { name = it }, label = { Text("Nome (ex.: Treino A, Peito e tríceps)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(8.dp))
                 Text("Onde", color = Sys.Muted, fontSize = 12.sp)
-                FlowChips { TrainPlace.entries.forEach { p -> Chip("${p.glyph} ${p.label}", place == p) { place = p } } }
+                FlowChips { TrainPlace.entries.forEach { p -> Chip(p.label, place == p) { place = p } } }
 
                 Spacer(Modifier.height(6.dp))
                 Text("O que esse treino desenvolve", color = Sys.Muted, fontSize = 12.sp)
@@ -580,13 +581,17 @@ private fun ActivityTemplatesDialog(onDismiss: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 FlowChips {
-                    Templates.activities.forEachIndexed { i, c -> Chip("${c.icon} ${c.name}", cat == i, color = Sys.Gold) { cat = i } }
+                    Templates.activities.forEachIndexed { i, c -> Chip(c.name, cat == i, color = Sys.Gold) { cat = i } }
                 }
                 Spacer(Modifier.height(6.dp))
                 Templates.activities[cat].items.forEach { t ->
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
                         Column(Modifier.weight(1f)) {
-                            Text("${t.place.glyph} ${t.name}", color = Sys.Text, fontSize = 14.sp)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                SysIcon(t.place.icon, size = 24.dp)
+                                Spacer(Modifier.width(8.dp))
+                                Text(t.name, color = Sys.Text, fontSize = 14.sp)
+                            }
                             Text(Game.splitLabel(t.split), color = Sys.Muted, fontSize = 11.sp)
                         }
                         if (t.name.lowercase() in existing) Text("✓ já tem", color = Sys.Green, fontSize = 12.sp)

@@ -181,7 +181,30 @@ object Game {
 
     const val MAX_LEVEL = 100
 
-    fun xpToNext(level: Int): Int = 100 + (level - 1) * 50
+    fun xpToNext(level: Int): Int = 150 + (level - 1) * 60
+
+    /**
+     * Cansaço do dia: XP cheio até 400 no dia; de 400 a 700, metade; acima de 700, um quarto.
+     * Evita subir vários níveis marcando tudo de uma vez. Missão diária e conquistas não cansam.
+     * (Mesma conta na versão web.)
+     */
+    const val FATIGUE_FULL = 400
+    const val FATIGUE_HALF = 700
+    fun fatigueXp(raw: Int, earnedToday: Int, reason: String, mult: Double = 1.0): Int {
+        if (raw <= 0 || reason.startsWith("MISSÃO DIÁRIA") || reason.startsWith("CONQUISTA")) return raw
+        val t1 = FATIGUE_FULL * mult
+        val t2 = FATIGUE_HALF * mult
+        var e = earnedToday.toDouble()
+        var left = raw.toDouble()
+        var out = 0.0
+        while (left > 1e-9) {
+            val rate = if (e < t1) 1.0 else if (e < t2) 0.5 else 0.25
+            val end = if (e < t1) t1 else if (e < t2) t2 else Double.POSITIVE_INFINITY
+            val take = minOf(left, (end - e) / rate)
+            out += take * rate; e += take * rate; left -= take
+        }
+        return maxOf(1, kotlin.math.floor(out + 1e-9).toInt())
+    }
 
     fun canPrestige(): Boolean = data.player.level >= MAX_LEVEL
 
@@ -241,7 +264,8 @@ object Game {
      */
     internal fun gainXpSplit(d: GameData, base: Int, split: Map<Stat, Int>, reason: String): GameData {
         val p = d.player
-        val amount = kotlin.math.round(base * prestigeMultiplier(p)).toInt()
+        val raw = kotlin.math.round(base * prestigeMultiplier(p)).toInt()
+        val amount = fatigueXp(raw, d.xpByDate[today()] ?: 0, reason, prestigeMultiplier(p))
         var xp = p.xp + amount
         var level = p.level
         var free = p.freePoints
@@ -280,7 +304,7 @@ object Game {
         }
 
         val bonus = if (p.prestige > 0) " (bônus ★${p.prestige})" else ""
-        notify("$reason  +$amount XP · +${crystalsFor(amount)} 💎$bonus")
+        notify("$reason  +$amount XP · +${crystalsFor(amount)} 💎$bonus" + if (amount < raw) " · cansaço do dia: XP reduzido" else "")
         if (leveled && level >= MAX_LEVEL) notify("NÍVEL MÁXIMO! O Prestígio foi liberado na aba Status.")
         if (leveled) {
             levelUp = level

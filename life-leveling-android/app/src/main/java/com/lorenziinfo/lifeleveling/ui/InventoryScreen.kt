@@ -157,7 +157,7 @@ fun InventoryScreen() {
         )
         FlowChips {
             Chip("Todos", filter == null) { filter = null }
-            ItemCategory.entries.forEach { c -> Chip("${c.glyph} ${c.label}", filter == c) { filter = if (filter == c) null else c } }
+            ItemCategory.entries.forEach { c -> Chip(c.label, filter == c) { filter = if (filter == c) null else c } }
         }
 
         SysButton("+ Novo item", Modifier.fillMaxWidth(), filled = true) {
@@ -247,7 +247,8 @@ private fun ItemSlot(item: Item, onDiscard: () -> Unit, onClick: () -> Unit) {
                 .background(Sys.PanelDark)
                 .border(1.dp, r.color.copy(alpha = 0.4f), RoundedCornerShape(4.dp))
         ) {
-            Text(if (expired) "☠" else item.category.glyph, fontSize = 20.sp)
+            SysIcon(if (expired) "caveira" else item.category.icon, color = if (expired) Sys.Red else r.color, size = 28.dp, frame = false,
+                label = if (expired) "Vencido" else item.category.label)
         }
         Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
             Text(item.name, color = if (expired) Sys.Red else Sys.Text, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -303,7 +304,7 @@ private fun ItemDialog(item: Item, onDismiss: () -> Unit, onDiscard: () -> Unit)
                 Spacer(Modifier.height(8.dp))
                 Text("Categoria", color = Sys.Muted, fontSize = 12.sp)
                 FlowChips {
-                    ItemCategory.entries.forEach { c -> Chip("${c.glyph} ${c.label}", category == c) { category = c } }
+                    ItemCategory.entries.forEach { c -> Chip(c.label, category == c) { category = c } }
                 }
                 Stepper("Quantidade", quantity, "", min = 1, max = 999) { quantity = it }
                 if (category == ItemCategory.ALIMENTOS || expiry.isNotEmpty()) {
