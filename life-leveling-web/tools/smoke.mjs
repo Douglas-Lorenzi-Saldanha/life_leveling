@@ -43,8 +43,9 @@ try {
   await page.goto(url, { waitUntil: 'networkidle' })
   await page.waitForTimeout(600)
   await shot('abertura')
-  await page.locator('.splash').click()
-  await page.waitForTimeout(400)
+  // a abertura dura ~2,6 s: toca para pular só se ainda estiver na tela
+  if (await page.locator('.splash').isVisible().catch(() => false)) await page.locator('.splash').click().catch(() => {})
+  await page.getByRole('button', { name: 'Aceitar' }).waitFor({ timeout: 15000 })
 
   log('boas-vindas')
   await tap('Recusar')
@@ -176,8 +177,8 @@ try {
 
   log('dados continuam depois de recarregar')
   await page.reload({ waitUntil: 'networkidle' })
-  await page.locator('.splash').click()
-  await page.waitForTimeout(400)
+  if (await page.locator('.splash').isVisible().catch(() => false)) await page.locator('.splash').click().catch(() => {})
+  await page.locator('text=Robô de Teste').first().waitFor({ timeout: 15000 })
   const name = await page.locator('text=Robô de Teste').count()
   if (name === 0) throw new Error('o progresso não ficou salvo depois de recarregar')
   check()

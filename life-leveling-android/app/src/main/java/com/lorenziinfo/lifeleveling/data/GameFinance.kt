@@ -39,7 +39,7 @@ private val MONEY_IN_TEXT = Regex("""-?R\$ ?-?[\d.]+,\d{2}""")
 fun Game.showMoney(v: Double): String = if (data.settings.hideMoney) HIDDEN_MONEY else money(v)
 
 /** Esconde os valores em dinheiro dentro de um texto (registro do Sistema, avisos). */
-fun Game.maskMoney(text: String): String = if (data.settings.hideMoney) MONEY_IN_TEXT.replace(text, HIDDEN_MONEY) else text
+fun Game.maskMoney(text: String): String = if (data.settings.hideMoney) MONEY_IN_TEXT.replace(text) { HIDDEN_MONEY } else text
 
 fun Game.setHideMoney(hide: Boolean) = update { d -> d.copy(settings = d.settings.copy(hideMoney = hide)) }
 
