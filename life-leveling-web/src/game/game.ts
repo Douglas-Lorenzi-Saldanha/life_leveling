@@ -5,7 +5,8 @@ import type {
   Archive, BadHabit, CleanTask, DietProfile, DungeonStep, GameData, Goal, Player, Quest, Reward, Stat, StatMap,
   TimerState, Transaction, WeightEntry, WorkoutPlan
 } from './models'
-import { DIFF_XP, STAT_INFO, oneRepMax } from './models'
+import { DIFF_XP, STATS, STAT_INFO, oneRepMax } from './models'
+import type { Muscle } from './models'
 import type { Difficulty, Meal } from './models'
 import { PENALTIES, newGameData, normalize } from './defaults'
 import { addDays, dayOfYear, daysBetween, lengthOfMonth, stamp, thisMonth, todayIso } from './dates'
@@ -232,9 +233,12 @@ export function gainXpSplit(d: GameData, base: number, split: StatMap, reason: s
   for (const [k, v] of Object.entries(d.xpByDate)) if (k >= cutoff) xpByDate[k] = v
   xpByDate[day] = (xpByDate[day] ?? 0) + amount
 
+  const statLastXp = { ...d.statLastXp }
+  for (const [stat] of weights) statLastXp[stat] = day
   return {
     ...d,
     xpByDate,
+    statLastXp,
     crystals: d.crystals + crystalsFor(amount),
     hp: Math.min(MAX_HP, d.hp + Math.max(1, Math.floor(amount / 10))),
     player: { ...p, level, xp, totalXp: p.totalXp + amount, stats, statXp },
@@ -288,7 +292,109 @@ export function rolloverDay(d0: GameData, now: string): GameData {
       }
     }
   }
+  d = applyStatDecay(d, now)
   return { ...d, lastDayChecked: now }
+}
+
+// ------------------------------------------ atributos enfraquecem sem uso
+
+/** Dias de tolerância sem XP num atributo antes de ele começar a enfraquecer. */
+export const DECAY_GRACE_DAYS = 7
+/** XP perdido por dia no atributo depois da tolerância (100 XP = 1 ponto). */
+export const DECAY_PER_DAY = 5
+
+export function daysWithoutXp(stat: Stat, d: GameData = S.data, now: string = today()): number | null {
+  const last = d.statLastXp[stat]
+  return last ? daysBetween(last, now) : null
+}
+
+/** Depois de 7 dias sem XP num atributo, ele perde 5 XP por dia. Nunca cai abaixo de 1. */
+export function applyStatDecay(d0: GameData, now: string): GameData {
+  const lastMap = { ...d0.statLastXp }
+  const through = { ...d0.statDecayedThrough }
+  for (const s of STATS) if (!lastMap[s]) lastMap[s] = now
+  if (!d0.settings.statDecay) {
+    for (const s of STATS) through[s] = now
+    return { ...d0, statLastXp: lastMap, statDecayedThrough: through }
+  }
+  const stats = { ...d0.player.stats }
+  const statXp = { ...d0.player.statXp }
+  let d = d0
+  for (const stat of STATS) {
+    const last = lastMap[stat]!
+    const graceEnd = addDays(last, DECAY_GRACE_DAYS)
+    const prev = through[stat]
+    const start = prev && prev > graceEnd ? prev : graceEnd
+    const days = daysBetween(start, now) ?? 0
+    if (days <= 0) continue
+    let sx = (statXp[stat] ?? 0) - days * DECAY_PER_DAY
+    let sv = stats[stat] ?? 1
+    let lost = 0
+    while (sx < 0 && sv > 1) { sx += 100; sv--; lost++ }
+    if (sx < 0) sx = 0
+    statXp[stat] = sx
+    stats[stat] = sv
+    through[stat] = now
+    const idle = daysBetween(last, now) ?? 0
+    if (lost > 0) {
+      notify(`[SISTEMA] ${STAT_INFO[stat].label} enfraqueceu: -${lost} (sem uso há ${idle} dias)`)
+      d = addLog(d, `${STAT_INFO[stat].label} enfraqueceu -${lost} por falta de uso (${idle} dias)`)
+    } else if (!prev || !(prev > graceEnd)) {
+      notify(`[SISTEMA] ${STAT_INFO[stat].label} está enfraquecendo: ${idle} dias sem uso.`)
+    }
+  }
+  return { ...d, player: { ...d.player, stats, statXp }, statLastXp: lastMap, statDecayedThrough: through }
+}
+
+export function setStatDecay(on: boolean) {
+  update(d => {
+    const t = today()
+    return { ...d, settings: { ...d.settings, statDecay: on }, statDecayedThrough: Object.fromEntries(STATS.map(s => [s, t])) }
+  })
+}
+
+// ------------------------------------------------------- mapa muscular
+
+export function musclesOf(exercise: string, d: GameData = S.data): Muscle[] {
+  const e = exercise.toLowerCase()
+  return [...new Set(d.plans.flatMap(p => p.exercises).filter(x => x.name.toLowerCase() === e).flatMap(x => x.muscles))]
+}
+
+/** Quantas sessões trabalharam cada músculo nos últimos N dias (treinos + séries registradas). */
+export function muscleActivity(days = 7, d: GameData = S.data): Partial<Record<Muscle, number>> {
+  const cut = addDays(today(), -(days - 1))
+  const counts: Partial<Record<Muscle, number>> = {}
+  d.workouts.filter(w => w.date >= cut).forEach(w => w.muscles.forEach(m => { counts[m] = (counts[m] ?? 0) + 1 }))
+  const sessions = new Set(d.lifts.filter(l => l.date >= cut).map(l => `${l.date}|${l.exercise}`))
+  sessions.forEach(k => musclesOf(k.split('|')[1], d).forEach(m => { counts[m] = (counts[m] ?? 0) + 1 }))
+  return counts
+}
+
+export function lastTrained(m: Muscle, d: GameData = S.data): string | null {
+  const dates = [
+    ...d.workouts.filter(w => w.muscles.includes(m)).map(w => w.date),
+    ...d.lifts.filter(l => musclesOf(l.exercise, d).includes(m)).map(l => l.date)
+  ]
+  return dates.length ? dates.sort().pop()! : null
+}
+
+/** Sugere a divisão de XP entre atributos pelos músculos do treino. */
+export function splitForMuscles(muscles: Muscle[]): StatMap {
+  if (muscles.length === 0) return {}
+  const acc: Partial<Record<Stat, number>> = {}
+  const add = (s: Stat, w: number) => { acc[s] = (acc[s] ?? 0) + w }
+  for (const m of muscles) {
+    if (['QUADRICEPS', 'POSTERIORES', 'GLUTEOS', 'PANTURRILHAS'].includes(m)) { add('FORCA', 0.6); add('AGILIDADE', 0.4) }
+    else if (['ABDOMEN', 'OBLIQUOS', 'LOMBAR'].includes(m)) { add('VITALIDADE', 0.6); add('AGILIDADE', 0.4) }
+    else add('FORCA', 1)
+  }
+  const total = Object.values(acc).reduce((a, b) => a + (b ?? 0), 0)
+  const out: StatMap = {}
+  for (const [k, v] of Object.entries(acc) as [Stat, number][]) { const r = roundHalfEven(v / total * 10) * 10; if (r > 0) out[k] = r }
+  const sum = Object.values(out).reduce((a, b) => a + (b ?? 0), 0)
+  const top = (Object.entries(out) as [Stat, number][]).sort((a, b) => b[1] - a[1])[0]
+  if (top) out[top[0]] = top[1] + (100 - sum)
+  return out
 }
 
 // ------------------------------------------------------------ loja e vida
@@ -646,7 +752,8 @@ export function logPlan(plan: WorkoutPlan, minutes: number, done: string[], note
   act('treino', d0 => {
     const w = {
       id: nextId(), date: today(), type: 'OUTRO' as const, minutes, notes: notes.trim(),
-      planName: plan.name, place: plan.place, statSplit: plan.statSplit, exercisesDone: done
+      planName: plan.name, place: plan.place, statSplit: plan.statSplit, exercisesDone: done,
+      muscles: [...new Set(plan.exercises.filter(e => done.length === 0 || done.includes(e.name)).flatMap(e => e.muscles))]
     }
     return gainXpSplit({ ...d0, workouts: [w, ...d0.workouts] }, workoutXp(minutes), plan.statSplit, `Treino: ${plan.name} (${minutes} min)`)
   })
@@ -714,6 +821,10 @@ export function migrate(d0: GameData): GameData {
     const ach = { ...d.achievements }
     delete ach.despertar
     d = { ...d, player: p, achievements: ach, fixVersion: 1 }
+  }
+  if (d.fixVersion < 2) {
+    // Água passa de copos para ml (copo de 250 ml).
+    d = { ...d, waterMl: d.waterDate === today() ? d.waterCups * 250 : 0, waterGoalMl: clamp(d.waterGoal * 250, 500, 6000), fixVersion: 2 }
   }
   if (d.financeVersion < 1) {
     type Old = { id: number; date: string; amount: number; category?: string; description?: string; essential?: boolean; name?: string; total?: number; paid?: number }

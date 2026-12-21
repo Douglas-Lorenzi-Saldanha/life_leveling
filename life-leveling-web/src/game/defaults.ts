@@ -1,5 +1,5 @@
 import type {
-  BadHabit, Bill, CleanTask, DietProfile, DungeonStep, Exam, Fast, GameData, Goal, Item, LiftRecord, Meal,
+  Exercise, BadHabit, Bill, CleanTask, DietProfile, DungeonStep, Exam, Fast, GameData, Goal, Item, LiftRecord, Meal,
   Player, Quest, Reward, SavedFood, Settings, StudySession, TimerState, Transaction, Wallet, Workout, WorkoutPlan
 } from './models'
 import { STATS } from './models'
@@ -75,7 +75,7 @@ export const defaultBadHabits = (): BadHabit[] => [
   { id: 4, name: 'Fiquei mais de 1h rolando o feed', damage: 10 }
 ]
 
-const ex = (name: string, sets: number, reps: string) => ({ name, sets, reps, weightKg: 0 })
+const ex = (name: string, sets: number, reps: string) => ({ name, sets, reps, weightKg: 0, muscles: [] as Exercise['muscles'] })
 
 export const defaultPlans = (): WorkoutPlan[] => [
   {
@@ -117,7 +117,7 @@ export const defaultPlayer = (): Player => ({
 export const defaultSettings = (): Settings => ({
   reminderEnabled: true, reminderHour: 19, reminderMinute: 30, monthlyNonEssentialLimit: 0,
   theme: 'SISTEMA', soundEnabled: true, avatarVersion: 0, onboarded: false, sfxVolume: 0.8,
-  careerTheme: true, lastSplashDate: '', bankReading: true, budgets: {}, hideMoney: false
+  careerTheme: true, lastSplashDate: '', bankReading: true, budgets: {}, hideMoney: false, statDecay: true, cupMl: 250
 })
 
 export const defaultTimer = (): TimerState => ({
@@ -171,7 +171,7 @@ export function newGameData(over: Partial<GameData> = {}): GameData {
     dailyClears: [],
     achievements: {},
     equippedTitle: '',
-    fixVersion: 1,
+    fixVersion: 2,
     crystals: 0,
     rewards: defaultRewards(),
     streakShields: 0,
@@ -182,6 +182,10 @@ export function newGameData(over: Partial<GameData> = {}): GameData {
     archivedTx: 0,
     archivedMeals: 0,
     goals: [],
+    statLastXp: {},
+    statDecayedThrough: {},
+    waterMl: 0,
+    waterGoalMl: 2000,
     ...over
   }
 }
@@ -214,7 +218,7 @@ const list = <T extends object>(raw: unknown, make: (r: unknown) => T): T[] =>
 const questD: Quest = { ...q(0, '', 'DISCIPLINA', 'E', false) }
 const goalD: Goal = { id: 0, title: '', stat: 'DISCIPLINA', target: 1, unit: '', current: 0, deadline: null, milestones: 0, doneOn: null }
 const cleanD: CleanTask = { id: 0, room: '', title: '', everyDays: 1, lastDone: null }
-const workoutD: Workout = { id: 0, date: '', type: 'OUTRO', minutes: 0, notes: '', planName: '', place: null, statSplit: {}, exercisesDone: [] }
+const workoutD: Workout = { id: 0, date: '', type: 'OUTRO', minutes: 0, notes: '', planName: '', place: null, statSplit: {}, exercisesDone: [], muscles: [] }
 const liftD: LiftRecord = { id: 0, date: '', exercise: '', weightKg: 0, reps: 0 }
 const walletD: Wallet = { id: 0, name: '', kind: 'BANCO', balance: 0, parentId: null }
 export const txD: Transaction = {
@@ -263,7 +267,7 @@ export function normalize(raw: unknown): GameData {
   d.items = list(raw.items, r => fill(itemD, r))
   if ('plans' in raw) d.plans = list(raw.plans, r => {
     const p = fill(planD, r)
-    p.exercises = list((r as unknown as Obj).exercises, e => fill({ name: '', sets: 3, reps: '10', weightKg: 0 }, e))
+    p.exercises = list((r as unknown as Obj).exercises, e => fill({ name: '', sets: 3, reps: '10', weightKg: 0, muscles: [] as Exercise['muscles'] }, e))
     return p
   })
   if ('rewards' in raw) d.rewards = list(raw.rewards, r => fill({ id: 0, name: '', cost: 1, glyph: '🎁' }, r))
@@ -271,6 +275,8 @@ export function normalize(raw: unknown): GameData {
   d.weights = list(raw.weights, r => fill({ date: '', kg: 0 }, r))
   d.log = list(raw.log, r => fill({ date: '', text: '' }, r))
   d.pendingTx = list(raw.pendingTx, r => fill({ id: 0, at: 0, amount: 0, income: false, merchant: '', source: '' }, r))
+  d.statLastXp = isObj(raw.statLastXp) ? raw.statLastXp as GameData['statLastXp'] : {}
+  d.statDecayedThrough = isObj(raw.statDecayedThrough) ? raw.statDecayedThrough as GameData['statDecayedThrough'] : {}
   d.xpByDate = isObj(raw.xpByDate) ? raw.xpByDate as Record<string, number> : {}
   d.achievements = isObj(raw.achievements) ? raw.achievements as Record<string, string> : {}
   d.subjects = Array.isArray(raw.subjects) ? raw.subjects.filter(s => typeof s === 'string') : base.subjects

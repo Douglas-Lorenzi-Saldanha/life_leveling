@@ -477,12 +477,12 @@ class GameFlowTest {
 
     @Test
     fun metaDeAguaDaXpSoUmaVezPorDia() {
-        start(base().copy(waterGoal = 2))
+        start(base().copy(waterGoalMl = 500))
         Game.addWater(1)
         Game.addWater(1)
         Game.addWater(1)
         assertEquals(15, d.player.totalXp)
-        assertEquals(3, Game.waterToday())
+        assertEquals(750, Game.waterToday())
     }
 
     @Test

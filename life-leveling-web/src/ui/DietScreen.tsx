@@ -56,14 +56,9 @@ export function DietScreen() {
         <Btn full onClick={() => setMeal(true)}>+ Refeição</Btn>
       </Panel>
 
-      <Panel title="ÁGUA" right={`${water}/${d.waterGoal} copos`}>
-        <Bar value={water / d.waterGoal} color="var(--blue)" />
-        <div class="row">
-          <Btn color="var(--muted)" onClick={() => D.addWater(-1)}>−</Btn>
-          <div class="grow"><Btn full solid onClick={() => D.addWater(1)}>💧 +1 copo</Btn></div>
-        </div>
-        <Stepper label="Meta diária" value={d.waterGoal} unit="copos" min={1} max={20} onChange={D.setWaterGoal} />
-      </Panel>
+      <WaterPanel />
+
+      <BmiPanel />
 
       <FastPanel />
 
@@ -359,5 +354,71 @@ function ProfileDialog(p: { onClose: () => void }) {
       <div class="col">{(Object.keys(ACTIVITY_INFO) as ActivityLevel[]).map(a => <Chip label={ACTIVITY_INFO[a].label} on={activity === a} onClick={() => setActivity(a)} />)}</div>
       <Hint>A meta usa a fórmula de Mifflin-St Jeor e nunca fica abaixo da sua taxa metabólica basal (nem de 1500 kcal para homens / 1200 para mulheres).</Hint>
     </Dialog>
+  )
+}
+
+function WaterPanel() {
+  const d = useGame()
+  const [custom, setCustom] = useState(false)
+  const [ml, setMl] = useState('')
+  const water = D.waterToday(d)
+  const cup = d.settings.cupMl
+  return (
+    <Panel title="ÁGUA" accent={water >= d.waterGoalMl ? 'var(--green)' : undefined}>
+      <div class="row">
+        <div class="grow">
+          <div class="bold" style={{ fontSize: '18px' }}>💧 {D.fmtMl(water)} / {D.fmtMl(d.waterGoalMl)}</div>
+          <div class="muted small">≈ {Math.floor(water / cup)} de {Math.ceil(d.waterGoalMl / cup)} copos de {cup} ml</div>
+        </div>
+        <Btn sm color="var(--muted)" disabled={water <= 0} onClick={() => D.addWaterMl(-cup)}>−</Btn>
+      </div>
+      <Bar value={water / d.waterGoalMl} color="var(--blue)" />
+      <div class="row">
+        <div class="grow"><Btn full onClick={() => D.addWaterMl(cup)}>+1 copo</Btn></div>
+        <div class="grow"><Btn full onClick={() => D.addWaterMl(500)}>+500 ml</Btn></div>
+        <div class="grow"><Btn full color="var(--muted)" onClick={() => setCustom(true)}>+ ml</Btn></div>
+      </div>
+      <Stepper label="Meta diária" value={d.waterGoalMl} unit="ml" min={500} max={6000} step={250} onChange={D.setWaterGoalMl} />
+      <Stepper label="Tamanho do copo" value={cup} unit="ml" min={100} max={1000} step={50} onChange={D.setCupMl} />
+      <Hint>Bater a meta do dia: +15 XP. Referência comum: cerca de 35 ml por kg de peso por dia.</Hint>
+      {custom && (
+        <Dialog title="Quanto você bebeu?" onClose={() => setCustom(false)}
+          actions={<><Btn color="var(--muted)" onClick={() => setCustom(false)}>Cancelar</Btn><Btn solid disabled={!(Number(ml) > 0)} onClick={() => { D.addWaterMl(Number(ml)); setMl(''); setCustom(false) }}>Somar</Btn></>}>
+          <Field label="ml" value={ml} inputMode="numeric" onInput={v => setMl(v.replace(/\D/g, '').substring(0, 4))} autoFocus />
+        </Dialog>
+      )}
+    </Panel>
+  )
+}
+
+/** IMC com a faixa da OMS, régua colorida e alerta quando fora do adequado. */
+function BmiPanel() {
+  const d = useGame()
+  const v = D.bmi(d)
+  if (v === null) return <Panel title="IMC"><Hint>Registre a altura (perfil da dieta) e um peso para o Sistema calcular seu IMC.</Hint></Panel>
+  const cls = D.bmiClass(v)
+  const color = cls === 'ADEQUADO' ? 'var(--green)' : cls === 'ABAIXO' || cls === 'SOBREPESO' ? 'var(--orange)' : 'var(--red)'
+  const lo = 15, hi = 42
+  const bands: [number, number, string][] = [[15, 18.5, 'var(--orange)'], [18.5, 25, 'var(--green)'], [25, 30, 'var(--orange)'], [30, 42, 'var(--red)']]
+  const pos = (x: number) => `${((Math.min(hi, Math.max(lo, x)) - lo) / (hi - lo)) * 100}%`
+  const range = D.healthyWeightRange(d.dietProfile.heightCm)
+  const info = D.BMI_INFO[cls]
+  return (
+    <Panel title="IMC" accent={color}>
+      <div class="row" style={{ alignItems: 'baseline' }}>
+        <span class="big" style={{ color }}>{v.toFixed(1).replace('.', ',')}</span>
+        <span class="bold" style={{ color }}>{info.label.toUpperCase()}</span>
+      </div>
+      <div style={{ position: 'relative', height: '14px', margin: '8px 0 2px', display: 'flex', gap: '2px' }}>
+        {bands.map(([a, b, c]) => <div style={{ flex: `${b - a}`, background: c, opacity: 0.55, borderRadius: '2px' }} />)}
+        <div style={{ position: 'absolute', left: pos(v), top: '-4px', width: '4px', height: '22px', background: 'var(--text)', transform: 'translateX(-2px)', borderRadius: '2px', boxShadow: '0 0 6px var(--text)' }} />
+      </div>
+      <div class="row tiny muted" style={{ position: 'relative', height: '14px' }}>
+        {[18.5, 25, 30, 35, 40].map(x => <span style={{ position: 'absolute', left: pos(x), transform: 'translateX(-50%)' }}>{String(x).replace('.', ',')}</span>)}
+      </div>
+      {range && <div class="small">Peso adequado para {d.dietProfile.heightCm} cm: {G.fmtKg(Math.round(range[0] * 10) / 10)} a {G.fmtKg(Math.round(range[1] * 10) / 10)}</div>}
+      {info.alert && <div class="small" style={{ color, marginTop: '6px' }}>⚠ {info.alert}</div>}
+      <Hint>O IMC é uma referência geral: não separa músculo de gordura. Quem treina pesado pode ter IMC alto com saúde.</Hint>
+    </Panel>
   )
 }

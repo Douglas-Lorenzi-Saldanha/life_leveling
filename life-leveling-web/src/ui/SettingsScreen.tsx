@@ -54,6 +54,10 @@ export function SettingsScreen() {
         )}
       </Panel>
 
+      <Panel title="REGRAS DO JOGO">
+        <SwitchRow title="Atributos enfraquecem sem uso" subtitle={`Depois de ${G.DECAY_GRACE_DAYS} dias sem ganhar XP num atributo, ele perde ${G.DECAY_PER_DAY} XP por dia (nunca abaixo de 1). Parou de treinar, enfraquece.`} on={st.statDecay} onChange={G.setStatDecay} />
+      </Panel>
+
       <Panel title="SONS">
         <SwitchRow title="Efeitos sonoros" on={st.soundEnabled} onChange={G.setSound} />
         <div class="row small"><span class="grow">Volume</span><span>{Math.round(st.sfxVolume * 100)}%</span></div>

@@ -84,6 +84,10 @@ export interface Settings {
   budgets: Partial<Record<ExpenseCategory, number>>
   /** Esconde os valores em dinheiro na tela (para mostrar o app a outras pessoas). */
   hideMoney: boolean
+  /** Atributos enfraquecem quando ficam muito tempo sem uso. */
+  statDecay: boolean
+  /** Tamanho do copo de água, em ml. */
+  cupMl: number
 }
 
 export interface PendingTx { id: number; at: number; amount: number; income: boolean; merchant: string; source: string }
@@ -102,11 +106,19 @@ export const PLACE_INFO: Record<TrainPlace, { label: string; glyph: string }> = 
   RUA: { label: 'Rua / ar livre', glyph: '🏃' }
 }
 
-export interface Exercise { name: string; sets: number; reps: string; weightKg: number }
+export type Muscle = 'PEITO' | 'OMBROS' | 'BICEPS' | 'TRICEPS' | 'ANTEBRACO' | 'ABDOMEN' | 'OBLIQUOS' | 'COSTAS' | 'TRAPEZIO' | 'LOMBAR' | 'GLUTEOS' | 'QUADRICEPS' | 'POSTERIORES' | 'PANTURRILHAS'
+export const MUSCLES: Muscle[] = ['PEITO', 'OMBROS', 'BICEPS', 'TRICEPS', 'ANTEBRACO', 'ABDOMEN', 'OBLIQUOS', 'COSTAS', 'TRAPEZIO', 'LOMBAR', 'GLUTEOS', 'QUADRICEPS', 'POSTERIORES', 'PANTURRILHAS']
+export const MUSCLE_LABEL: Record<Muscle, string> = {
+  PEITO: 'Peito', OMBROS: 'Ombros', BICEPS: 'Bíceps', TRICEPS: 'Tríceps', ANTEBRACO: 'Antebraço', ABDOMEN: 'Abdômen',
+  OBLIQUOS: 'Oblíquos', COSTAS: 'Costas', TRAPEZIO: 'Trapézio', LOMBAR: 'Lombar', GLUTEOS: 'Glúteos',
+  QUADRICEPS: 'Quadríceps', POSTERIORES: 'Posteriores da coxa', PANTURRILHAS: 'Panturrilhas'
+}
+
+export interface Exercise { name: string; sets: number; reps: string; weightKg: number; muscles: Muscle[] }
 export interface WorkoutPlan { id: number; name: string; place: TrainPlace; exercises: Exercise[]; statSplit: StatMap; notes: string }
 export interface Workout {
   id: number; date: string; type: WorkoutType; minutes: number; notes: string
-  planName: string; place: TrainPlace | null; statSplit: StatMap; exercisesDone: string[]
+  planName: string; place: TrainPlace | null; statSplit: StatMap; exercisesDone: string[]; muscles: Muscle[]
 }
 export interface LiftRecord { id: number; date: string; exercise: string; weightKg: number; reps: number }
 export const oneRepMax = (l: LiftRecord) => (l.reps <= 1 ? l.weightKg : l.weightKg * (1 + l.reps / 30))
@@ -250,6 +262,13 @@ export interface GameData {
   archivedTx: number
   archivedMeals: number
   goals: Goal[]
+  /** Último dia em que cada atributo ganhou XP. */
+  statLastXp: Partial<Record<Stat, string>>
+  /** Até que dia o enfraquecimento já foi aplicado, por atributo. */
+  statDecayedThrough: Partial<Record<Stat, string>>
+  /** Água de hoje em ml (substitui os copos). */
+  waterMl: number
+  waterGoalMl: number
 }
 
 export interface Archive { transactions: Transaction[]; meals: Meal[] }

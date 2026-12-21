@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks'
 import * as G from '../game/game'
 import type { CleanTask, Stat } from '../game/models'
 import { ROOMS } from '../game/defaults'
+import { CLEAN_TEMPLATES } from '../game/templates'
 import { Bar, Btn, Chip, Chips, Confirm, Dialog, Field, Hint, Panel, Stepper, SwitchRow, TaskRow, useGame } from './components'
 
 export function CleaningScreen(p: { openTimer: () => void }) {
@@ -97,10 +98,13 @@ function NewCleanDialog(p: { onClose: () => void }) {
   const [custom, setCustom] = useState('')
   const [title, setTitle] = useState('')
   const [every, setEvery] = useState(7)
+  const [templates, setTemplates] = useState(false)
   const r = custom.trim() || room
+  if (templates) return <CleanTemplates onClose={p.onClose} />
   return (
     <Dialog title="Nova tarefa" onClose={p.onClose}
       actions={<><Btn color="var(--muted)" onClick={p.onClose}>Cancelar</Btn><Btn solid disabled={!title.trim()} onClick={() => { G.addCleanTask(r, title, every); p.onClose() }}>Criar</Btn></>}>
+      <Btn full color="var(--gold)" onClick={() => setTemplates(true)}>📦 Modelos prontos</Btn>
       <Field label="Tarefa (ex.: limpar o espelho)" value={title} onInput={setTitle} />
       <div class="muted small">Cômodo</div>
       <Chips>{ROOMS.map(x => <Chip label={x} on={!custom.trim() && room === x} onClick={() => { setRoom(x); setCustom('') }} />)}</Chips>
@@ -159,5 +163,25 @@ export function TimerScreen() {
         <p class="small">3. A cada 3 blocos, faça uma pausa maior de 20 minutos.</p>
       </Panel>
     </div>
+  )
+}
+
+/** Biblioteca de tarefas de casa prontas, por cômodo. */
+function CleanTemplates(p: { onClose: () => void }) {
+  const d = useGame()
+  const [cat, setCat] = useState(0)
+  const existing = new Set(d.cleanTasks.map(t => `${t.room}|${t.title.toLowerCase()}`))
+  return (
+    <Dialog title="Modelos de tarefa" color="var(--gold)" onClose={p.onClose} actions={<Btn solid onClick={p.onClose}>Pronto</Btn>}>
+      <Chips>{CLEAN_TEMPLATES.map((c, i) => <Chip label={`${c.icon} ${c.name}`} on={cat === i} color="var(--gold)" onClick={() => setCat(i)} />)}</Chips>
+      {CLEAN_TEMPLATES[cat].items.map(t => (
+        <div class="task">
+          <div class="grow"><div>{t.title}</div><div class="muted tiny">{t.everyDays === 1 ? 'todo dia' : `a cada ${t.everyDays} dias`}</div></div>
+          {existing.has(`${t.room}|${t.title.toLowerCase()}`) ? <span class="green small">✓ já tem</span>
+            : <Btn sm color="var(--gold)" onClick={() => { G.addCleanTask(t.room, t.title, t.everyDays); G.notify(`Tarefa adicionada: ${t.title}`) }}>+</Btn>}
+        </div>
+      ))}
+      <Hint>A frequência é uma sugestão.</Hint>
+    </Dialog>
   )
 }

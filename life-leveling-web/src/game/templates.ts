@@ -87,3 +87,16 @@ export const GOAL_TEMPLATES: Category<GoalTemplate>[] = [
     { title: "Publicar 20 vídeos", stat: "INTELIGENCIA", target: 20, unit: "vídeos" }
   ] }
 ]
+
+export interface CleanTemplate { room: string; title: string; everyDays: number }
+const c = (room: string, title: string, everyDays: number): CleanTemplate => ({ room, title, everyDays })
+
+/** Tarefas de casa prontas, por cômodo, com a frequência sugerida (iguais às do Android). */
+export const CLEAN_TEMPLATES: Category<CleanTemplate>[] = [
+  { name: 'Cozinha', icon: '🍳', items: [c('Cozinha', 'Lavar a louça', 1), c('Cozinha', 'Limpar pia e bancada', 1), c('Cozinha', 'Tirar o lixo', 2), c('Cozinha', 'Limpar o fogão', 7), c('Cozinha', 'Limpar o micro-ondas', 7), c('Cozinha', 'Passar pano no chão da cozinha', 7), c('Cozinha', 'Limpar a geladeira (jogar fora o vencido)', 30), c('Cozinha', 'Limpar o forno', 30), c('Cozinha', 'Organizar os armários', 30)] },
+  { name: 'Banheiro', icon: '🚿', items: [c('Banheiro', 'Limpar vaso, pia e box', 7), c('Banheiro', 'Trocar a toalha', 7), c('Banheiro', 'Tirar o lixo do banheiro', 3), c('Banheiro', 'Limpar o espelho', 7), c('Banheiro', 'Lavar o tapete do banheiro', 14), c('Banheiro', 'Limpar os azulejos e o rejunte', 30)] },
+  { name: 'Quarto', icon: '🛏', items: [c('Quarto', 'Arrumar a cama', 1), c('Quarto', 'Guardar roupas', 3), c('Quarto', 'Trocar a roupa de cama', 14), c('Quarto', 'Tirar o pó dos móveis do quarto', 7), c('Quarto', 'Limpar embaixo da cama', 30), c('Quarto', 'Organizar o guarda-roupa', 30)] },
+  { name: 'Sala', icon: '🛋', items: [c('Sala', 'Recolher objetos fora do lugar', 2), c('Sala', 'Tirar o pó dos móveis', 7), c('Sala', 'Aspirar o sofá', 14), c('Sala', 'Organizar a mesa do computador', 7), c('Sala', 'Limpar tela e controles', 14)] },
+  { name: 'Área de serviço', icon: '🧺', items: [c('Área de serviço', 'Lavar uma máquina de roupa', 4), c('Área de serviço', 'Estender e recolher a roupa', 4), c('Área de serviço', 'Dobrar e guardar a roupa limpa', 4), c('Área de serviço', 'Varrer e passar pano no chão da casa', 7), c('Área de serviço', 'Limpar a máquina de lavar', 30)] },
+  { name: 'Casa toda', icon: '🏠', items: [c('Casa toda', 'Limpar as janelas', 30), c('Casa toda', 'Limpar as portas e maçanetas', 30), c('Casa toda', 'Trocar o filtro / limpar o ventilador', 30), c('Casa toda', 'Revisar a validade da despensa', 14), c('Casa toda', 'Lavar a moto', 14)] }
+]

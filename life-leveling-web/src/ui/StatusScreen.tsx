@@ -97,9 +97,16 @@ export function StatusScreen(p: { goTo: (tab: string) => void; open: (m: string)
           <div style={{ margin: '6px 0' }}>
             <div class="row small"><span class="grow"><b>{STAT_INFO[s].label}</b> <span class="muted">· {STAT_INFO[s].description}</span></span><b>{pl.stats[s] ?? 1}</b></div>
             <Bar value={(pl.statXp[s] ?? 0) / 100} height={5} color="var(--purple)" />
+            {(() => {
+              const idle = G.daysWithoutXp(s, d)
+              if (!d.settings.statDecay || idle === null || idle < 4) return null
+              return idle < G.DECAY_GRACE_DAYS
+                ? <div class="orange tiny">⚠ {idle} dias sem uso: começa a enfraquecer em {G.DECAY_GRACE_DAYS - idle} dia(s)</div>
+                : <div class="red tiny">▼ Enfraquecendo: {idle} dias sem uso (-{G.DECAY_PER_DAY} XP por dia)</div>
+            })()}
           </div>
         ))}
-        <div class="hint">Os atributos sobem com o que você faz: cada 100 XP num atributo vira +1.</div>
+        <div class="hint">Os atributos sobem com o que você faz: cada 100 XP num atributo vira +1.{d.settings.statDecay ? ` Sem uso por ${G.DECAY_GRACE_DAYS} dias, o atributo começa a enfraquecer.` : ''}</div>
       </Panel>
 
       <Heatmap />

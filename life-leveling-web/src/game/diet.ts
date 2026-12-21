@@ -12,6 +12,9 @@ export function logWeight(kg: number) {
     const t = today()
     const first = !d0.weights.some(w => w.date === t)
     const d = { ...d0, weights: [...d0.weights.filter(w => w.date !== t), { date: t, kg }].sort((a, b) => a.date.localeCompare(b.date)) }
+    const bb = bmi(d0), ba = bmi(d)
+    const before = bb === null ? null : bmiClass(bb), after = ba === null ? null : bmiClass(ba)
+    if (after && after !== before) notify(after === 'ADEQUADO' ? '[SISTEMA] Seu IMC entrou na faixa de peso adequado! 🎯' : `[SISTEMA] IMC: ${BMI_INFO[after].label}. Veja o painel IMC na Dieta.`)
     return first ? gainXp(d, 10, 'VITALIDADE', `Pesagem registrada: ${fmtKg(kg)}`) : addLog(d, `Pesagem corrigida: ${fmtKg(kg)}`)
   })
 }
@@ -20,21 +23,62 @@ export const setWeightGoal = (kg: number) => update(d => ({ ...d, weightGoal: Ma
 
 // ------------------------------------------------------------------- água
 
-export const waterToday = (d: GameData = S.data) => (d.waterDate === today() ? d.waterCups : 0)
+export const waterToday = (d: GameData = S.data) => (d.waterDate === today() ? d.waterMl : 0)
 
-export function addWater(delta: number) {
+/** Soma água em ml (negativo corrige). Bater a meta do dia dá XP uma vez. */
+export function addWaterMl(delta: number) {
   update(d0 => {
     const t = today()
-    const cups = clamp((d0.waterDate === t ? d0.waterCups : 0) + delta, 0, 30)
-    let d = { ...d0, waterDate: t, waterCups: cups }
-    if (cups >= d.waterGoal && d.waterRewardDate !== t) {
+    const ml = clamp((d0.waterDate === t ? d0.waterMl : 0) + delta, 0, 10_000)
+    let d = { ...d0, waterDate: t, waterMl: ml, waterCups: Math.floor(ml / Math.max(1, d0.settings.cupMl)) }
+    if (ml >= d.waterGoalMl && d.waterRewardDate !== t) {
       d = gainXp({ ...d, waterRewardDate: t }, 15, 'VITALIDADE', 'Meta de água do dia')
     } else if (delta > 0) hooks.play('check', 0.6)
     return d
   })
 }
 
-export const setWaterGoal = (goal: number) => update(d => ({ ...d, waterGoal: clamp(goal, 1, 20) }))
+/** Copos inteiros (tamanho do copo nas configurações). */
+export const addWater = (cups: number) => addWaterMl(cups * S.data.settings.cupMl)
+
+export const setWaterGoalMl = (ml: number) => update(d => ({ ...d, waterGoalMl: clamp(ml, 500, 6000) }))
+export const setCupMl = (ml: number) => update(d => ({ ...d, settings: { ...d.settings, cupMl: clamp(ml, 50, 1000) } }))
+
+/** 750 ml / 1,5 L */
+export const fmtMl = (ml: number) => (ml >= 1000 ? `${(ml / 1000).toFixed(1).replace('.', ',').replace(',0', '')} L` : `${ml} ml`)
+
+// ------------------------------------------------------------------- IMC
+
+export type BmiClass = 'ABAIXO' | 'ADEQUADO' | 'SOBREPESO' | 'OBESIDADE_1' | 'OBESIDADE_2' | 'OBESIDADE_3'
+export const BMI_INFO: Record<BmiClass, { label: string; alert: string | null }> = {
+  ABAIXO: { label: 'Abaixo do peso', alert: 'Seu IMC está abaixo do adequado. Vale conversar com um médico ou nutricionista para ganhar peso com saúde.' },
+  ADEQUADO: { label: 'Peso adequado', alert: null },
+  SOBREPESO: { label: 'Sobrepeso', alert: 'Seu IMC indica sobrepeso. Pequenas mudanças constantes (comida de verdade, água, treino) fazem diferença.' },
+  OBESIDADE_1: { label: 'Obesidade grau I', alert: 'Seu IMC indica obesidade grau I. O acompanhamento de um médico ou nutricionista ajuda muito.' },
+  OBESIDADE_2: { label: 'Obesidade grau II', alert: 'Seu IMC indica obesidade grau II. Procure acompanhamento médico para emagrecer com segurança.' },
+  OBESIDADE_3: { label: 'Obesidade grau III', alert: 'Seu IMC indica obesidade grau III. Procure acompanhamento médico: é a forma mais segura de mudar esse quadro.' }
+}
+
+export function bmi(d: GameData = S.data): number | null {
+  const kg = d.weights[d.weights.length - 1]?.kg
+  const h = d.dietProfile.heightCm / 100
+  return kg === undefined || h < 1 ? null : kg / (h * h)
+}
+
+/** Faixas da Organização Mundial da Saúde para adultos. */
+export function bmiClass(v: number): BmiClass {
+  if (v < 18.5) return 'ABAIXO'
+  if (v < 25) return 'ADEQUADO'
+  if (v < 30) return 'SOBREPESO'
+  if (v < 35) return 'OBESIDADE_1'
+  if (v < 40) return 'OBESIDADE_2'
+  return 'OBESIDADE_3'
+}
+
+export function healthyWeightRange(heightCm: number = S.data.dietProfile.heightCm): [number, number] | null {
+  const h = heightCm / 100
+  return h < 1 ? null : [18.5 * h * h, 24.9 * h * h]
+}
 
 // --------------------------------------------------------------- calorias
 

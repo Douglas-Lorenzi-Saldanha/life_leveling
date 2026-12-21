@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'preact/hooks'
 import * as G from '../game/game'
-import type { Exercise, Stat, WorkoutPlan } from '../game/models'
-import { PLACE_INFO, STATS, STAT_INFO, TRAIN_PLACES, oneRepMax } from '../game/models'
+import type { Exercise, Muscle, Stat, WorkoutPlan } from '../game/models'
+import { MUSCLE_LABEL, PLACE_INFO, STATS, STAT_INFO, TRAIN_PLACES, oneRepMax } from '../game/models'
+import { BodyMap, MusclePicker } from './BodyMap'
+import { addDays, daysBetween, todayIso } from '../game/dates'
 import { EXERCISE_SUGGESTIONS } from '../game/defaults'
 import { dayLabel, parseIso } from '../game/dates'
 import { Btn, Chip, Chips, Confirm, Dialog, Field, Hint, LineChart, Panel, Stepper, TaskRow, useGame } from './components'
@@ -33,6 +35,8 @@ export function TrainingScreen() {
         <Btn full onClick={() => setEditing({ id: 0, name: '', place: 'ACADEMIA', exercises: [], statSplit: { FORCA: 100 }, notes: '' })}>+ Montar treino</Btn>
         <Hint>XP do treino: metade dos minutos (10 a 60), dividido entre os atributos do plano.</Hint>
       </Panel>
+
+      <MuscleMapPanel />
 
       <Panel title="RECORDES DE CARGA">
         {exercises.length === 0 && <Hint>Registre uma série (exercício, peso e repetições) para acompanhar sua força.</Hint>}
@@ -115,6 +119,9 @@ function PlanEditor(p: { plan: WorkoutPlan; onClose: () => void }) {
   const [exName, setExName] = useState('')
   const [sets, setSets] = useState(3)
   const [reps, setReps] = useState('10')
+  const [exMuscles, setExMuscles] = useState<Muscle[]>([])
+  const [pickNew, setPickNew] = useState(false)
+  const [pickIndex, setPickIndex] = useState<number | null>(null)
   const [del, setDel] = useState(false)
   const isNew = p.plan.id === 0
   const total = STATS.reduce((a, s) => a + (split[s] ?? 0), 0)
@@ -127,7 +134,10 @@ function PlanEditor(p: { plan: WorkoutPlan; onClose: () => void }) {
       <div class="panel-title" style={{ marginTop: '10px' }}>EXERCÍCIOS</div>
       {exs.map((e, i) => (
         <div class="row small" style={{ margin: '4px 0' }}>
-          <span class="grow">{e.name} · {e.sets} x {e.reps}</span>
+          <div class="grow" onClick={() => setPickIndex(i)}>
+            <div>{e.name} · {e.sets} x {e.reps}</div>
+            {e.muscles.length ? <div class="purple tiny">{e.muscles.map(m => MUSCLE_LABEL[m]).join(', ')}</div> : <div class="orange tiny">Toque para marcar os músculos</div>}
+          </div>
           <button class="icon-btn" onClick={() => setExs(exs.filter((_, j) => j !== i))}>✕</button>
         </div>
       ))}
@@ -137,8 +147,11 @@ function PlanEditor(p: { plan: WorkoutPlan; onClose: () => void }) {
         <div class="grow"><Stepper label="Séries" value={sets} min={1} max={10} onChange={setSets} /></div>
       </div>
       <Field label="Repetições (ex.: 10, 8-12, 30 s)" value={reps} onInput={setReps} />
-      <Btn sm disabled={!exName.trim()} onClick={() => { setExs([...exs, { name: exName.trim(), sets, reps: reps.trim() || '10', weightKg: 0 }]); setExName('') }}>+ Adicionar exercício</Btn>
+      <Btn full sm color="var(--purple)" onClick={() => setPickNew(true)}>💪 {exMuscles.length ? exMuscles.map(m => MUSCLE_LABEL[m]).join(', ') : 'Escolher grupos musculares'}</Btn>
+      <div class="gap" />
+      <Btn sm disabled={!exName.trim()} onClick={() => { setExs([...exs, { name: exName.trim(), sets, reps: reps.trim() || '10', weightKg: 0, muscles: exMuscles }]); setExName(''); setExMuscles([]) }}>+ Adicionar exercício</Btn>
       <div class="panel-title" style={{ marginTop: '14px' }}>ATRIBUTOS QUE O TREINO DESENVOLVE</div>
+      {exs.some(e => e.muscles.length) && <Btn full sm color="var(--purple)" onClick={() => setSplit(G.splitForMuscles([...new Set(exs.flatMap(e => e.muscles))]))}>💪 Sugerir pelos músculos</Btn>}
       {STATS.map(s => (
         <div class="row small">
           <span style={{ width: '96px' }}>{STAT_INFO[s].label}</span>
@@ -149,6 +162,9 @@ function PlanEditor(p: { plan: WorkoutPlan; onClose: () => void }) {
       ))}
       {!isNew && <><div class="gap" /><Btn full color="var(--red)" onClick={() => setDel(true)}>Apagar treino</Btn></>}
       {del && <Confirm title="Apagar treino?" text={p.plan.name} danger okLabel="Apagar" onOk={() => { G.deletePlan(p.plan.id); p.onClose() }} onClose={() => setDel(false)} />}
+      {pickNew && <MusclePicker title={exName.trim() || 'Grupos musculares'} initial={exMuscles} onDone={setExMuscles} onClose={() => setPickNew(false)} />}
+      {pickIndex !== null && exs[pickIndex] && <MusclePicker title={exs[pickIndex].name} initial={exs[pickIndex].muscles}
+        onDone={m => setExs(exs.map((e, j) => (j === pickIndex ? { ...e, muscles: m } : e)))} onClose={() => setPickIndex(null)} />}
     </Dialog>
   )
 }
@@ -189,5 +205,28 @@ function LiftChartDialog(p: { exercise: string; onClose: () => void }) {
         <div class="row small"><span class="muted grow">{dayLabel(l.date)}</span><span>{G.fmtKg(l.weightKg)} x {l.reps}</span><button class="icon-btn" onClick={() => G.deleteLift(l.id)}>✕</button></div>
       ))}
     </Dialog>
+  )
+}
+
+/** Mapa muscular: o que foi treinado nos últimos 7 dias brilha; o esquecido aparece apagado. */
+function MuscleMapPanel() {
+  const d = useGame()
+  const act = G.muscleActivity(7, d)
+  const max = Math.max(1, ...Object.values(act).map(v => v ?? 0))
+  const intensity = Object.fromEntries(Object.entries(act).map(([m, v]) => [m, Math.min(1, 0.35 + 0.65 * (v ?? 0) / max)]))
+  const used = [...new Set(d.plans.flatMap(p => p.exercises.flatMap(e => e.muscles)))]
+  const t = todayIso()
+  const forgotten = used.map(m => { const last = G.lastTrained(m, d); return [m, last ? daysBetween(last, t) : null] as const })
+    .filter(([, days]) => days === null || days >= 10).sort((a, b) => (b[1] ?? 9999) - (a[1] ?? 9999))
+  return (
+    <Panel title="MAPA MUSCULAR" accent="var(--purple)">
+      {used.length === 0 && <Hint>Marque os grupos musculares dos exercícios (Meus treinos → ✎) para o mapa acender conforme você treina.</Hint>}
+      <BodyMap intensity={intensity} />
+      <div class="tiny muted">Últimos 7 dias: quanto mais treinado, mais brilha (azul → dourado).</div>
+      {forgotten.length > 0 && <>
+        <div class="orange small bold" style={{ marginTop: '6px' }}>ESQUECIDOS</div>
+        {forgotten.slice(0, 6).map(([m, days]) => <div class="small">• {MUSCLE_LABEL[m]}: {days === null ? 'ainda não treinado' : `${days} dias sem treinar`}</div>)}
+      </>}
+    </Panel>
   )
 }
