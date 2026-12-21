@@ -272,6 +272,7 @@ object Game {
                 if (ups > 0) notify("${stat.label} aumentou! +$ups")
             }
         }
+        val statLastXp = d.statLastXp + weights.keys.associateWith { today() }
 
         if (leveled && d.settings.careerTheme && careerTheme(p) != careerTheme(p.copy(level = level))) {
             val t = com.lorenziinfo.lifeleveling.ui.AppTheme.from(careerTheme(p.copy(level = level)))
@@ -293,6 +294,7 @@ object Game {
         val xpByDate = (d.xpByDate + (day to ((d.xpByDate[day] ?: 0) + amount))).filterKeys { it >= cutoff }
         return d.copy(
             xpByDate = xpByDate,
+            statLastXp = statLastXp,
             crystals = d.crystals + crystalsFor(amount),
             hp = (d.hp + maxOf(1, amount / 10)).coerceAtMost(MAX_HP),
             player = p.copy(
@@ -358,7 +360,116 @@ object Game {
                 }
             }
         }
+        d = applyStatDecay(d, now)
         return d.copy(lastDayChecked = t)
+    }
+
+    // -------------------------------------------- atributos enfraquecem sem uso
+
+    /** Dias de tolerância sem ganhar XP num atributo antes de ele começar a enfraquecer. */
+    const val DECAY_GRACE_DAYS = 7L
+    /** XP perdido por dia no atributo depois da tolerância (100 XP = 1 ponto). */
+    const val DECAY_PER_DAY = 5
+
+    /** Quantos dias o atributo está sem ganhar XP (null = ainda sem registro). */
+    fun daysWithoutXp(stat: Stat, d: GameData = data, now: LocalDate = LocalDate.now()): Long? =
+        d.statLastXp[stat]?.let { runCatching { ChronoUnit.DAYS.between(LocalDate.parse(it), now) }.getOrNull() }
+
+    /**
+     * Enfraquecimento: depois de 7 dias sem XP num atributo, ele perde 5 XP por dia.
+     * Nunca cai abaixo de 1. Treinar de novo zera a contagem.
+     */
+    internal fun applyStatDecay(d0: GameData, now: LocalDate): GameData {
+        val t = now.toString()
+        val lastMap = d0.statLastXp.toMutableMap()
+        val through = d0.statDecayedThrough.toMutableMap()
+        // Atributo sem registro começa a contar a partir de hoje (ninguém perde nada de surpresa).
+        Stat.entries.forEach { if (lastMap[it] == null) lastMap[it] = t }
+        if (!d0.settings.statDecay) {
+            Stat.entries.forEach { through[it] = t }
+            return d0.copy(statLastXp = lastMap, statDecayedThrough = through)
+        }
+        var stats = d0.player.stats
+        var statXp = d0.player.statXp
+        var d = d0
+        for (stat in Stat.entries) {
+            val last = runCatching { LocalDate.parse(lastMap[stat]) }.getOrNull() ?: continue
+            val graceEnd = last.plusDays(DECAY_GRACE_DAYS)
+            val prev = through[stat]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            val start = if (prev != null && prev.isAfter(graceEnd)) prev else graceEnd
+            val days = ChronoUnit.DAYS.between(start, now)
+            if (days <= 0) continue
+            var sx = (statXp[stat] ?: 0) - (days * DECAY_PER_DAY).toInt()
+            var sv = stats[stat] ?: 1
+            var lost = 0
+            while (sx < 0 && sv > 1) { sx += 100; sv--; lost++ }
+            if (sx < 0) sx = 0
+            statXp = statXp + (stat to sx)
+            stats = stats + (stat to sv)
+            through[stat] = t
+            val idle = ChronoUnit.DAYS.between(last, now)
+            if (lost > 0) {
+                notify("[SISTEMA] ${stat.label} enfraqueceu: -$lost (sem uso há $idle dias)")
+                d = addLog(d, "${stat.label} enfraqueceu -$lost por falta de uso ($idle dias)")
+            } else if (prev == null || !prev.isAfter(graceEnd)) {
+                notify("[SISTEMA] ${stat.label} está enfraquecendo: $idle dias sem uso.")
+            }
+        }
+        return d.copy(
+            player = d.player.copy(stats = stats, statXp = statXp),
+            statLastXp = lastMap,
+            statDecayedThrough = through
+        )
+    }
+
+    fun setStatDecay(on: Boolean) = update { d ->
+        // Ao ligar de novo, não cobra os dias em que estava desligado.
+        val t = today()
+        d.copy(settings = d.settings.copy(statDecay = on), statDecayedThrough = Stat.entries.associateWith { t })
+    }
+
+    // ------------------------------------------------- mapa muscular
+
+    /** Grupos musculares de um exercício pelo nome (procura nos planos). */
+    fun musclesOf(exercise: String, d: GameData = data): List<Muscle> =
+        d.plans.flatMap { it.exercises }.filter { it.name.equals(exercise, ignoreCase = true) }.flatMap { it.muscles }.distinct()
+
+    /** Quantas sessões trabalharam cada músculo nos últimos [days] dias (treinos + séries registradas). */
+    fun muscleActivity(days: Long = 7, d: GameData = data): Map<Muscle, Int> {
+        val cut = LocalDate.now().minusDays(days - 1).toString()
+        val counts = mutableMapOf<Muscle, Int>()
+        d.workouts.filter { it.date >= cut }.forEach { w -> w.muscles.forEach { counts[it] = (counts[it] ?: 0) + 1 } }
+        d.lifts.filter { it.date >= cut }.groupBy { it.date to it.exercise }.keys.forEach { (_, ex) ->
+            musclesOf(ex, d).forEach { counts[it] = (counts[it] ?: 0) + 1 }
+        }
+        return counts
+    }
+
+    /** Último dia em que o músculo foi treinado. */
+    fun lastTrained(m: Muscle, d: GameData = data): String? {
+        val fromWorkouts = d.workouts.filter { m in it.muscles }.maxOfOrNull { it.date }
+        val fromLifts = d.lifts.filter { m in musclesOf(it.exercise, d) }.maxOfOrNull { it.date }
+        return listOfNotNull(fromWorkouts, fromLifts).maxOrNull()
+    }
+
+    /** Sugere a divisão de XP entre atributos pelos músculos do treino. */
+    fun splitForMuscles(muscles: Collection<Muscle>): Map<Stat, Int> {
+        if (muscles.isEmpty()) return emptyMap()
+        val acc = mutableMapOf<Stat, Double>()
+        fun add(s: Stat, w: Double) { acc[s] = (acc[s] ?: 0.0) + w }
+        muscles.forEach { m ->
+            when (m) {
+                Muscle.QUADRICEPS, Muscle.POSTERIORES, Muscle.GLUTEOS, Muscle.PANTURRILHAS -> { add(Stat.FORCA, 0.6); add(Stat.AGILIDADE, 0.4) }
+                Muscle.ABDOMEN, Muscle.OBLIQUOS, Muscle.LOMBAR -> { add(Stat.VITALIDADE, 0.6); add(Stat.AGILIDADE, 0.4) }
+                else -> add(Stat.FORCA, 1.0)
+            }
+        }
+        val total = acc.values.sum()
+        val rounded = acc.mapValues { (kotlin.math.round(it.value / total * 10) * 10).toInt() }.filterValues { it > 0 }.toMutableMap()
+        // garante soma 100 ajustando o maior
+        val diff = 100 - rounded.values.sum()
+        rounded.maxByOrNull { it.value }?.let { rounded[it.key] = it.value + diff }
+        return rounded
     }
 
     // ------------------------------------------------------- loja e vida
@@ -724,7 +835,8 @@ object Game {
     fun logPlan(plan: WorkoutPlan, minutes: Int, done: List<String>, notes: String) = act("treino") { d0 ->
         val w = Workout(
             id = nextId(), date = today(), minutes = minutes, notes = notes.trim(),
-            planName = plan.name, place = plan.place, statSplit = plan.statSplit, exercisesDone = done
+            planName = plan.name, place = plan.place, statSplit = plan.statSplit, exercisesDone = done,
+            muscles = plan.exercises.filter { done.isEmpty() || it.name in done }.flatMap { it.muscles }.distinct()
         )
         val d = d0.copy(workouts = listOf(w) + d0.workouts)
         gainXpSplit(d, workoutXp(minutes), plan.statSplit, "Treino: ${plan.name} ($minutes min)")
@@ -806,6 +918,14 @@ object Game {
                 d = d.copy(xpByDate = byDate, log = d.log - gifts.toSet())
             }
             d = d.copy(player = p, achievements = d.achievements - "despertar", fixVersion = 1)
+        }
+        if (d.fixVersion < 2) {
+            // Água passa de copos para ml (copo de 250 ml).
+            d = d.copy(
+                waterMl = if (d.waterDate == today()) d.waterCups * 250 else 0,
+                waterGoalMl = (d.waterGoal * 250).coerceIn(500, 6000),
+                fixVersion = 2
+            )
         }
         if (d.financeVersion < 1) {
             // Gastos/entradas antigos viram transações do extrato.

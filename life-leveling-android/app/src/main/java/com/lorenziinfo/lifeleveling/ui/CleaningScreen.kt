@@ -1,5 +1,6 @@
 package com.lorenziinfo.lifeleveling.ui
 
+import com.lorenziinfo.lifeleveling.data.Templates
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -200,6 +201,11 @@ private fun NewCleanTaskDialog(onDismiss: () -> Unit) {
     var customRoom by remember { mutableStateOf("") }
     var title by remember { mutableStateOf("") }
     var every by remember { mutableStateOf(7) }
+    var templates by remember { mutableStateOf(false) }
+    if (templates) {
+        CleanTemplatesDialog(onDismiss = { templates = false; onDismiss() })
+        return
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -207,6 +213,8 @@ private fun NewCleanTaskDialog(onDismiss: () -> Unit) {
         title = { Text("Nova tarefa", color = Sys.Blue) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                SysButton("📦 Modelos prontos", Modifier.fillMaxWidth(), color = Sys.Gold) { templates = true }
+                Spacer(Modifier.height(10.dp))
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
@@ -240,5 +248,41 @@ private fun NewCleanTaskDialog(onDismiss: () -> Unit) {
             ) { Text("Criar", color = Sys.Blue) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar", color = Sys.Muted) } }
+    )
+}
+
+
+/** Biblioteca de tarefas de casa prontas, por cômodo. Toque em + para adicionar (dá para adicionar várias). */
+@Composable
+private fun CleanTemplatesDialog(onDismiss: () -> Unit) {
+    var cat by remember { mutableStateOf(0) }
+    val existing = Game.data.cleanTasks.map { it.room to it.title.lowercase() }.toSet()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Sys.PanelDark,
+        title = { Text("Modelos de tarefa", color = Sys.Gold) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                FlowChips {
+                    Templates.cleaning.forEachIndexed { i, c -> Chip("${c.icon} ${c.name}", cat == i, color = Sys.Gold) { cat = i } }
+                }
+                Spacer(Modifier.height(6.dp))
+                Templates.cleaning[cat].items.forEach { t ->
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text(t.title, color = Sys.Text, fontSize = 14.sp)
+                            Text(if (t.everyDays == 1) "todo dia" else "a cada ${t.everyDays} dias", color = Sys.Muted, fontSize = 11.sp)
+                        }
+                        if ((t.room to t.title.lowercase()) in existing) Text("✓ já tem", color = Sys.Green, fontSize = 12.sp)
+                        else SysButton("+", color = Sys.Gold) {
+                            Game.addCleanTask(t.room, t.title, t.everyDays)
+                            Game.notify("Tarefa adicionada: ${t.title}")
+                        }
+                    }
+                }
+                SectionHint("A frequência é uma sugestão: dá para mudar depois apagando e criando de novo.")
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Pronto", color = Sys.Blue) } }
     )
 }

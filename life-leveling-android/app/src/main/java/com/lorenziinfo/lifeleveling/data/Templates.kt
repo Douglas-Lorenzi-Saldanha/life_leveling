@@ -105,4 +105,58 @@ object Templates {
             GoalTemplate("Publicar 20 vídeos", Stat.INTELIGENCIA, 20.0, "vídeos")
         ))
     )
+
+    data class CleanTemplate(val room: String, val title: String, val everyDays: Int)
+
+    /** Tarefas de casa prontas, por cômodo, com a frequência sugerida. */
+    val cleaning: List<Category<CleanTemplate>> = listOf(
+        Category("Cozinha", "🍳", listOf(
+            CleanTemplate("Cozinha", "Lavar a louça", 1),
+            CleanTemplate("Cozinha", "Limpar pia e bancada", 1),
+            CleanTemplate("Cozinha", "Tirar o lixo", 2),
+            CleanTemplate("Cozinha", "Limpar o fogão", 7),
+            CleanTemplate("Cozinha", "Limpar o micro-ondas", 7),
+            CleanTemplate("Cozinha", "Passar pano no chão da cozinha", 7),
+            CleanTemplate("Cozinha", "Limpar a geladeira (jogar fora o vencido)", 30),
+            CleanTemplate("Cozinha", "Limpar o forno", 30),
+            CleanTemplate("Cozinha", "Organizar os armários", 30)
+        )),
+        Category("Banheiro", "🚿", listOf(
+            CleanTemplate("Banheiro", "Limpar vaso, pia e box", 7),
+            CleanTemplate("Banheiro", "Trocar a toalha", 7),
+            CleanTemplate("Banheiro", "Tirar o lixo do banheiro", 3),
+            CleanTemplate("Banheiro", "Limpar o espelho", 7),
+            CleanTemplate("Banheiro", "Lavar o tapete do banheiro", 14),
+            CleanTemplate("Banheiro", "Limpar os azulejos e o rejunte", 30)
+        )),
+        Category("Quarto", "🛏", listOf(
+            CleanTemplate("Quarto", "Arrumar a cama", 1),
+            CleanTemplate("Quarto", "Guardar roupas", 3),
+            CleanTemplate("Quarto", "Trocar a roupa de cama", 14),
+            CleanTemplate("Quarto", "Tirar o pó dos móveis do quarto", 7),
+            CleanTemplate("Quarto", "Limpar embaixo da cama", 30),
+            CleanTemplate("Quarto", "Organizar o guarda-roupa", 30)
+        )),
+        Category("Sala", "🛋", listOf(
+            CleanTemplate("Sala", "Recolher objetos fora do lugar", 2),
+            CleanTemplate("Sala", "Tirar o pó dos móveis", 7),
+            CleanTemplate("Sala", "Aspirar o sofá", 14),
+            CleanTemplate("Sala", "Organizar a mesa do computador", 7),
+            CleanTemplate("Sala", "Limpar tela e controles", 14)
+        )),
+        Category("Área de serviço", "🧺", listOf(
+            CleanTemplate("Área de serviço", "Lavar uma máquina de roupa", 4),
+            CleanTemplate("Área de serviço", "Estender e recolher a roupa", 4),
+            CleanTemplate("Área de serviço", "Dobrar e guardar a roupa limpa", 4),
+            CleanTemplate("Área de serviço", "Varrer e passar pano no chão da casa", 7),
+            CleanTemplate("Área de serviço", "Limpar a máquina de lavar", 30)
+        )),
+        Category("Casa toda", "🏠", listOf(
+            CleanTemplate("Casa toda", "Limpar as janelas", 30),
+            CleanTemplate("Casa toda", "Limpar as portas e maçanetas", 30),
+            CleanTemplate("Casa toda", "Trocar o filtro / limpar o ventilador", 30),
+            CleanTemplate("Casa toda", "Revisar a validade da despensa", 14),
+            CleanTemplate("Casa toda", "Lavar a moto", 14)
+        ))
+    )
 }

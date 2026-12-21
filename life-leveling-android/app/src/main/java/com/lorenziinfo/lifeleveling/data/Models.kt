@@ -96,7 +96,11 @@ data class Settings(
     /** Orçamento mensal por categoria (R$). */
     val budgets: Map<ExpenseCategory, Int> = emptyMap(),
     /** Esconde os valores em dinheiro na tela (para mostrar o app a outras pessoas). */
-    val hideMoney: Boolean = false
+    val hideMoney: Boolean = false,
+    /** Atributos enfraquecem quando ficam muito tempo sem uso. */
+    val statDecay: Boolean = true,
+    /** Tamanho do copo de água, em ml. */
+    val cupMl: Int = 250
 )
 
 /** Lançamento detectado numa notificação do banco, esperando confirmação. */
@@ -160,8 +164,18 @@ data class Exercise(
     val sets: Int = 3,
     /** Texto livre: "10", "8-12", "30 s", "até a falha"... */
     val reps: String = "10",
-    val weightKg: Double = 0.0
+    val weightKg: Double = 0.0,
+    /** Grupos musculares trabalhados (escolhidos no mapa do corpo). */
+    val muscles: List<Muscle> = emptyList()
 )
+
+/** Grupos musculares do mapa do corpo (frente e costas). */
+@Serializable
+enum class Muscle(val label: String) {
+    PEITO("Peito"), OMBROS("Ombros"), BICEPS("Bíceps"), TRICEPS("Tríceps"), ANTEBRACO("Antebraço"),
+    ABDOMEN("Abdômen"), OBLIQUOS("Oblíquos"), COSTAS("Costas"), TRAPEZIO("Trapézio"), LOMBAR("Lombar"),
+    GLUTEOS("Glúteos"), QUADRICEPS("Quadríceps"), POSTERIORES("Posteriores da coxa"), PANTURRILHAS("Panturrilhas")
+}
 
 /** Um treino montado pelo jogador, com a divisão de XP entre atributos. */
 @Serializable
@@ -187,7 +201,9 @@ data class Workout(
     val place: TrainPlace? = null,
     val statSplit: Map<Stat, Int> = emptyMap(),
     /** Exercícios marcados como feitos nesta sessão. */
-    val exercisesDone: List<String> = emptyList()
+    val exercisesDone: List<String> = emptyList(),
+    /** Grupos musculares treinados nesta sessão. */
+    val muscles: List<Muscle> = emptyList()
 )
 
 @Serializable
@@ -530,7 +546,14 @@ data class GameData(
     /** Quantos registros antigos estão no arquivo histórico (fora deste arquivo principal). */
     val archivedTx: Int = 0,
     val archivedMeals: Int = 0,
-    val goals: List<Goal> = emptyList()
+    val goals: List<Goal> = emptyList(),
+    /** Último dia em que cada atributo ganhou XP. */
+    val statLastXp: Map<Stat, String> = emptyMap(),
+    /** Até que dia o enfraquecimento já foi aplicado, por atributo. */
+    val statDecayedThrough: Map<Stat, String> = emptyMap(),
+    /** Água de hoje em ml (substitui os copos). */
+    val waterMl: Int = 0,
+    val waterGoalMl: Int = 2000
 )
 
 

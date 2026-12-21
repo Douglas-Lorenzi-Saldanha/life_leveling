@@ -1,5 +1,14 @@
 package com.lorenziinfo.lifeleveling
 
+import com.lorenziinfo.lifeleveling.data.Settings
+import com.lorenziinfo.lifeleveling.data.Templates
+import com.lorenziinfo.lifeleveling.data.healthyWeightRange
+import com.lorenziinfo.lifeleveling.data.BmiClass
+import com.lorenziinfo.lifeleveling.data.bmiClass
+import com.lorenziinfo.lifeleveling.data.bmi
+import com.lorenziinfo.lifeleveling.data.addWaterMl
+import com.lorenziinfo.lifeleveling.data.Exercise
+import com.lorenziinfo.lifeleveling.data.Muscle
 import com.lorenziinfo.lifeleveling.data.showMoney
 import com.lorenziinfo.lifeleveling.data.maskMoney
 import com.lorenziinfo.lifeleveling.data.setHideMoney
@@ -613,6 +622,134 @@ class GameFlowTest {
         start(base().copy(items = listOf(Item(1, "Leite", ItemCategory.ALIMENTOS, expiry = "2020-01-01"))))
         Game.discardItem(1)
         assertTrue(d.items.isEmpty())
+    }
+
+    // ------------------------------------------------- enfraquecimento
+
+    @Test
+    fun atributoParadoEnfraqueceDepoisDaTolerancia() {
+        val hojeFixo = LocalDate.of(2026, 12, 20)
+        val estado = base().copy(
+            player = Player(stats = Stat.entries.associateWith { 3 }, statXp = Stat.entries.associateWith { 10 }),
+            lastDayChecked = "2026-12-19",
+            statLastXp = Stat.entries.associateWith { "2026-12-20" } + (Stat.FORCA to "2026-12-01") // 19 dias sem treinar
+        )
+        val r = Game.rolloverDay(estado, hojeFixo)
+        // tolerância até 08/12; de 08/12 a 20/12 = 12 dias x 5 XP = 60 XP perdidos: 10 - 60 → perde 1 ponto, fica 50
+        assertEquals(2, r.player.stats[Stat.FORCA])
+        assertEquals(50, r.player.statXp[Stat.FORCA])
+        assertEquals(3, r.player.stats[Stat.INTELIGENCIA]) // os outros não mudam
+        // no dia seguinte só cobra 1 dia (não repete o que já cobrou)
+        val r2 = Game.rolloverDay(r, hojeFixo.plusDays(1))
+        assertEquals(45, r2.player.statXp[Stat.FORCA])
+    }
+
+    @Test
+    fun atributoNuncaCaiAbaixoDe1() {
+        val hojeFixo = LocalDate.of(2026, 12, 20)
+        val estado = base().copy(
+            player = Player(stats = Stat.entries.associateWith { 1 }, statXp = Stat.entries.associateWith { 0 }),
+            lastDayChecked = "2026-12-19",
+            statLastXp = Stat.entries.associateWith { "2025-01-01" }
+        )
+        val r = Game.rolloverDay(estado, hojeFixo)
+        Stat.entries.forEach { assertEquals(1, r.player.stats[it]); assertEquals(0, r.player.statXp[it]) }
+    }
+
+    @Test
+    fun ganharXpZeraAContagemEDesligadoNaoEnfraquece() {
+        Game.logLift("Supino", 60.0, 8)
+        assertEquals(Game.today(), d.statLastXp[Stat.FORCA])
+        val hojeFixo = LocalDate.of(2026, 12, 20)
+        val parado = base().copy(
+            settings = Settings(statDecay = false),
+            player = Player(stats = Stat.entries.associateWith { 5 }),
+            lastDayChecked = "2026-12-19",
+            statLastXp = Stat.entries.associateWith { "2026-01-01" }
+        )
+        assertEquals(5, Game.rolloverDay(parado, hojeFixo).player.stats[Stat.FORCA])
+    }
+
+    @Test
+    fun dadosAntigosNaoPerdemNadaNaAtualizacao() {
+        val hojeFixo = LocalDate.of(2026, 12, 20)
+        val antigo = base().copy(player = Player(stats = Stat.entries.associateWith { 4 }), lastDayChecked = "2026-12-19")
+        val r = Game.rolloverDay(antigo, hojeFixo)
+        assertEquals(4, r.player.stats[Stat.FORCA])
+        assertEquals("2026-12-20", r.statLastXp[Stat.FORCA]) // começa a contar a partir de hoje
+    }
+
+    // ----------------------------------------------------------- água em ml
+
+    @Test
+    fun aguaEmMlBateAMetaUmaVez() {
+        start(base().copy(waterGoalMl = 1000))
+        Game.addWaterMl(250)
+        Game.addWaterMl(500)
+        assertEquals(0, d.player.totalXp)
+        Game.addWaterMl(250)
+        assertEquals(15, d.player.totalXp)
+        Game.addWaterMl(300)
+        assertEquals(15, d.player.totalXp)
+        assertEquals(1300, Game.waterToday())
+        Game.addWaterMl(-5000)
+        assertEquals(0, Game.waterToday())
+    }
+
+    // -------------------------------------------------------------- IMC
+
+    @Test
+    fun imcEFaixas() {
+        start(base().copy(dietProfile = DietProfile(heightCm = 169), weights = listOf(WeightEntry("2026-01-01", 95.0))))
+        assertEquals(33.26, Game.bmi()!!, 0.01)
+        assertEquals(BmiClass.OBESIDADE_1, Game.bmiClass(Game.bmi()!!))
+        assertEquals(BmiClass.ABAIXO, Game.bmiClass(18.0))
+        assertEquals(BmiClass.ADEQUADO, Game.bmiClass(22.0))
+        assertEquals(BmiClass.SOBREPESO, Game.bmiClass(27.0))
+        assertEquals(BmiClass.OBESIDADE_3, Game.bmiClass(41.0))
+        val (min, max) = Game.healthyWeightRange(169)!!
+        assertEquals(52.8, min, 0.1)
+        assertEquals(71.1, max, 0.1)
+        start(base())
+        assertNull(Game.bmi())
+    }
+
+    // ------------------------------------------------------- mapa muscular
+
+    @Test
+    fun treinoGuardaOsMusculosEMapaAcende() {
+        val plano = WorkoutPlan(
+            1, "Peito e tríceps", TrainPlace.ACADEMIA,
+            exercises = listOf(
+                Exercise("Supino", muscles = listOf(Muscle.PEITO, Muscle.TRICEPS)),
+                Exercise("Tríceps corda", muscles = listOf(Muscle.TRICEPS))
+            ),
+            statSplit = mapOf(Stat.FORCA to 100)
+        )
+        start(base().copy(plans = listOf(plano)))
+        Game.logPlan(plano, 50, listOf("Supino"), "")
+        assertEquals(listOf(Muscle.PEITO, Muscle.TRICEPS), d.workouts.first().muscles)
+        Game.logLift("Supino", 60.0, 8)
+        val act = Game.muscleActivity(7)
+        assertEquals(2, act[Muscle.PEITO])
+        assertNull(act[Muscle.QUADRICEPS])
+        assertEquals(Game.today(), Game.lastTrained(Muscle.TRICEPS))
+    }
+
+    @Test
+    fun sugestaoDeAtributosPelosMusculos() {
+        assertEquals(mapOf(Stat.FORCA to 100), Game.splitForMuscles(listOf(Muscle.PEITO, Muscle.TRICEPS)))
+        val pernas = Game.splitForMuscles(listOf(Muscle.QUADRICEPS, Muscle.GLUTEOS))
+        assertEquals(60, pernas[Stat.FORCA]); assertEquals(40, pernas[Stat.AGILIDADE])
+        assertEquals(100, Game.splitForMuscles(Muscle.entries).values.sum())
+        assertTrue(Game.splitForMuscles(emptyList()).isEmpty())
+    }
+
+    @Test
+    fun modelosDeLimpezaValidos() {
+        val todos = Templates.cleaning.flatMap { it.items }
+        assertTrue(todos.size >= 30)
+        assertTrue(todos.all { it.title.isNotBlank() && it.everyDays in 1..90 })
     }
 
     // ----------------------------------------------------------- utilidades

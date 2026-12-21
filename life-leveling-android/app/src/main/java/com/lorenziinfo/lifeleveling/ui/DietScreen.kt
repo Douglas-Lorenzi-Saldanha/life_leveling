@@ -71,7 +71,14 @@ import com.lorenziinfo.lifeleveling.data.proteinTarget
 import com.lorenziinfo.lifeleveling.data.proteinToday
 import com.lorenziinfo.lifeleveling.data.saveDietProfile
 import com.lorenziinfo.lifeleveling.data.saveFood
-import com.lorenziinfo.lifeleveling.data.setWaterGoal
+import com.lorenziinfo.lifeleveling.data.setWaterGoalMl
+import com.lorenziinfo.lifeleveling.data.setCupMl
+import com.lorenziinfo.lifeleveling.data.addWaterMl
+import com.lorenziinfo.lifeleveling.data.fmtMl
+import com.lorenziinfo.lifeleveling.data.bmi
+import com.lorenziinfo.lifeleveling.data.bmiClass
+import com.lorenziinfo.lifeleveling.data.healthyWeightRange
+import com.lorenziinfo.lifeleveling.data.BmiClass
 import com.lorenziinfo.lifeleveling.data.setWeightGoal
 import com.lorenziinfo.lifeleveling.data.startFast
 import com.lorenziinfo.lifeleveling.data.tdee
@@ -103,6 +110,7 @@ fun DietScreen() {
 
     val today = Game.today()
     val water = Game.waterToday()
+    var customWater by remember { mutableStateOf(false) }
     val todayMeals = d.meals.filter { it.date == today }
     val prepDone = d.mealPrepWeek == Game.weekId()
 
@@ -391,6 +399,8 @@ fun DietScreen() {
         }
 
         // ------------------------------------------------------------- peso
+        BmiPanel()
+
         SystemPanel(title = "PESO") {
             val progress = remember(d.weights, d.weightGoal, today) {
                 Game.weightProgress(d.weights, d.weightGoal, java.time.LocalDate.now())
@@ -450,18 +460,48 @@ fun DietScreen() {
         }
 
         // ------------------------------------------------------------- água
-        SystemPanel(title = "ÁGUA", accent = if (water >= d.waterGoal) Sys.Green else Sys.Blue) {
+        SystemPanel(title = "ÁGUA", accent = if (water >= d.waterGoalMl) Sys.Green else Sys.Blue) {
+            val cup = d.settings.cupMl
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("💧 $water / ${d.waterGoal} copos", color = Sys.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                SmallSquareButton("−", enabled = water > 0) { Game.addWater(-1) }
-                Spacer(Modifier.width(8.dp))
-                SmallSquareButton("+", color = Sys.Green) { Game.addWater(1) }
+                Column(Modifier.weight(1f)) {
+                    Text("💧 ${Game.fmtMl(water)} / ${Game.fmtMl(d.waterGoalMl)}", color = Sys.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text("≈ ${water / cup} de ${(d.waterGoalMl + cup - 1) / cup} copos de $cup ml", color = Sys.Muted, fontSize = 12.sp)
+                }
+                SmallSquareButton("−", enabled = water > 0) { Game.addWaterMl(-cup) }
             }
             Spacer(Modifier.height(6.dp))
-            ProgressBar(water.toFloat() / d.waterGoal, color = Sys.Blue)
+            ProgressBar(water.toFloat() / d.waterGoalMl, color = Sys.Blue)
             Spacer(Modifier.height(8.dp))
-            Stepper("Meta diária", d.waterGoal, "copos", min = 1, max = 20) { Game.setWaterGoal(it) }
-            SectionHint("Bater a meta do dia: +15 XP. Dica: um copo de água antes de cada refeição ajuda a não exagerar.")
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                SysButton("+1 copo", Modifier.weight(1f), color = Sys.Blue) { Game.addWaterMl(cup) }
+                SysButton("+500 ml", Modifier.weight(1f), color = Sys.Blue) { Game.addWaterMl(500) }
+                SysButton("+ ml", Modifier.weight(1f), color = Sys.Muted) { customWater = true }
+            }
+            Spacer(Modifier.height(8.dp))
+            Stepper("Meta diária", d.waterGoalMl, "ml", min = 500, max = 6000, step = 250) { Game.setWaterGoalMl(it) }
+            Stepper("Tamanho do copo", cup, "ml", min = 100, max = 1000, step = 50) { Game.setCupMl(it) }
+            SectionHint("Bater a meta do dia: +15 XP. Referência comum: cerca de 35 ml por kg de peso por dia.")
+        }
+        if (customWater) {
+            var text by remember { mutableStateOf("") }
+            AlertDialog(
+                onDismissRequest = { customWater = false },
+                containerColor = Sys.PanelDark,
+                title = { Text("Quanto você bebeu?", color = Sys.Blue) },
+                text = {
+                    OutlinedTextField(
+                        value = text, onValueChange = { text = it.filter(Char::isDigit).take(4) },
+                        label = { Text("ml") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                    )
+                },
+                confirmButton = {
+                    TextButton(enabled = (text.toIntOrNull() ?: 0) > 0, onClick = { Game.addWaterMl(text.toInt()); customWater = false }) {
+                        Text("Somar", color = Sys.Blue)
+                    }
+                },
+                dismissButton = { TextButton(onClick = { customWater = false }) { Text("Cancelar", color = Sys.Muted) } }
+            )
         }
 
         // ---------------------------------------------------------- marmita
@@ -767,4 +807,55 @@ private fun ProductDialog(
         confirmButton = { TextButton(onClick = { onUse("${p.name} ($grams g)", kcal, prot) }) { Text("Usar", color = Sys.Gold) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar", color = Sys.Muted) } }
     )
+}
+
+
+/** IMC com a faixa da OMS, régua colorida e alerta quando fora do adequado. */
+@Composable
+private fun BmiPanel() {
+    val d = Game.data
+    val bmi = Game.bmi(d)
+    val cls = bmi?.let { Game.bmiClass(it) }
+    val color = when (cls) {
+        BmiClass.ADEQUADO -> Sys.Green
+        BmiClass.ABAIXO, BmiClass.SOBREPESO -> Sys.Orange
+        null -> Sys.Muted
+        else -> Sys.Red
+    }
+    SystemPanel(title = "IMC", accent = color) {
+        if (bmi == null || cls == null) {
+            SectionHint("Registre a altura (perfil da dieta) e um peso para o Sistema calcular seu IMC.")
+            return@SystemPanel
+        }
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(String.format(java.util.Locale("pt", "BR"), "%.1f", bmi), color = color, fontSize = 30.sp, fontWeight = FontWeight.Black)
+            Spacer(Modifier.width(10.dp))
+            Text(cls.label.uppercase(), color = color, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 6.dp))
+        }
+        // régua: 15 a 42, com as faixas coloridas
+        val lo = 15.0; val hi = 42.0
+        val bands = listOf(18.5 to Sys.Orange, 25.0 to Sys.Green, 30.0 to Sys.Orange, 35.0 to Sys.Red, 40.0 to Sys.Red, hi to Sys.Red)
+        androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(18.dp).padding(vertical = 4.dp)) {
+            var start = lo
+            bands.forEach { (end, c) ->
+                val x0 = ((start - lo) / (hi - lo) * size.width).toFloat()
+                val x1 = ((end - lo) / (hi - lo) * size.width).toFloat()
+                drawRect(c.copy(alpha = 0.55f), topLeft = androidx.compose.ui.geometry.Offset(x0, 0f), size = androidx.compose.ui.geometry.Size(x1 - x0 - 2f, size.height))
+                start = end
+            }
+            val x = ((bmi.coerceIn(lo, hi) - lo) / (hi - lo) * size.width).toFloat()
+            drawRect(Sys.Text, topLeft = androidx.compose.ui.geometry.Offset(x - 2f, -4f), size = androidx.compose.ui.geometry.Size(4f, size.height + 8f))
+        }
+        Row {
+            listOf("18,5", "25", "30", "35", "40").forEach { Text(it, color = Sys.Muted, fontSize = 10.sp, modifier = Modifier.weight(1f)) }
+        }
+        Game.healthyWeightRange()?.let { (a, b) ->
+            Text(
+                "Peso adequado para ${d.dietProfile.heightCm} cm: ${Game.fmtKg(kotlin.math.round(a * 10) / 10)} a ${Game.fmtKg(kotlin.math.round(b * 10) / 10)}",
+                color = Sys.Text, fontSize = 13.sp
+            )
+        }
+        cls.alert?.let { Text("⚠ $it", color = color, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
+        SectionHint("O IMC é uma referência geral: não separa músculo de gordura. Quem treina pesado pode ter IMC alto com saúde.")
+    }
 }

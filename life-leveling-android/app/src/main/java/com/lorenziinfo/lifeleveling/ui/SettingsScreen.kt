@@ -174,6 +174,16 @@ fun SettingsScreen() {
         }
 
         // -------------------------------------------------------- sons
+        SystemPanel(title = "REGRAS DO JOGO") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Atributos enfraquecem sem uso", color = Sys.Text)
+                    Text("Depois de ${Game.DECAY_GRACE_DAYS} dias sem ganhar XP num atributo, ele perde ${Game.DECAY_PER_DAY} XP por dia (nunca abaixo de 1). Como na vida: parou de treinar, enfraquece.", color = Sys.Muted, fontSize = 12.sp)
+                }
+                SysSwitch(checked = st.statDecay, onCheckedChange = { Game.setStatDecay(it) })
+            }
+        }
+
         SystemPanel(title = "SONS") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {

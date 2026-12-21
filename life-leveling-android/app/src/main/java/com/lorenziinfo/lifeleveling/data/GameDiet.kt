@@ -40,19 +40,27 @@ fun Game.logWeight(kg: Double) = act("peso") { d0 ->
     val t = today()
     val first = d0.weights.none { it.date == t }
     val d = d0.copy(weights = (d0.weights.filterNot { it.date == t } + WeightEntry(t, kg)).sortedBy { it.date })
+    // Alerta quando a faixa do IMC muda (ex.: de sobrepeso para adequado).
+    val before = bmi(d0)?.let { bmiClass(it) }
+    val after = bmi(d)?.let { bmiClass(it) }
+    if (after != null && after != before) {
+        if (after == BmiClass.ADEQUADO) notify("[SISTEMA] Seu IMC entrou na faixa de peso adequado! 🎯")
+        else notify("[SISTEMA] IMC: ${after.label}. Veja o painel IMC na Dieta.")
+    }
     if (first) gainXp(d, 10, Stat.VITALIDADE, "Pesagem registrada: ${fmtKg(kg)}")
     else addLog(d, "Pesagem corrigida: ${fmtKg(kg)}")
 }
 
 fun Game.setWeightGoal(kg: Double) = update { d -> d.copy(weightGoal = kg.coerceAtLeast(0.0)) }
 
-fun Game.waterToday(): Int = if (data.waterDate == today()) data.waterCups else 0
+fun Game.waterToday(): Int = if (data.waterDate == today()) data.waterMl else 0
 
-fun Game.addWater(delta: Int) = update { d0 ->
+/** Soma água em ml (pode ser negativo para corrigir). Bater a meta do dia dá XP uma vez. */
+fun Game.addWaterMl(delta: Int) = update { d0 ->
     val t = today()
-    val cups = ((if (d0.waterDate == t) d0.waterCups else 0) + delta).coerceIn(0, 30)
-    var d = d0.copy(waterDate = t, waterCups = cups)
-    if (cups >= d.waterGoal && d.waterRewardDate != t) {
+    val ml = ((if (d0.waterDate == t) d0.waterMl else 0) + delta).coerceIn(0, 10_000)
+    var d = d0.copy(waterDate = t, waterMl = ml, waterCups = ml / d0.settings.cupMl.coerceAtLeast(1))
+    if (ml >= d.waterGoalMl && d.waterRewardDate != t) {
         d = d.copy(waterRewardDate = t)
         d = gainXp(d, 15, Stat.VITALIDADE, "Meta de água do dia")
     } else if (delta > 0) {
@@ -60,6 +68,9 @@ fun Game.addWater(delta: Int) = update { d0 ->
     }
     d
 }
+
+/** Copos inteiros (usa o tamanho de copo das configurações). */
+fun Game.addWater(cups: Int) = addWaterMl(cups * data.settings.cupMl)
 
 // ---- calorias (Mifflin-St Jeor)
 
@@ -202,7 +213,47 @@ fun Game.applyHealth(steps: Long, activeKcal: Int, weightKg: Double?) = update {
     d
 }
 
-fun Game.setWaterGoal(goal: Int) = update { d -> d.copy(waterGoal = goal.coerceIn(1, 20)) }
+fun Game.setWaterGoalMl(ml: Int) = update { d -> d.copy(waterGoalMl = ml.coerceIn(500, 6000)) }
+fun Game.setCupMl(ml: Int) = update { d -> d.copy(settings = d.settings.copy(cupMl = ml.coerceIn(50, 1000))) }
+
+/** Formata ml: 750 ml / 1,5 L */
+fun Game.fmtMl(ml: Int): String = if (ml >= 1000) String.format(java.util.Locale("pt", "BR"), "%.1f L", ml / 1000.0).replace(",0 L", " L") else "$ml ml"
+
+// ------------------------------------------------------------------- IMC
+
+enum class BmiClass(val label: String, val alert: String?) {
+    ABAIXO("Abaixo do peso", "Seu IMC está abaixo do adequado. Vale conversar com um médico ou nutricionista para ganhar peso com saúde."),
+    ADEQUADO("Peso adequado", null),
+    SOBREPESO("Sobrepeso", "Seu IMC indica sobrepeso. Pequenas mudanças constantes (comida de verdade, água, treino) fazem diferença."),
+    OBESIDADE_1("Obesidade grau I", "Seu IMC indica obesidade grau I. O acompanhamento de um médico ou nutricionista ajuda muito."),
+    OBESIDADE_2("Obesidade grau II", "Seu IMC indica obesidade grau II. Procure acompanhamento médico para emagrecer com segurança."),
+    OBESIDADE_3("Obesidade grau III", "Seu IMC indica obesidade grau III. Procure acompanhamento médico: é a forma mais segura de mudar esse quadro.")
+}
+
+/** Índice de massa corporal (peso / altura²). Null sem altura ou peso. */
+fun Game.bmi(d: GameData = data): Double? {
+    val kg = d.weights.lastOrNull()?.kg ?: return null
+    val h = d.dietProfile.heightCm / 100.0
+    if (h < 1.0) return null
+    return kg / (h * h)
+}
+
+/** Faixas da Organização Mundial da Saúde para adultos. */
+fun Game.bmiClass(bmi: Double): BmiClass = when {
+    bmi < 18.5 -> BmiClass.ABAIXO
+    bmi < 25.0 -> BmiClass.ADEQUADO
+    bmi < 30.0 -> BmiClass.SOBREPESO
+    bmi < 35.0 -> BmiClass.OBESIDADE_1
+    bmi < 40.0 -> BmiClass.OBESIDADE_2
+    else -> BmiClass.OBESIDADE_3
+}
+
+/** Faixa de peso com IMC adequado (18,5 a 24,9) para a altura. */
+fun Game.healthyWeightRange(heightCm: Int = data.dietProfile.heightCm): Pair<Double, Double>? {
+    val h = heightCm / 100.0
+    if (h < 1.0) return null
+    return 18.5 * h * h to 24.9 * h * h
+}
 
 fun Game.addMeal(type: MealType, description: String, healthy: Boolean, kcal: Int = 0, protein: Int = 0) = act("refeição") { d0 ->
     val m = Meal(nextId(), today(), type, description.trim(), healthy, kcal.coerceAtLeast(0), protein.coerceAtLeast(0))

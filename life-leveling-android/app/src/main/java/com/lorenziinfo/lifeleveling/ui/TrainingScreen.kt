@@ -1,5 +1,6 @@
 package com.lorenziinfo.lifeleveling.ui
 
+import com.lorenziinfo.lifeleveling.data.Muscle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -103,6 +104,8 @@ fun TrainingScreen() {
         }
 
         // -------------------------------------------- recordes de carga
+        MuscleMapPanel()
+
         SystemPanel(title = "RECORDES DE CARGA", accent = Sys.Gold) {
             SectionHint("Registre sua melhor série. Bater o recorde estimado dá +40 XP de Força.")
             FlowChips {
@@ -318,7 +321,8 @@ private fun LogPlanDialog(plan: WorkoutPlan, onDismiss: () -> Unit) {
 
 private fun exerciseDetail(e: Exercise): String {
     val kg = if (e.weightKg > 0) " · ${Game.fmtKg(e.weightKg)}" else ""
-    return "${e.sets} x ${e.reps}$kg"
+    val muscles = if (e.muscles.isNotEmpty()) " · " + e.muscles.joinToString(", ") { it.label } else ""
+    return "${e.sets} x ${e.reps}$kg$muscles"
 }
 
 @Composable
@@ -332,6 +336,9 @@ private fun PlanEditorDialog(plan: WorkoutPlan, onDismiss: () -> Unit) {
     var exSets by remember { mutableStateOf(3) }
     var exReps by remember { mutableStateOf("10") }
     var exKg by remember { mutableStateOf("") }
+    var exMuscles by remember { mutableStateOf<List<Muscle>>(emptyList()) }
+    var pickNew by remember { mutableStateOf(false) }
+    var pickIndex by remember { mutableStateOf<Int?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
 
     AlertDialog(
@@ -353,6 +360,13 @@ private fun PlanEditorDialog(plan: WorkoutPlan, onDismiss: () -> Unit) {
                     Spacer(Modifier.height(4.dp))
                 }
                 Stepper(Stat.DISCIPLINA.label, split[Stat.DISCIPLINA] ?: 0, "", min = 0, max = 100, step = 10) { v -> split = split + (Stat.DISCIPLINA to v) }
+                val allMuscles = exercises.flatMap { it.muscles }.distinct()
+                if (allMuscles.isNotEmpty()) {
+                    SysButton("💪 Sugerir pelos músculos", Modifier.fillMaxWidth(), color = Sys.Purple) {
+                        val sug = Game.splitForMuscles(allMuscles)
+                        split = Stat.entries.associateWith { sug[it] ?: 0 }
+                    }
+                }
                 Text(
                     if (split.values.sum() == 0) "Escolha pelo menos um atributo." else "Resultado: ${Game.splitLabel(split)}",
                     color = if (split.values.sum() == 0) Sys.Red else Sys.Purple, fontSize = 12.sp,
@@ -363,9 +377,10 @@ private fun PlanEditorDialog(plan: WorkoutPlan, onDismiss: () -> Unit) {
                 Text("Exercícios", color = Sys.Muted, fontSize = 12.sp)
                 exercises.forEachIndexed { i, e ->
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 3.dp)) {
-                        Column(Modifier.weight(1f)) {
+                        Column(Modifier.weight(1f).clickableSilent { pickIndex = i }) {
                             Text(e.name, color = Sys.Text)
                             Text(exerciseDetail(e), color = Sys.Muted, fontSize = 12.sp)
+                            if (e.muscles.isEmpty()) Text("Toque para marcar os músculos", color = Sys.Orange, fontSize = 11.sp)
                         }
                         SmallSquareButton("↑", enabled = i > 0) {
                             val item = exercises.removeAt(i)
@@ -388,15 +403,22 @@ private fun PlanEditorDialog(plan: WorkoutPlan, onDismiss: () -> Unit) {
                     )
                 }
                 Spacer(Modifier.height(6.dp))
+                SysButton(
+                    if (exMuscles.isEmpty()) "💪 Escolher grupos musculares" else "💪 " + exMuscles.joinToString(", ") { it.label },
+                    Modifier.fillMaxWidth(), color = Sys.Purple
+                ) { pickNew = true }
+                Spacer(Modifier.height(6.dp))
                 SysButton("+ Adicionar exercício", Modifier.fillMaxWidth(), enabled = exName.isNotBlank()) {
                     exercises.add(
                         Exercise(
                             exName.trim(), exSets, exReps.trim().ifEmpty { "10" },
-                            exKg.replace(',', '.').toDoubleOrNull() ?: 0.0
+                            exKg.replace(',', '.').toDoubleOrNull() ?: 0.0,
+                            muscles = exMuscles
                         )
                     )
                     exName = ""
                     exKg = ""
+                    exMuscles = emptyList()
                 }
                 if (!isNew) {
                     Spacer(Modifier.height(12.dp))
@@ -420,6 +442,15 @@ private fun PlanEditorDialog(plan: WorkoutPlan, onDismiss: () -> Unit) {
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar", color = Sys.Muted) } }
     )
+
+    if (pickNew) {
+        MusclePickerDialog(exMuscles, if (exName.isBlank()) "Grupos musculares" else exName.trim(), onDismiss = { pickNew = false }) { exMuscles = it }
+    }
+    pickIndex?.let { i ->
+        exercises.getOrNull(i)?.let { e ->
+            MusclePickerDialog(e.muscles, e.name, onDismiss = { pickIndex = null }) { m -> exercises[i] = e.copy(muscles = m) }
+        }
+    }
 
     if (confirmDelete) {
         AlertDialog(
@@ -476,5 +507,36 @@ private fun LiftChart(exercise: String) {
             modifier = Modifier.weight(1f)
         )
         Text(shortDateBr(points.last().first), color = Sys.Muted, fontSize = 11.sp)
+    }
+}
+
+
+/** Mapa muscular: o que foi treinado nos últimos 7 dias brilha; o esquecido aparece apagado. */
+@Composable
+private fun MuscleMapPanel() {
+    val d = Game.data
+    val activity = remember(d.workouts, d.lifts, d.plans, Game.today()) { Game.muscleActivity(7) }
+    val max = (activity.values.maxOrNull() ?: 1).coerceAtLeast(1)
+    val intensity = activity.mapValues { (_, v) -> (0.35f + 0.65f * v / max).coerceIn(0f, 1f) }
+    val usedInPlans = d.plans.flatMap { p -> p.exercises.flatMap { it.muscles } }.toSet()
+    SystemPanel(title = "MAPA MUSCULAR", accent = Sys.Purple) {
+        if (usedInPlans.isEmpty()) {
+            SectionHint("Marque os grupos musculares dos exercícios (em Meus treinos → editar) para o mapa acender conforme você treina.")
+        }
+        BodyMap(intensity = intensity)
+        Text("Últimos 7 dias: quanto mais treinado, mais brilha (azul → dourado).", color = Sys.Muted, fontSize = 11.sp)
+        val today = java.time.LocalDate.now()
+        val forgotten = usedInPlans.mapNotNull { m ->
+            val last = Game.lastTrained(m)
+            val days = last?.let { java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.parse(it), today) }
+            if (days == null || days >= 10) m to days else null
+        }.sortedByDescending { it.second ?: Long.MAX_VALUE }
+        if (forgotten.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            Text("ESQUECIDOS", color = Sys.Orange, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            forgotten.take(6).forEach { (m, days) ->
+                Text("• ${m.label}: " + (days?.let { "$it dias sem treinar" } ?: "ainda não treinado"), color = Sys.Text, fontSize = 13.sp)
+            }
+        }
     }
 }

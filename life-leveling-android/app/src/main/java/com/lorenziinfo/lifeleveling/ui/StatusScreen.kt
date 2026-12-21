@@ -190,7 +190,8 @@ fun StatusScreen() {
 
         // --------------------------------------------------- atributos
         SystemPanel(title = "ATRIBUTOS") {
-            SectionHint("Atributos só sobem com atividades reais: cada 100 XP ganho num atributo = +1 ponto.")
+            SectionHint("Atributos só sobem com atividades reais: cada 100 XP ganho num atributo = +1 ponto." +
+                if (d.settings.statDecay) " Sem uso por ${Game.DECAY_GRACE_DAYS} dias, o atributo começa a enfraquecer." else "")
             Stat.entries.forEach { s ->
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 5.dp)) {
                     Text(s.short, color = Sys.Blue, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, modifier = Modifier.width(44.dp))
@@ -200,7 +201,12 @@ fun StatusScreen() {
                             Text("${p.stats[s] ?: 1}", color = Sys.Text, fontWeight = FontWeight.Bold)
                         }
                         ProgressBar((p.statXp[s] ?: 0) / 100f, height = 5, color = Sys.Purple)
-                        Text(s.description, color = Sys.Muted, fontSize = 11.sp)
+                        val idle = Game.daysWithoutXp(s)
+                        when {
+                            !d.settings.statDecay || idle == null || idle < 4 -> Text(s.description, color = Sys.Muted, fontSize = 11.sp)
+                            idle < Game.DECAY_GRACE_DAYS -> Text("⚠ $idle dias sem uso: começa a enfraquecer em ${Game.DECAY_GRACE_DAYS - idle} dia(s)", color = Sys.Orange, fontSize = 11.sp)
+                            else -> Text("▼ Enfraquecendo: $idle dias sem uso (-${Game.DECAY_PER_DAY} XP por dia)", color = Sys.Red, fontSize = 11.sp)
+                        }
                     }
                     Spacer(Modifier.width(10.dp))
                     Text("${p.statXp[s] ?: 0}/100", color = Sys.Muted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
