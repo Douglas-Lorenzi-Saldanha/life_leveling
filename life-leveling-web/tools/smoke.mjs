@@ -37,7 +37,7 @@ const tap = async (text, opts = {}) => {
 }
 const fill = async (label, value) => { await page.getByLabel(label, { exact: true }).first().fill(value); await page.waitForTimeout(150) }
 const closeDialog = async () => { await page.locator('.overlay').last().click({ position: { x: 10, y: 10 } }).catch(() => {}); await page.waitForTimeout(250) }
-const scrollAll = async () => { for (let i = 0; i < 6; i++) { await page.mouse.wheel(0, 700); await page.waitForTimeout(120) } await page.evaluate(() => window.scrollTo(0, 0)) }
+const scrollAll = async () => { for (let i = 0; i < 6; i++) { await page.evaluate(() => window.scrollBy(0, 700)); await page.waitForTimeout(150) } await page.evaluate(() => window.scrollTo(0, 0)) }
 
 try {
   await page.goto(url, { waitUntil: 'networkidle' })
