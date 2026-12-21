@@ -4,10 +4,10 @@ import { MAX_HP, MAX_SHIELDS, S } from '../game/game'
 import { STATS, STAT_INFO } from '../game/models'
 import { ACHIEVEMENTS } from '../game/achievements'
 import { addDays, parseIso, todayIso } from '../game/dates'
-import { gold, money } from '../game/finance'
+import { gold, maskMoney, showMoney as money } from '../game/finance'
 import { expiringItems, isExpired } from '../game/diet'
 import { AvatarDialog, AvatarImg } from './Avatar'
-import { Bar, Btn, Confirm, Panel, useGame } from './components'
+import { Bar, Btn, Confirm, MoneyEye, Panel, useGame } from './components'
 
 export function StatusScreen(p: { goTo: (tab: string) => void; open: (m: string) => void }) {
   const d = useGame()
@@ -66,7 +66,7 @@ export function StatusScreen(p: { goTo: (tab: string) => void; open: (m: string)
           {STATS.map(s => (
             <div class="cell"><div class="k">{STAT_INFO[s].short}</div><div class="v">{pl.stats[s] ?? 1}</div></div>
           ))}
-          <div class="cell" onClick={() => p.open('FINANCAS')}><div class="k">GOLD</div><div class="v gold small">{money(gold(d))}</div></div>
+          <div class="cell"><div class="k row" style={{ justifyContent: 'center', gap: '2px' }}>GOLD <MoneyEye small /></div><div class="v gold small" onClick={() => p.open('FINANCAS')}>{money(gold(d))}</div></div>
         </div>
         {titles.length > 0 && (
           <div class="chips" style={{ marginTop: '8px' }}>
@@ -133,7 +133,7 @@ export function StatusScreen(p: { goTo: (tab: string) => void; open: (m: string)
       </Panel>
 
       <Panel title="REGISTRO DO SISTEMA">
-        {d.log.slice(0, showLog ? 100 : 6).map(e => <div class="small"><span class="muted mono">{e.date}</span> {e.text}</div>)}
+        {d.log.slice(0, showLog ? 100 : 6).map(e => <div class="small"><span class="muted mono">{e.date}</span> {maskMoney(e.text)}</div>)}
         {d.log.length === 0 && <div class="hint">Nada ainda. Cumpra sua primeira missão.</div>}
         {d.log.length > 6 && <button class="link" onClick={() => setShowLog(!showLog)}>{showLog ? '▾ Mostrar menos' : '▸ Ver mais'}</button>}
       </Panel>

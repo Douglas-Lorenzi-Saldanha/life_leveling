@@ -1,5 +1,6 @@
 package com.lorenziinfo.lifeleveling.ui
 
+import com.lorenziinfo.lifeleveling.data.maskMoney
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -33,6 +34,7 @@ import com.lorenziinfo.lifeleveling.data.calorieTarget
 import com.lorenziinfo.lifeleveling.data.gold
 import com.lorenziinfo.lifeleveling.data.isExpired
 import com.lorenziinfo.lifeleveling.data.money
+import com.lorenziinfo.lifeleveling.data.showMoney
 
 @Composable
 fun StatusScreen() {
@@ -155,7 +157,8 @@ fun StatusScreen() {
                         color = Sys.Muted, fontSize = 11.sp
                     )
                 }
-                Text(Game.money(Game.gold()), color = Sys.Gold, fontSize = 20.sp, fontWeight = FontWeight.Black)
+                MoneyEye()
+                Text(Game.showMoney(Game.gold()), color = Sys.Gold, fontSize = 20.sp, fontWeight = FontWeight.Black)
             }
             if (age == null || prof.heightCm == 0 || weight == null) {
                 SectionHint("Dados incompletos: preencha em Mais → Dieta (perfil e peso).")
@@ -258,7 +261,7 @@ fun StatusScreen() {
             Spacer(Modifier.height(6.dp))
             Row {
                 SheetCell("ESTUDO", "${r.studyMinutes} min", Modifier.weight(1f))
-                SheetCell("GASTOS", Game.money(r.spent), Modifier.weight(1f))
+                SheetCell("GASTOS", Game.showMoney(r.spent), Modifier.weight(1f))
                 SheetCell(
                     "PESO",
                     r.weightDelta?.let { (if (it <= 0) "▼ " else "▲ ") + Game.fmtKg(kotlin.math.abs(it)) } ?: "—",
@@ -317,7 +320,7 @@ fun StatusScreen() {
             d.log.take(12).forEach { e ->
                 Row(Modifier.padding(vertical = 3.dp)) {
                     Text(e.date, color = Sys.Muted, fontSize = 11.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.width(82.dp))
-                    Text(e.text, color = Sys.Text, fontSize = 13.sp)
+                    Text(Game.maskMoney(e.text), color = Sys.Text, fontSize = 13.sp)
                 }
             }
         }

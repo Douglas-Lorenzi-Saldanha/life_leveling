@@ -5,9 +5,9 @@ import type { Bill, BillDue, BillKind, ExpenseCategory, Transaction, Wallet, Wal
 import { BILL_LABEL, CATEGORY_INFO, EXPENSE_CATEGORIES, WALLET_INFO, WALLET_KINDS } from '../game/models'
 import { addMonths, dayLabel, monthLabel, shortDateBr, thisMonth } from '../game/dates'
 import { archivedTransactions } from '../game/storage'
-import { Bar, Btn, Chip, Chips, Confirm, Dialog, Field, Hint, Panel, Select, Stepper, SwitchRow, useGame } from './components'
+import { Bar, Btn, Chip, Chips, Confirm, Dialog, Field, Hint, MoneyEye, Panel, Select, Stepper, SwitchRow, useGame } from './components'
 
-const money = F.money
+const money = F.showMoney
 
 function MoneyField(p: { label: string; value: string; onInput: (v: string) => void }) {
   return <Field label={p.label} value={p.value} inputMode="decimal" placeholder="0,00" onInput={v => p.onInput(v.replace(/[^\d,.]/g, ''))} />
@@ -62,7 +62,7 @@ export function FinanceScreen() {
   return (
     <div>
       <Panel title="GOLD" accent="var(--gold)">
-        <div class="big gold">{money(F.gold(d))}</div>
+        <div class="row"><div class="big gold grow">{money(F.gold(d))}</div><MoneyEye /></div>
         <div class="hint">Soma de todas as contas, caixinhas e carteiras.</div>
         {roots.map(w => (
           <div>

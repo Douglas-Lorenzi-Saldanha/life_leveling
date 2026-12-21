@@ -1,5 +1,8 @@
 package com.lorenziinfo.lifeleveling.ui
 
+import com.lorenziinfo.lifeleveling.data.setHideMoney
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -349,3 +352,18 @@ fun dateDigitsToDate(digits: String): java.time.LocalDate? = runCatching {
     if (digits.length != 8) null
     else java.time.LocalDate.of(digits.substring(4, 8).toInt(), digits.substring(2, 4).toInt(), digits.substring(0, 2).toInt())
 }.getOrNull()
+
+
+/** Botão de olho: mostra ou esconde os valores em dinheiro (privacidade ao mostrar o app). */
+@Composable
+fun MoneyEye(modifier: Modifier = Modifier) {
+    val hidden = Game.data.settings.hideMoney
+    Text(
+        if (hidden) "🙈" else "👁",
+        fontSize = 20.sp,
+        modifier = modifier
+            .semantics { contentDescription = if (hidden) "Mostrar valores" else "Esconder valores" }
+            .clickableSfx { Game.setHideMoney(!hidden) }
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+    )
+}

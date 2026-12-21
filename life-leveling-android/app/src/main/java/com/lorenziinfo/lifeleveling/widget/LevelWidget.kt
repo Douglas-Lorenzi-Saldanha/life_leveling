@@ -14,6 +14,7 @@ import com.lorenziinfo.lifeleveling.data.Game
 import com.lorenziinfo.lifeleveling.ui.AppTheme
 import com.lorenziinfo.lifeleveling.data.gold
 import com.lorenziinfo.lifeleveling.data.money
+import com.lorenziinfo.lifeleveling.data.showMoney
 
 /** Widget da tela inicial: nível, Missão Diária, sequência e Gold. */
 class LevelWidget : AppWidgetProvider() {
@@ -59,7 +60,7 @@ class LevelWidget : AppWidgetProvider() {
                 )
                 setTextColor(R.id.w_daily, if (penalties > 0) 0xFFFF5C7A.toInt() else if (done == daily.size) 0xFF4ADE80.toInt() else theme.accent.toArgb())
                 setTextViewText(R.id.w_streak, "🔥 ${p.streak} dia(s)")
-                setTextViewText(R.id.w_gold, "🪙 ${Game.money(Game.gold())}")
+                setTextViewText(R.id.w_gold, "🪙 ${Game.showMoney(Game.gold())}")
                 setTextColor(R.id.w_gold, theme.highlight.toArgb())
                 val open = PendingIntent.getActivity(
                     context, 5, Intent(context, MainActivity::class.java),

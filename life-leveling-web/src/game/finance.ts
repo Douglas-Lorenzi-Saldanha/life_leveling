@@ -10,6 +10,16 @@ export function money(v: number): string {
   return (v < 0 ? '-R$ ' : 'R$ ') + s
 }
 
+export const HIDDEN_MONEY = 'R$ •••••'
+
+/** Valor para MOSTRAR na tela: respeita o botão de olho. Não usar em registros salvos. */
+export const showMoney = (v: number) => (S.data.settings.hideMoney ? HIDDEN_MONEY : money(v))
+
+/** Esconde os valores em dinheiro dentro de um texto (registro do Sistema, avisos). */
+export const maskMoney = (text: string) => (S.data.settings.hideMoney ? text.replace(/-?R\$ ?-?[\d.]+,\d{2}/g, HIDDEN_MONEY) : text)
+
+export const setHideMoney = (hide: boolean) => update(d => ({ ...d, settings: { ...d.settings, hideMoney: hide } }))
+
 /** Aceita "12,50", "12.50" e "1.234,56". */
 export function parseMoney(text: string): number | null {
   const t = text.trim().replace('R$', '').replace(/\s/g, '')

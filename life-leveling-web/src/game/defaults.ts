@@ -117,7 +117,7 @@ export const defaultPlayer = (): Player => ({
 export const defaultSettings = (): Settings => ({
   reminderEnabled: true, reminderHour: 19, reminderMinute: 30, monthlyNonEssentialLimit: 0,
   theme: 'SISTEMA', soundEnabled: true, avatarVersion: 0, onboarded: false, sfxVolume: 0.8,
-  careerTheme: true, lastSplashDate: '', bankReading: true, budgets: {}
+  careerTheme: true, lastSplashDate: '', bankReading: true, budgets: {}, hideMoney: false
 })
 
 export const defaultTimer = (): TimerState => ({

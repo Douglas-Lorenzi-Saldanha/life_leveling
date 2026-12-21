@@ -58,6 +58,7 @@ import com.lorenziinfo.lifeleveling.data.duesForMonth
 import com.lorenziinfo.lifeleveling.data.editTransaction
 import com.lorenziinfo.lifeleveling.data.gold
 import com.lorenziinfo.lifeleveling.data.money
+import com.lorenziinfo.lifeleveling.data.showMoney
 import com.lorenziinfo.lifeleveling.data.monthIncome
 import com.lorenziinfo.lifeleveling.data.monthSpending
 import com.lorenziinfo.lifeleveling.data.overdueDues
@@ -124,7 +125,10 @@ fun FinanceScreen() {
     ) {
         // ------------------------------------------------------------ GOLD
         SystemPanel(title = "GOLD", accent = Sys.Gold) {
-            Text("🪙 ${Game.money(Game.gold())}", color = Sys.Gold, fontSize = 30.sp, fontWeight = FontWeight.Black)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("🪙 ${Game.showMoney(Game.gold())}", color = Sys.Gold, fontSize = 30.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
+                MoneyEye()
+            }
             Text("Soma de todas as contas, caixinhas e carteiras", color = Sys.Muted, fontSize = 12.sp)
             Spacer(Modifier.height(10.dp))
             val roots = d.wallets.filter { it.parentId == null }
@@ -149,7 +153,7 @@ fun FinanceScreen() {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 5.dp)) {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                (if (p.income) "+ " else "− ") + Game.money(p.amount),
+                                (if (p.income) "+ " else "− ") + Game.showMoney(p.amount),
                                 color = if (p.income) Sys.Green else Sys.Text, fontWeight = FontWeight.Bold
                             )
                             Text(
@@ -191,7 +195,7 @@ fun FinanceScreen() {
                 val ratio = (spentCat / limitCat).toFloat()
                 Row(Modifier.padding(top = 6.dp)) {
                     Text(cat.label, color = Sys.Text, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                    Text("${Game.money(spentCat)} / ${Game.money(limitCat.toDouble())}", color = if (ratio > 1f) Sys.Red else Sys.Muted, fontSize = 12.sp)
+                    Text("${Game.showMoney(spentCat)} / ${Game.showMoney(limitCat.toDouble())}", color = if (ratio > 1f) Sys.Red else Sys.Muted, fontSize = 12.sp)
                 }
                 ProgressBar(ratio, color = when {
                     ratio > 1f -> Sys.Red
@@ -221,11 +225,11 @@ fun FinanceScreen() {
             Row {
                 Column(Modifier.weight(1f)) {
                     Text("Total do mês", color = Sys.Muted, fontSize = 12.sp)
-                    Text(Game.money(total), color = Sys.Text, fontWeight = FontWeight.Bold)
+                    Text(Game.showMoney(total), color = Sys.Text, fontWeight = FontWeight.Bold)
                 }
                 Column(Modifier.weight(1f)) {
                     Text("Falta pagar", color = Sys.Muted, fontSize = 12.sp)
-                    Text(Game.money(total - paid), color = if (total - paid > 0) Sys.Orange else Sys.Green, fontWeight = FontWeight.Bold)
+                    Text(Game.showMoney(total - paid), color = if (total - paid > 0) Sys.Orange else Sys.Green, fontWeight = FontWeight.Bold)
                 }
             }
             if (total > 0) ProgressBar((paid / total).toFloat(), color = Sys.Green)
@@ -326,17 +330,17 @@ fun FinanceScreen() {
         val nonEssential = spending.filter { !it.essential }.sumOf { it.amount }
         val limit = d.settings.monthlyNonEssentialLimit
         SystemPanel(title = "RESUMO DE ${monthTitle(month).uppercase()}", accent = Sys.Muted) {
-            MoneyRow("Entradas", Game.money(incomeTotal), Sys.Green)
-            MoneyRow("Gastos", Game.money(spent), Sys.Red)
-            MoneyRow("Resultado", Game.money(incomeTotal - spent), if (incomeTotal - spent >= 0) Sys.Blue else Sys.Red, bold = true)
+            MoneyRow("Entradas", Game.showMoney(incomeTotal), Sys.Green)
+            MoneyRow("Gastos", Game.showMoney(spent), Sys.Red)
+            MoneyRow("Resultado", Game.showMoney(incomeTotal - spent), if (incomeTotal - spent >= 0) Sys.Blue else Sys.Red, bold = true)
             Spacer(Modifier.height(8.dp))
-            Text("Supérfluos: ${Game.money(nonEssential)}", color = Sys.Text, fontSize = 13.sp)
+            Text("Supérfluos: ${Game.showMoney(nonEssential)}", color = Sys.Text, fontSize = 13.sp)
             if (limit > 0) {
                 val ratio = (nonEssential / limit).toFloat()
                 ProgressBar(ratio, color = if (ratio > 1f) Sys.Red else if (ratio > 0.8f) Sys.Orange else Sys.Green)
                 Text(
-                    if (ratio > 1f) "Limite estourado em ${Game.money(nonEssential - limit)}"
-                    else "Ainda pode: ${Game.money(limit - nonEssential)} de ${Game.money(limit.toDouble())}",
+                    if (ratio > 1f) "Limite estourado em ${Game.showMoney(nonEssential - limit)}"
+                    else "Ainda pode: ${Game.showMoney(limit - nonEssential)} de ${Game.showMoney(limit.toDouble())}",
                     color = if (ratio > 1f) Sys.Red else Sys.Muted, fontSize = 12.sp
                 )
             }
@@ -349,7 +353,7 @@ fun FinanceScreen() {
                     .forEach { (cat, v) ->
                         Row(Modifier.padding(vertical = 2.dp)) {
                             Text(cat.label, color = Sys.Text, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                            Text(Game.money(v), color = if (cat.essential) Sys.Text else Sys.Orange, fontSize = 13.sp)
+                            Text(Game.showMoney(v), color = if (cat.essential) Sys.Text else Sys.Orange, fontSize = 13.sp)
                         }
                         ProgressBar((v / spent).toFloat(), height = 4, color = if (cat.essential) Sys.Blue else Sys.Orange)
                     }
@@ -365,7 +369,7 @@ fun FinanceScreen() {
                 Row(Modifier.padding(top = 10.dp, bottom = 2.dp)) {
                     Text(dayLabel(date), color = Sys.Blue, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.weight(1f))
                     Text(
-                        (if (dayTotal >= 0) "+ " else "− ") + Game.money(kotlin.math.abs(dayTotal)),
+                        (if (dayTotal >= 0) "+ " else "− ") + Game.showMoney(kotlin.math.abs(dayTotal)),
                         color = Sys.Muted, fontSize = 12.sp
                     )
                 }
@@ -439,12 +443,12 @@ private fun WalletRow(w: Wallet, indent: Boolean, onClick: () -> Unit) {
             if (!indent) {
                 val children = Game.data.wallets.count { it.parentId == w.id }
                 Text(
-                    if (children > 0) "$children caixinha(s) · total ${Game.money(Game.walletTotal(w))}" else w.kind.label,
+                    if (children > 0) "$children caixinha(s) · total ${Game.showMoney(Game.walletTotal(w))}" else w.kind.label,
                     color = Sys.Muted, fontSize = 11.sp
                 )
             }
         }
-        Text(Game.money(w.balance), color = if (w.balance >= 0) Sys.Gold else Sys.Red, fontWeight = FontWeight.Bold)
+        Text(Game.showMoney(w.balance), color = if (w.balance >= 0) Sys.Gold else Sys.Red, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -485,7 +489,7 @@ private fun DueRow(due: BillDue, onPay: () -> Unit, onEdit: () -> Unit) {
             }
         }
         Column(horizontalAlignment = Alignment.End) {
-            Text(Game.money(due.bill.amount), color = if (due.paid) Sys.Muted else Sys.Text, fontWeight = FontWeight.Bold)
+            Text(Game.showMoney(due.bill.amount), color = if (due.paid) Sys.Muted else Sys.Text, fontWeight = FontWeight.Bold)
             if (!due.paid) {
                 Text(
                     "PAGAR",
@@ -551,7 +555,7 @@ private fun TransactionRow(t: Transaction, editable: Boolean = true) {
             if (sub.isNotBlank()) Text(sub, color = Sys.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(
-            (if (t.income) "+ " else if (isTransfer) "" else "− ") + Game.money(t.amount),
+            (if (t.income) "+ " else if (isTransfer) "" else "− ") + Game.showMoney(t.amount),
             color = color, fontWeight = FontWeight.Bold, fontSize = 14.sp
         )
     }
@@ -625,7 +629,7 @@ private fun EditTransactionDialog(t: Transaction, onDismiss: () -> Unit) {
             onDismissRequest = { confirmDelete = false },
             containerColor = Sys.PanelDark,
             title = { Text("Apagar lançamento?", color = Sys.Text) },
-            text = { Text("${Game.money(t.amount)}\nO saldo da carteira volta como estava.", color = Sys.Muted) },
+            text = { Text("${Game.showMoney(t.amount)}\nO saldo da carteira volta como estava.", color = Sys.Muted) },
             confirmButton = { TextButton(onClick = { Game.deleteTransaction(t.id); confirmDelete = false; onDismiss() }) { Text("Apagar", color = Sys.Red) } },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancelar", color = Sys.Muted) } }
         )
@@ -900,7 +904,7 @@ private fun ConfirmPendingDialog(p: com.lorenziinfo.lifeleveling.data.PendingTx,
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Sys.PanelDark,
-        title = { Text((if (p.income) "Entrada de " else "Gasto de ") + Game.money(p.amount), color = Sys.Blue) },
+        title = { Text((if (p.income) "Entrada de " else "Gasto de ") + Game.showMoney(p.amount), color = Sys.Blue) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 if (p.merchant.isNotBlank()) Text(p.merchant, color = Sys.Text, fontWeight = FontWeight.Bold)

@@ -1,5 +1,6 @@
 package com.lorenziinfo.lifeleveling.ui
 
+import com.lorenziinfo.lifeleveling.data.maskMoney
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.BackHandler
@@ -269,7 +270,7 @@ private fun NoticeHost(modifier: Modifier) {
         ) {
             Column {
                 Text("[ SISTEMA ]", color = Sys.Blue, fontFamily = FontFamily.Monospace, fontSize = 11.sp, letterSpacing = 2.sp)
-                Text(current?.second ?: "", color = Sys.Text, fontSize = 15.sp)
+                Text(Game.maskMoney(current?.second ?: ""), color = Sys.Text, fontSize = 15.sp)
             }
         }
     }

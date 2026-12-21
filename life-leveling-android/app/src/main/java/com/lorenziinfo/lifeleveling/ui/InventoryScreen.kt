@@ -45,6 +45,7 @@ import com.lorenziinfo.lifeleveling.data.discardItem
 import com.lorenziinfo.lifeleveling.data.expiringItems
 import com.lorenziinfo.lifeleveling.data.isExpired
 import com.lorenziinfo.lifeleveling.data.money
+import com.lorenziinfo.lifeleveling.data.showMoney
 import com.lorenziinfo.lifeleveling.data.parseMoney
 import com.lorenziinfo.lifeleveling.data.saveItem
 
@@ -104,7 +105,7 @@ fun InventoryScreen() {
                     Text("itens", color = Sys.Muted, fontSize = 12.sp)
                 }
                 Column(Modifier.weight(1.4f)) {
-                    Text(Game.money(totalValue), color = Sys.Gold, fontSize = 20.sp, fontWeight = FontWeight.Black)
+                    Text(Game.showMoney(totalValue), color = Sys.Gold, fontSize = 20.sp, fontWeight = FontWeight.Black)
                     Text("valor estimado", color = Sys.Muted, fontSize = 12.sp)
                 }
             }
@@ -273,7 +274,7 @@ private fun ItemSlot(item: Item, onDiscard: () -> Unit, onClick: () -> Unit) {
                         .padding(horizontal = 8.dp, vertical = 2.dp)
                 )
             } else if (item.value > 0) {
-                Text(Game.money(item.value), color = Sys.Muted, fontSize = 11.sp)
+                Text(Game.showMoney(item.value), color = Sys.Muted, fontSize = 11.sp)
             }
         }
     }

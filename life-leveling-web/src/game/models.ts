@@ -82,6 +82,8 @@ export interface Settings {
   lastSplashDate: string
   bankReading: boolean
   budgets: Partial<Record<ExpenseCategory, number>>
+  /** Esconde os valores em dinheiro na tela (para mostrar o app a outras pessoas). */
+  hideMoney: boolean
 }
 
 export interface PendingTx { id: number; at: number; amount: number; income: boolean; merchant: string; source: string }

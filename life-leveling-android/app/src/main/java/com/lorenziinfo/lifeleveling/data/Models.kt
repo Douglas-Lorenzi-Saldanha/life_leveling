@@ -94,7 +94,9 @@ data class Settings(
     /** Ler notificações do banco para sugerir lançamentos. */
     val bankReading: Boolean = true,
     /** Orçamento mensal por categoria (R$). */
-    val budgets: Map<ExpenseCategory, Int> = emptyMap()
+    val budgets: Map<ExpenseCategory, Int> = emptyMap(),
+    /** Esconde os valores em dinheiro na tela (para mostrar o app a outras pessoas). */
+    val hideMoney: Boolean = false
 )
 
 /** Lançamento detectado numa notificação do banco, esperando confirmação. */

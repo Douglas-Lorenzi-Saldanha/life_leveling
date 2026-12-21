@@ -32,6 +32,17 @@ import java.time.temporal.ChronoUnit
 
 fun Game.money(v: Double): String = String.format(java.util.Locale("pt", "BR"), "R\$ %,.2f", v)
 
+const val HIDDEN_MONEY = "R\$ •••••"
+private val MONEY_IN_TEXT = Regex("""-?R\$ ?-?[\d.]+,\d{2}""")
+
+/** Valor para MOSTRAR na tela: respeita o botão de olho (privacidade). Não usar em registros salvos. */
+fun Game.showMoney(v: Double): String = if (data.settings.hideMoney) HIDDEN_MONEY else money(v)
+
+/** Esconde os valores em dinheiro dentro de um texto (registro do Sistema, avisos). */
+fun Game.maskMoney(text: String): String = if (data.settings.hideMoney) MONEY_IN_TEXT.replace(text, HIDDEN_MONEY) else text
+
+fun Game.setHideMoney(hide: Boolean) = update { d -> d.copy(settings = d.settings.copy(hideMoney = hide)) }
+
 /** Aceita "12,50", "12.50" e "1.234,56". */
 fun Game.parseMoney(text: String): Double? {
     val t = text.trim().replace("R$", "").replace(" ", "")

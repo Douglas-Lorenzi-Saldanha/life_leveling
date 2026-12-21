@@ -1,5 +1,9 @@
 package com.lorenziinfo.lifeleveling
 
+import com.lorenziinfo.lifeleveling.data.showMoney
+import com.lorenziinfo.lifeleveling.data.maskMoney
+import com.lorenziinfo.lifeleveling.data.setHideMoney
+import com.lorenziinfo.lifeleveling.data.money
 import com.lorenziinfo.lifeleveling.crash.CrashLog
 import com.lorenziinfo.lifeleveling.data.Achievements
 import com.lorenziinfo.lifeleveling.data.BadHabit
@@ -392,6 +396,20 @@ class GameFlowTest {
         repeat(7) { Game.addExpense(1.0, ExpenseCategory.OUTROS, "x", essential = true, walletId = 1) }
         assertEquals(5 * 5, d.player.totalXp)
         assertEquals(7, d.transactions.map { it.id }.distinct().size) // nenhum id repetido
+    }
+
+    @Test
+    fun olhoEscondeOsValoresSoNaTela() {
+        start(carteiras())
+        assertEquals(Game.money(1500.0), Game.showMoney(Game.gold()))
+        Game.setHideMoney(true)
+        assertEquals("R$ •••••", Game.showMoney(Game.gold()))
+        assertEquals("Gasto registrado: R$ ••••• (+5 XP)", Game.maskMoney("Gasto registrado: R$ 1.032,90 (+5 XP)"))
+        // o que fica salvo continua com o valor de verdade
+        Game.addExpense(45.9, ExpenseCategory.DELIVERY, "iFood", essential = false, walletId = 1)
+        assertTrue(d.log.first().text.contains("45,90"))
+        Game.setHideMoney(false)
+        assertEquals("Gasto: R$ 45,90", Game.maskMoney("Gasto: R$ 45,90"))
     }
 
     // ------------------------------------------------------------------- dieta

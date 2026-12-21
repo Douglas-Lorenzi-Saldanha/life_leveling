@@ -6,6 +6,7 @@ import { S, subscribe } from '../game/game'
 import type { GameData } from '../game/models'
 import { dateDigitsToIso, isoToDateDigits, maskDate } from '../game/dates'
 import { play } from './sfx'
+import { setHideMoney } from '../game/finance'
 
 /** Redesenha o componente sempre que o estado do jogo muda. */
 export function useGame(): GameData {
@@ -232,4 +233,14 @@ export function LineChart(p: { points: { x: number; y: number }[]; goal?: number
 
 export function Empty(p: { children: ComponentChildren }) {
   return <div class="hint center" style={{ padding: '10px 0' }}>{p.children}</div>
+}
+
+/** Botão de olho: mostra ou esconde os valores em dinheiro (privacidade ao mostrar o app). */
+export function MoneyEye(p: { small?: boolean }) {
+  const hidden = S.data.settings.hideMoney
+  return (
+    <button type="button" class="icon-btn" aria-label={hidden ? 'Mostrar valores' : 'Esconder valores'}
+      style={p.small ? { fontSize: '13px', padding: '0 2px' } : undefined}
+      onClick={e => { e.stopPropagation(); play('click', 0.4); setHideMoney(!hidden) }}>{hidden ? '🙈' : '👁'}</button>
+  )
 }

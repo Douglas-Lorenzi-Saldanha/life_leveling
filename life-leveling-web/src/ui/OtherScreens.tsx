@@ -4,7 +4,7 @@ import * as D from '../game/diet'
 import type { Item, ItemCategory, Reward } from '../game/models'
 import { ITEM_CATEGORIES, ITEM_INFO } from '../game/models'
 import { addDays, dayLabel, shortDateBr, todayIso } from '../game/dates'
-import { money, parseMoney } from '../game/finance'
+import { showMoney as money, parseMoney } from '../game/finance'
 import { Btn, Chip, Chips, Confirm, DateField, Dialog, Field, Hint, Panel, Stepper, useGame } from './components'
 
 // ------------------------------------------------------------------- estudos

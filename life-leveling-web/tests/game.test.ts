@@ -263,6 +263,17 @@ describe('finanças', () => {
     expect(F.budgetAlert(90, 120, 100)).toBe('estourou')
     expect(F.budgetAlert(10, 20, 0)).toBeNull()
   })
+  it('olho esconde os valores só na tela', () => {
+    G.setDataForTest(wallets())
+    expect(F.showMoney(F.gold())).toBe('R$ 1.500,00')
+    F.setHideMoney(true)
+    expect(F.showMoney(F.gold())).toBe('R$ •••••')
+    expect(F.maskMoney('Gasto registrado: R$ 1.032,90 (+5 XP)')).toBe('Gasto registrado: R$ ••••• (+5 XP)')
+    F.addExpense(45.9, 'DELIVERY', 'iFood', false, 1)
+    expect(d().log[0].text).toContain('45,90')
+    F.setHideMoney(false)
+    expect(F.maskMoney('Gasto: R$ 45,90')).toBe('Gasto: R$ 45,90')
+  })
   it('dinheiro no formato brasileiro', () => {
     expect(F.money(1032.9)).toBe('R$ 1.032,90')
     expect(F.parseMoney('1.234,56')).toBeCloseTo(1234.56)

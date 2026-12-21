@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 import * as G from '../game/game'
 import { S, clearLevelUp, dismissNotice, effectiveTheme } from '../game/game'
 import { applyTheme } from './theme'
+import { maskMoney } from '../game/finance'
 import { Btn, Panel, useGame } from './components'
 import { Onboarding, Splash } from './Onboarding'
 import { StatusScreen } from './StatusScreen'
@@ -140,7 +141,7 @@ function Notices() {
   }, [list.map(n => n.id).join(',')])
   return (
     <div class="notices" aria-live="polite">
-      {list.map(n => <div class="notice" key={n.id}>{n.text}</div>)}
+      {list.map(n => <div class="notice" key={n.id}>{maskMoney(n.text)}</div>)}
     </div>
   )
 }
