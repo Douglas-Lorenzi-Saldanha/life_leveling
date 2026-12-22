@@ -130,10 +130,30 @@ try {
   check()
 
   log('módulos')
-  for (const mod of ['Loja', 'Finanças', 'Dieta', 'Estudos', 'Inventário', 'Configurações']) {
+  for (const mod of ['Loja', 'Finanças', 'Dieta', 'Estudos', 'Inventário', 'Pets', 'Configurações']) {
     await tap('Mais', { exact: true })
     await page.locator('.panel', { hasText: mod }).first().tap()
     await page.waitForTimeout(300)
+    if (mod !== 'Loja' && mod !== 'Configurações' && mod !== 'Pets') {
+      await tap('Configuração rápida')
+      const add = page.locator('.overlay button', { hasText: 'Adicionar' }).last()
+      if (await add.isDisabled()) await page.locator('.overlay .check-row').first().tap()
+      await page.locator('.overlay button', { hasText: 'Adicionar' }).last().tap()
+      await page.waitForTimeout(300)
+      check()
+    }
+    if (mod === 'Pets') {
+      await tap('+ Novo companheiro')
+      await fill('Nome', 'Mingau')
+      await tap('Salvar', { exact: true })
+      await page.locator('.overlay button', { hasText: 'Criar' }).last().tap()
+      await page.waitForTimeout(300)
+      await tap('+ Vacina ou remédio')
+      await tap('V4', { exact: true })
+      await tap('+1 ano', { exact: true })
+      await tap('Salvar', { exact: true })
+      await shot('pets')
+    }
     if (mod === 'Finanças') {
       await tap('+ Conta')
       await fill('Nome (ex.: Nubank, Caixa, Reserva)', 'Nubank')

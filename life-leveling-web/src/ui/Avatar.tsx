@@ -21,7 +21,7 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 }
 
 /** Recorta em quadrado (centro) e reduz para 512 px. */
-async function squareFromFile(file: File): Promise<string> {
+export async function squareFromFile(file: File): Promise<string> {
   const url = URL.createObjectURL(file)
   try {
     const img = await loadImage(url)

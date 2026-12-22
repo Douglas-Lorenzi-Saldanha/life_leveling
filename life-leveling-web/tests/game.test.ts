@@ -18,7 +18,7 @@ const base = (over: Partial<GameData> = {}): GameData =>
   newGameData({ quests: [], achievements: Object.fromEntries(ACHIEVEMENTS.map(a => [a.id, '2026-01-01'])), ...over })
 
 const quest = (id: number, title: string, daily: boolean, over: Partial<Quest> = {}): Quest => ({
-  id, title, stat: 'FORCA', difficulty: 'E', daily, lastDone: null, penalty: false, times: 1, doneCount: 0, countDate: null, weekdays: [], dueDate: null, ...over
+  id, title, stat: 'FORCA', difficulty: 'E', daily, lastDone: null, penalty: false, times: 1, doneCount: 0, countDate: null, weekdays: [], dueDate: null, recur: '', earned: 0, prevDueDate: null, petId: null, ...over
 })
 
 beforeEach(() => G.setDataForTest(base()))
@@ -612,5 +612,63 @@ describe('dias da semana, datas e duplicar', () => {
     expect(parseHeight('54')).toBe(54)
     expect(parseHeight('280')).toBe(280)
     expect(parseHeight('281')).toBeNull()
+  })
+})
+
+describe('desmarcar, repetir e pets', () => {
+  const semConquistas = (g: GameData): GameData => ({ ...g, achievements: Object.fromEntries(ACHIEVEMENTS.map(a => [a.id, '2026-01-01'])) })
+  it('desmarcar devolve XP e cristais', () => {
+    G.setDataForTest(semConquistas(base()))
+    G.addQuest('Ler', 'INTELIGENCIA', 'C', false)
+    const q = d().quests[d().quests.length - 1]
+    const xp0 = d().player.totalXp, c0 = d().crystals
+    G.completeQuest(q.id)
+    expect(d().player.totalXp).toBeGreaterThan(xp0)
+    G.uncheckQuest(q.id)
+    expect(d().player.totalXp).toBe(xp0)
+    expect(d().crystals).toBe(c0)
+    expect(G.isDone(d().quests[d().quests.length - 1])).toBe(false)
+  })
+  it('desmarcar diária tira o bônus da missão', () => {
+    G.setDataForTest(semConquistas(base({ quests: [] })))
+    G.addQuest('Beber água', 'VITALIDADE', 'E', true)
+    const q = d().quests[0]
+    const s0 = d().player.streak, xp0 = d().player.totalXp
+    G.completeQuest(q.id)
+    expect(d().lastDailyClear).toBe(G.today())
+    G.uncheckQuest(q.id)
+    expect(d().lastDailyClear).toBe('')
+    expect(d().player.streak).toBe(s0)
+    expect(d().player.totalXp).toBe(xp0)
+  })
+  it('mensal vai para o próximo mês (e volta ao desmarcar)', () => {
+    G.setDataForTest(base())
+    const t = G.today()
+    G.addQuest('Pagar aluguel', 'DISCIPLINA', 'C', false, 1, [], t, 'MENSAL')
+    const q = d().quests[d().quests.length - 1]
+    G.completeQuest(q.id)
+    const after = d().quests[d().quests.length - 1]
+    expect(after.dueDate).toBe(G.nextRecur(t, 'MENSAL'))
+    expect(G.isScheduled(after)).toBe(true)
+    G.uncheckQuest(q.id)
+    expect(d().quests[d().quests.length - 1].dueDate).toBe(t)
+    expect(G.nextRecur('2027-01-31', 'MENSAL')).toBe('2027-02-28')
+    expect(G.nextRecur('2028-02-29', 'ANUAL')).toBe('2029-02-28')
+    expect(G.nextRecur('2026-12-28', 'SEMANAL')).toBe('2027-01-04')
+  })
+  it('cuidar do pet aumenta o vínculo', async () => {
+    const P = await import('../src/game/pets')
+    G.setDataForTest(base())
+    const id = P.savePet({ ...P.emptyPet(), name: 'Mingau' })
+    expect(P.petCareFor('GATO').some(c => c.title.includes('areia'))).toBe(true)
+    expect(P.petCareFor('CACHORRO').some(c => c.title.includes('areia'))).toBe(false)
+    G.addQuest('Dar comida (Mingau)', 'DISCIPLINA', 'E', true, 1, [], null, '', id)
+    G.completeQuest(d().quests[d().quests.length - 1].id)
+    expect(d().pets[0].bond).toBe(1)
+    G.uncheckQuest(d().quests[d().quests.length - 1].id)
+    expect(d().pets[0].bond).toBe(0)
+    const n = normalize({ pets: [{ id: 5, name: 'Rex', species: 'CACHORRO', vaccines: [{ id: 1, name: 'V10', date: '2026-01-01', nextDate: '2027-01-01' }] }, { id: 6, name: '' }] })
+    expect(n.pets.map(p => p.name)).toEqual(['Rex'])
+    expect(n.pets[0].vaccines[0].nextDate).toBe('2027-01-01')
   })
 })

@@ -34,7 +34,7 @@ export function SendTransferDialog(p: { onClose: () => void }) {
   const [session, setSession] = useState<{ code: string; frames: string[] } | null>(null)
   const [i, setI] = useState(0)
   const [slow, setSlow] = useState(false)
-  useEffect(() => { smallAvatar().then(a => encodeTransfer(exportJson(a))).then(setSession) }, [])
+  useEffect(() => { smallAvatar().then(a => encodeTransfer(exportJson(a, false))).then(setSession) }, [])
   useEffect(() => {
     if (!session) return
     const t = setInterval(() => setI(x => (x + 1) % session.frames.length), slow ? 900 : 450)

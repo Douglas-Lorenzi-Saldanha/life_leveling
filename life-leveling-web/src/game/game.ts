@@ -495,10 +495,33 @@ export const deleteBadHabit = (id: number) => update(d => ({ ...d, badHabits: d.
 // ----------------------------------------------------------------- quests
 
 function newQuest(title: string, stat: Stat, difficulty: Difficulty, daily: boolean, times = 1, penalty = false): Quest {
-  return { id: nextId(), title, stat, difficulty, daily, lastDone: null, penalty, times, doneCount: 0, countDate: null, weekdays: [], dueDate: null }
+  return { id: nextId(), title, stat, difficulty, daily, lastDone: null, penalty, times, doneCount: 0, countDate: null, weekdays: [], dueDate: null, recur: '', earned: 0, prevDueDate: null, petId: null }
 }
 
-export const isDone = (q: Quest) => (q.daily ? q.lastDone === today() : q.lastDone !== null)
+export const isDone = (q: Quest) =>
+  q.daily ? q.lastDone === today() : q.recur ? false /* quest que repete vai para a próxima data */ : q.lastDone !== null
+
+/** Dá para desmarcar? (feita ou com progresso hoje) */
+export function canUncheck(q: Quest): boolean {
+  const t = today()
+  if (q.recur) return q.lastDone === t && q.prevDueDate !== null
+  if (q.daily) return q.countDate === t && (q.doneCount > 0 || q.lastDone === t)
+  return q.lastDone !== null || (q.countDate === t && q.doneCount > 0)
+}
+
+export const RECURS = ['SEMANAL', 'MENSAL', 'ANUAL']
+export const recurLabel = (r: string) => (r === 'SEMANAL' ? 'toda semana' : r === 'MENSAL' ? 'todo mês' : r === 'ANUAL' ? 'todo ano' : '')
+
+/** Próxima data de uma quest que repete (igual ao Android: mês curto usa o último dia). */
+export function nextRecur(iso: string, recur: string): string {
+  if (recur === 'SEMANAL') return addDays(iso, 7)
+  const [y, m, d] = iso.split('-').map(Number)
+  const months = recur === 'MENSAL' ? 1 : recur === 'ANUAL' ? 12 : 0
+  const total = y * 12 + (m - 1) + months
+  const ny = Math.floor(total / 12), nm = total % 12 + 1
+  const last = new Date(Date.UTC(ny, nm, 0)).getUTCDate()
+  return `${ny}-${String(nm).padStart(2, '0')}-${String(Math.min(d, last)).padStart(2, '0')}`
+}
 
 /** A diária vale neste dia? (diárias com dias da semana só contam nesses dias) */
 export const activeOn = (q: Quest, date: string = today()) =>
@@ -508,7 +531,7 @@ export const dailyToday = (d: GameData = S.data, date: string = today()) => d.qu
 /** Quest única agendada para depois de hoje. */
 export const isScheduled = (q: Quest) => !q.daily && q.dueDate !== null && q.dueDate > today()
 /** Quest única com data que já passou e ainda não foi feita. */
-export const isLate = (q: Quest) => !q.daily && q.lastDone === null && q.dueDate !== null && q.dueDate < today()
+export const isLate = (q: Quest) => !q.daily && (q.lastDone === null || q.recur !== '') && q.dueDate !== null && q.dueDate < today()
 
 export const WEEKDAY_SHORT = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']
 export function weekdaysLabel(days: number[]): string {
@@ -535,11 +558,24 @@ export function completeQuest(id: number) {
     const t = today()
     const count = questCount(q) + 1
     const finished = count >= q.times
+    const earnedBefore = q.countDate === t ? q.earned : 0
     let d: GameData = {
       ...d0,
       quests: d0.quests.map(x => (x.id === id ? { ...x, doneCount: count, countDate: t, lastDone: finished ? t : x.lastDone } : x))
     }
+    const before = d.player.totalXp
     d = gainXp(d, DIFF_XP[q.difficulty], q.stat, q.times > 1 ? `Quest: ${q.title} (${count}/${q.times})` : `Quest: ${q.title}`)
+    const got = d.player.totalXp - before
+    d = { ...d, quests: d.quests.map(x => (x.id === id ? { ...x, earned: earnedBefore + got } : x)) }
+    // Pet: cuidar aumenta o vínculo
+    if (q.petId !== null) d = { ...d, pets: d.pets.map(p => (p.id === q.petId ? { ...p, bond: p.bond + 1 } : p)) }
+    // Quest que repete (semanal, mensal, anual): vai para a próxima data
+    if (finished && q.recur) {
+      let next = nextRecur(q.dueDate ?? t, q.recur)
+      while (next <= t) next = nextRecur(next, q.recur)
+      d = { ...d, quests: d.quests.map(x => (x.id === id ? { ...x, prevDueDate: q.dueDate ?? t, dueDate: next, doneCount: 0 } : x)) }
+      notify(`Próxima vez: ${next.substring(8, 10)}/${next.substring(5, 7)}/${next.substring(0, 4)}`)
+    }
     if (!finished) return d
 
     const daily = dailyToday(d)
@@ -551,8 +587,9 @@ export function completeQuest(id: number) {
         dailyClears: [...new Set([...d.dailyClears, t])].slice(-400),
         player: { ...d.player, streak, bestStreak: Math.max(streak, d.player.bestStreak) }
       }
+      const beforeBonus = d.player.totalXp
       d = gainXp(d, 100, null, 'MISSÃO DIÁRIA CONCLUÍDA')
-      d = { ...d, hp: Math.min(MAX_HP, d.hp + 20) }
+      d = { ...d, hp: Math.min(MAX_HP, d.hp + 20), dailyBonusXp: d.player.totalXp - beforeBonus }
       notify(`Sequência: ${streak} dia(s)`)
       if (streak % 7 === 0 && d.streakShields < MAX_SHIELDS) {
         d = { ...d, streakShields: d.streakShields + 1 }
@@ -563,17 +600,81 @@ export function completeQuest(id: number) {
   })
 }
 
-export function addQuest(title: string, stat: Stat, difficulty: Difficulty, daily: boolean, times = 1, weekdays: number[] = [], dueDate: string | null = null) {
+export function addQuest(title: string, stat: Stat, difficulty: Difficulty, daily: boolean, times = 1, weekdays: number[] = [], dueDate: string | null = null, recur = '', petId: number | null = null) {
+  const r = daily || !RECURS.includes(recur) ? '' : recur
   update(d => (!title.trim() ? d : {
     ...d,
-    quests: [...d.quests, { ...newQuest(title.trim(), stat, difficulty, daily, clamp(times, 1, 20)), weekdays: questDays(daily, weekdays), dueDate: daily ? null : dueDate }]
+    quests: [...d.quests, {
+      ...newQuest(title.trim(), stat, difficulty, daily, clamp(times, 1, 20)), weekdays: questDays(daily, weekdays),
+      dueDate: daily ? null : dueDate ?? (r ? today() : null), recur: r, petId
+    }]
   }))
+}
+
+/**
+ * Desmarca uma quest marcada por engano: volta o progresso de hoje e devolve o XP e os cristais que ela deu.
+ * Se ela completou a Missão Diária, o bônus e a sequência de hoje também voltam.
+ */
+export function uncheckQuest(id: number) {
+  act('desmarcar', d0 => {
+    const q = d0.quests.find(x => x.id === id)
+    if (!q || !canUncheck(q)) return d0
+    const t = today()
+    const xp = q.countDate === t || q.lastDone === t ? q.earned : 0
+    const wasDaily = q.daily && q.lastDone === t
+    let d: GameData = {
+      ...d0,
+      quests: d0.quests.map(x => x.id !== id ? x : x.recur
+        ? { ...x, dueDate: x.prevDueDate, prevDueDate: null, lastDone: null, doneCount: 0, earned: 0 }
+        : { ...x, lastDone: null, doneCount: 0, earned: 0 })
+    }
+    if (xp > 0) d = removeXp(d, xp, q.stat)
+    if (q.petId !== null) d = { ...d, pets: d.pets.map(p => (p.id === q.petId ? { ...p, bond: Math.max(0, p.bond - 1) } : p)) }
+    if (wasDaily && d.lastDailyClear === t) {
+      if (d.player.streak > 0 && d.player.streak % 7 === 0) d = { ...d, streakShields: Math.max(0, d.streakShields - 1) }
+      d = removeXp(d, d.dailyBonusXp, null)
+      d = { ...d, lastDailyClear: '', dailyBonusXp: 0, dailyClears: d.dailyClears.filter(x => x !== t), hp: Math.max(1, d.hp - 20), player: { ...d.player, streak: Math.max(0, d.player.streak - 1) } }
+    }
+    notify(`Quest desmarcada: ${q.title}${xp > 0 ? ` (-${xp} XP)` : ''}`)
+    return d
+  })
+}
+
+/** Tira XP (desmarcar): pode voltar de nível e de atributo. Cristais também voltam. */
+export function removeXp(d: GameData, amount: number, stat: Stat | null): GameData {
+  if (amount <= 0) return d
+  const p = d.player
+  let level = p.level
+  let xp = p.xp - amount
+  while (xp < 0 && level > 1) { level--; xp += xpToNext(level) }
+  if (xp < 0) xp = 0
+  const stats = { ...p.stats }
+  const statXp = { ...p.statXp }
+  if (stat) {
+    let sx = (statXp[stat] ?? 0) - amount
+    let sv = stats[stat] ?? 1
+    while (sx < 0 && sv > 1) { sv--; sx += 100 }
+    statXp[stat] = Math.max(0, sx)
+    stats[stat] = sv
+  }
+  const day = today()
+  return {
+    ...d,
+    crystals: Math.max(0, d.crystals - crystalsFor(amount)),
+    xpByDate: { ...d.xpByDate, [day]: Math.max(0, (d.xpByDate[day] ?? 0) - amount) },
+    player: { ...p, level, xp, totalXp: Math.max(0, p.totalXp - amount), stats, statXp },
+    log: [{ date: stamp(), text: `Desmarcado (-${amount} XP)` }, ...d.log].slice(0, 100)
+  }
 }
 
 export function editQuest(q: Quest) {
   update(d => (!q.title.trim() ? d : {
     ...d,
-    quests: d.quests.map(x => (x.id === q.id ? { ...q, title: q.title.trim(), times: clamp(q.times, 1, 20), weekdays: questDays(q.daily, q.weekdays), dueDate: q.daily ? null : q.dueDate } : x))
+    quests: d.quests.map(x => (x.id === q.id ? {
+      ...q, title: q.title.trim(), times: clamp(q.times, 1, 20), weekdays: questDays(q.daily, q.weekdays),
+      recur: q.daily || !RECURS.includes(q.recur) ? '' : q.recur,
+      dueDate: q.daily ? null : q.dueDate ?? (RECURS.includes(q.recur) ? today() : null)
+    } : x))
   }))
 }
 

@@ -89,9 +89,15 @@ const MARK = 'lifeLevelingBackup'
 const ITERATIONS = 120_000
 
 /** Backup com a foto de perfil junto (campo "avatar", data URL — o mesmo formato do Android). null = sem foto. */
-export function exportJson(avatar: string | null = getAvatar()): string {
+export function exportJson(avatar: string | null = getAvatar(), withPetPhotos = true): string {
   const obj: Record<string, unknown> = { ...withArchive(S.data, readArchive()) }
   if (avatar) obj.avatar = avatar
+  // fotos dos pets (no backup completo; no QR code ficam de fora)
+  if (withPetPhotos) {
+    const photos: Record<string, string> = {}
+    for (const p of S.data.pets) { try { const u = localStorage.getItem(`ll_pet_${p.id}`); if (u) photos[p.id] = u } catch { /* nada */ } }
+    if (Object.keys(photos).length) obj.petPhotos = photos
+  }
   return JSON.stringify(obj)
 }
 
@@ -156,6 +162,11 @@ export function importJson(raw: string): boolean {
     parsed = normalize(j)
     // foto de perfil que veio no backup (do Android, iPhone ou computador)
     if (typeof j.avatar === 'string' && j.avatar.startsWith('data:image')) setAvatar(j.avatar, null)
+    if (typeof j.petPhotos === 'object' && j.petPhotos !== null) {
+      for (const [id, url] of Object.entries(j.petPhotos as Record<string, unknown>)) {
+        if (typeof url === 'string' && url.startsWith('data:image')) { try { localStorage.setItem(`ll_pet_${id}`, url) } catch { /* sem espaço */ } }
+      }
+    }
   } catch {
     return false
   }

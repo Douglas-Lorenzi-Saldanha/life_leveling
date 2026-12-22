@@ -1,9 +1,9 @@
 import type {
-  Injury,
+  Injury, Pet, PetVaccine,
   Exercise, BadHabit, Bill, CleanTask, DietProfile, DungeonStep, Exam, Fast, GameData, Goal, Item, LiftRecord, Meal,
   Player, Quest, Reward, SavedFood, Settings, StudySession, TimerState, Transaction, Wallet, Workout, WorkoutPlan
 } from './models'
-import { STATS, HEALTH_CONDITIONS, DIET_STYLES, BODY_AREAS, defaultA11y } from './models'
+import { STATS, HEALTH_CONDITIONS, DIET_STYLES, BODY_AREAS, PET_SPECIES, defaultA11y } from './models'
 
 // Conteúdo inicial: o mesmo do app Android.
 
@@ -14,7 +14,7 @@ export const defaultQuests = (): Quest[] => [
 ]
 
 function q(id: number, title: string, stat: Quest['stat'], difficulty: Quest['difficulty'], daily: boolean): Quest {
-  return { id, title, stat, difficulty, daily, lastDone: null, penalty: false, times: 1, doneCount: 0, countDate: null, weekdays: [], dueDate: null }
+  return { id, title, stat, difficulty, daily, lastDone: null, penalty: false, times: 1, doneCount: 0, countDate: null, weekdays: [], dueDate: null, recur: '', earned: 0, prevDueDate: null, petId: null }
 }
 
 export const PENALTIES = [
@@ -140,6 +140,7 @@ export function newGameData(over: Partial<GameData> = {}): GameData {
     timer: defaultTimer(),
     lastDayChecked: '',
     lastDailyClear: '',
+    dailyBonusXp: 0,
     log: [],
     settings: defaultSettings(),
     expenses: [], incomes: [], debts: [],
@@ -185,6 +186,7 @@ export function newGameData(over: Partial<GameData> = {}): GameData {
     waterMl: 0,
     waterGoalMl: 2000,
     injuries: [],
+    pets: [],
     ...over
   }
 }
@@ -256,9 +258,18 @@ export function normalize(raw: unknown): GameData {
   d.dietProfile.conditions = Array.isArray(d.dietProfile.conditions)
     ? d.dietProfile.conditions.filter(c => (HEALTH_CONDITIONS as string[]).includes(c)) : []
   if (!(DIET_STYLES as string[]).includes(d.dietProfile.style)) d.dietProfile.style = 'EQUILIBRADA'
+  d.pets = list(raw.pets, r => {
+    const p = fill<Pet>({ id: 0, name: '', species: 'GATO', breed: '', sex: '', birthDate: '', weightKg: 0, neutered: false, microchip: '', insurance: '',
+      insuranceNotes: '', vet: '', vetPhone: '', vaccines: [], notes: '', bond: 0, photoVersion: 0 }, r)
+    p.vaccines = list(isObj(r) ? r.vaccines : null, v => fill<PetVaccine>({ id: 0, name: '', date: '', nextDate: null }, v))
+    if (!(PET_SPECIES as string[]).includes(p.species)) p.species = 'OUTRO'
+    return p
+  }).filter(p => p.name)
   d.injuries = list(raw.injuries, r => fill<Injury>({ id: 0, area: 'JOELHO', muscle: null, side: '', note: '', since: '', healedOn: null }, r))
     .filter(i => (BODY_AREAS as string[]).includes(i.area))
-  if ('quests' in raw) d.quests = list(raw.quests, r => ({ ...fill(questD, r), weekdays: days(isObj(r) ? r.weekdays : null), dueDate: isObj(r) && typeof r.dueDate === 'string' ? r.dueDate : null }))
+  if ('quests' in raw) d.quests = list(raw.quests, r => ({ ...fill(questD, r), weekdays: days(isObj(r) ? r.weekdays : null), dueDate: isObj(r) && typeof r.dueDate === 'string' ? r.dueDate : null,
+    prevDueDate: isObj(r) && typeof r.prevDueDate === 'string' ? r.prevDueDate : null, petId: isObj(r) && typeof r.petId === 'number' ? r.petId : null,
+    recur: isObj(r) && ['SEMANAL', 'MENSAL', 'ANUAL'].includes(r.recur as string) ? r.recur as string : '' }))
   if ('cleanTasks' in raw) d.cleanTasks = list(raw.cleanTasks, r => ({ ...fill(cleanD, r), weekdays: days(isObj(r) ? r.weekdays : null) }))
   if ('dungeon' in raw) d.dungeon = list(raw.dungeon, r => fill({ id: 0, title: '', tip: '', blocks: 1, done: false }, r))
   d.goals = list(raw.goals, r => fill(goalD, r))

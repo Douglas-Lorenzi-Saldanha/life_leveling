@@ -4,6 +4,8 @@ import { S, clearLevelUp, dismissNotice, effectiveTheme } from '../game/game'
 import { applyTheme } from './theme'
 import { maskMoney } from '../game/finance'
 import { Btn, Panel, SysIcon, useGame } from './components'
+import { PetsScreen } from './PetsScreen'
+import { QuickSetupButton } from './QuickSetup'
 import type { GameData } from '../game/models'
 import { Onboarding, Splash } from './Onboarding'
 import { StatusScreen } from './StatusScreen'
@@ -18,7 +20,7 @@ import { applyUpdate, onUpdateAvailable } from './pwa'
 import { play } from './sfx'
 
 type Tab = 'status' | 'quests' | 'limpeza' | 'treino' | 'mais'
-type Module = 'LOJA' | 'FINANCAS' | 'DIETA' | 'ESTUDOS' | 'INVENTARIO' | 'CONFIG' | 'TIMER'
+type Module = 'LOJA' | 'FINANCAS' | 'DIETA' | 'ESTUDOS' | 'INVENTARIO' | 'PETS' | 'CONFIG' | 'TIMER'
 
 const TABS: [Tab, string, string][] = [['status', 'status', 'Status'], ['quests', 'quests', 'Quests'], ['limpeza', 'limpeza', 'Limpeza'], ['treino', 'treino', 'Treino'], ['mais', 'mais', 'Mais']]
 const MODULES: [Module, string, string, string][] = [
@@ -27,9 +29,10 @@ const MODULES: [Module, string, string, string][] = [
   ['DIETA', 'dieta', 'Dieta', 'Calorias, refeições, jejum, peso'],
   ['ESTUDOS', 'estudos', 'Estudos', 'Sessões, matérias e provas'],
   ['INVENTARIO', 'inventario', 'Inventário', 'Seus itens e alimentos com validade'],
+  ['PETS', 'pata', 'Pets', 'Companheiros: ficha, foto, vacinas, plano de saúde e cuidados'],
   ['CONFIG', 'config', 'Configurações', 'Tema, sons, backup, versão']
 ]
-const MODULE_TITLE: Record<Module, string> = { LOJA: 'LOJA', FINANCAS: 'FINANÇAS', DIETA: 'DIETA', ESTUDOS: 'ESTUDOS', INVENTARIO: 'INVENTÁRIO', CONFIG: 'CONFIGURAÇÕES', TIMER: 'TIMER' }
+const MODULE_TITLE: Record<Module, string> = { LOJA: 'LOJA', FINANCAS: 'FINANÇAS', DIETA: 'DIETA', ESTUDOS: 'ESTUDOS', INVENTARIO: 'INVENTÁRIO', PETS: 'PETS', CONFIG: 'CONFIGURAÇÕES', TIMER: 'TIMER' }
 
 export function App() {
   const d = useGame()
@@ -59,10 +62,11 @@ export function App() {
           <h1>{MODULE_TITLE[module]}</h1>
         </div>
         {module === 'LOJA' && <ShopScreen />}
-        {module === 'FINANCAS' && <FinanceScreen />}
-        {module === 'DIETA' && <DietScreen />}
-        {module === 'ESTUDOS' && <StudyScreen />}
-        {module === 'INVENTARIO' && <InventoryScreen />}
+        {module === 'FINANCAS' && <><QuickSetupButton section="FINANCAS" /><FinanceScreen /></>}
+        {module === 'DIETA' && <><QuickSetupButton section="DIETA" /><DietScreen /></>}
+        {module === 'ESTUDOS' && <><QuickSetupButton section="ESTUDOS" /><StudyScreen /></>}
+        {module === 'INVENTARIO' && <><QuickSetupButton section="INVENTARIO" /><InventoryScreen /></>}
+        {module === 'PETS' && <PetsScreen />}
         {module === 'CONFIG' && <SettingsScreen />}
         {module === 'TIMER' && <TimerScreen />}
       </>
@@ -72,9 +76,9 @@ export function App() {
       <>
         <div class="topbar"><h1>{TABS.find(t => t[0] === tab)![2].toUpperCase()}</h1><span class="small muted"><SysIcon name="cristal" size={14} glow="var(--purple)" /> {d.crystals} · Nv {d.player.level}</span></div>
         {tab === 'status' && <StatusScreen goTo={t => go(t as Tab)} open={m => open(m as Module)} />}
-        {tab === 'quests' && <QuestsScreen />}
-        {tab === 'limpeza' && <CleaningScreen openTimer={() => open('TIMER')} />}
-        {tab === 'treino' && <TrainingScreen />}
+        {tab === 'quests' && <><QuickSetupButton section="QUESTS" /><QuestsScreen /></>}
+        {tab === 'limpeza' && <><QuickSetupButton section="LIMPEZA" /><CleaningScreen openTimer={() => open('TIMER')} /></>}
+        {tab === 'treino' && <><QuickSetupButton section="TREINO" /><TrainingScreen /></>}
         {tab === 'mais' && (
           <div>
             {MODULES.map(([m, icon, label, desc]) => (

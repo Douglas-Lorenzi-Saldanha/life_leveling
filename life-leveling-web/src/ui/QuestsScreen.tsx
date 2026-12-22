@@ -13,6 +13,7 @@ export function QuestsScreen() {
   const [editing, setEditing] = useState<Quest | null>(null)
   const [toDelete, setToDelete] = useState<Quest | null>(null)
   const [showDone, setShowDone] = useState(false)
+  const [uncheck, setUncheck] = useState<Quest | null>(null)
   const penalties = d.quests.filter(q => q.penalty && q.lastDone === null)
   const daily = G.dailyToday(d)
   // diárias de outros dias da semana (ex.: lixo só terça e sexta)
@@ -26,13 +27,13 @@ export function QuestsScreen() {
     <div>
       {penalties.length > 0 && (
         <Panel title="PENALIDADE" accent="var(--red)">
-          {penalties.map(q => <QuestRow q={q} onMore={() => setOptions(q)} />)}
+          {penalties.map(q => <QuestRow q={q} onMore={() => setOptions(q)} onUncheck={() => setUncheck(q)} />)}
           <Hint>Cumpra para limpar a penalidade.</Hint>
         </Panel>
       )}
 
       <Panel title="MISSÃO DIÁRIA" right={<><SysIcon name="fogo" size={15} glow="var(--orange)" /> {d.player.streak}</>}>
-        {daily.map(q => <QuestRow q={q} short onMore={() => setOptions(q)} />)}
+        {daily.map(q => <QuestRow q={q} short onMore={() => setOptions(q)} onUncheck={() => setUncheck(q)} />)}
         {daily.length === 0 && <Hint>Nenhuma quest diária hoje. Crie uma marcando "Repetir todo dia".</Hint>}
         {otherDays.length > 0 && <>
           <div class="muted small" style={{ marginTop: '8px' }}>Em outros dias da semana:</div>
@@ -42,14 +43,14 @@ export function QuestsScreen() {
       </Panel>
 
       <Panel title="QUESTS">
-        {pending.map(q => <QuestRow q={q} onMore={() => setOptions(q)} />)}
+        {pending.map(q => <QuestRow q={q} onMore={() => setOptions(q)} onUncheck={() => setUncheck(q)} />)}
         {pending.length === 0 && <Hint>Nenhuma quest avulsa pendente.</Hint>}
         {scheduled.length > 0 && <>
           <div class="muted small" style={{ marginTop: '8px' }}>Agendadas</div>
-          {scheduled.map(q => <div class="row small" style={{ padding: '3px 0', cursor: 'pointer' }} onClick={() => setOptions(q)}><span class="grow muted">{q.title}</span><span class="gold">{dayBr(q.dueDate!)}</span></div>)}
+          {scheduled.map(q => <div class="row small" style={{ padding: '3px 0', cursor: 'pointer' }} onClick={() => setOptions(q)}><span class="grow muted">{q.title}</span><span class="gold">{q.recur ? `${G.recurLabel(q.recur)} · ` : ''}{dayBr(q.dueDate!)}</span></div>)}
         </>}
         {finished.length > 0 && <button class="link" onClick={() => setShowDone(!showDone)}>{showDone ? '▾' : '▸'} Concluídas ({finished.length})</button>}
-        {showDone && finished.map(q => <TaskRow title={q.title} done onCheck={() => {}} onMore={() => setOptions(q)} />)}
+        {showDone && finished.map(q => <TaskRow title={q.title} done onCheck={() => {}} onMore={() => setOptions(q)} onUncheck={() => setUncheck(q)} />)}
         <div class="gap" />
         <Btn full onClick={() => setCreating(true)}>+ Nova quest</Btn>
         <Hint>Toque em ⋯ numa quest para editar, duplicar ou apagar.</Hint>
@@ -64,6 +65,7 @@ export function QuestsScreen() {
       {options && (
         <Dialog title={options.title} onClose={() => setOptions(null)}>
           <div class="col">
+            {G.canUncheck(options) && <Btn full color="var(--orange)" onClick={() => { setUncheck(options); setOptions(null) }}>↺ Desmarcar (marquei por engano)</Btn>}
             <Btn full onClick={() => { setEditing(options); setOptions(null) }}>✎ Editar</Btn>
             <Btn full onClick={() => { G.duplicateQuest(options.id); G.notify('Quest duplicada.'); setOptions(null) }}>⧉ Duplicar</Btn>
             <Btn full color="var(--red)" onClick={() => { setToDelete(options); setOptions(null) }}>✕ Apagar</Btn>
@@ -71,17 +73,21 @@ export function QuestsScreen() {
           {options.times <= 1 && !options.penalty && <Hint>Precisa fazer várias vezes? Em Editar, use "Quantas vezes" (ex.: encher a garrafa 4x) em vez de duplicar.</Hint>}
         </Dialog>
       )}
+      {uncheck && <Confirm title="Desmarcar quest?" okLabel="Desmarcar"
+        text={`"${uncheck.title}" volta a ficar pendente e o XP e os cristais que ela deu hoje são devolvidos${uncheck.daily && d.lastDailyClear === G.today() ? '. O bônus da Missão Diária de hoje também volta.' : '.'}`}
+        onOk={() => G.uncheckQuest(uncheck.id)} onClose={() => setUncheck(null)} />}
       {toDelete && <Confirm title="Apagar quest?" text={toDelete.title} okLabel="Apagar" danger onOk={() => G.deleteQuest(toDelete.id)} onClose={() => setToDelete(null)} />}
     </div>
   )
 }
 
-function QuestRow(p: { q: Quest; short?: boolean; onMore: () => void }) {
+function QuestRow(p: { q: Quest; short?: boolean; onMore: () => void; onUncheck?: () => void }) {
   const q = p.q
   const count = G.questCount(q)
   const done = G.isDone(q)
   let base = `${p.short ? STAT_INFO[q.stat].short : STAT_INFO[q.stat].label} · Rank ${q.difficulty}`
   if (q.daily && q.weekdays.length > 0) base += ` · ${G.weekdaysLabel(q.weekdays)}`
+  if (q.recur) base += ` · ${G.recurLabel(q.recur)}`
   if (!q.daily && q.dueDate) base += G.isLate(q) ? ` · ATRASADA (${dayBr(q.dueDate)})` : ` · para ${dayBr(q.dueDate)}`
   return (
     <div>
@@ -89,7 +95,7 @@ function QuestRow(p: { q: Quest; short?: boolean; onMore: () => void }) {
         title={q.times > 1 ? `${q.title}  (${count}/${q.times})` : q.title}
         subtitle={q.times > 1 ? `${base} · toque a cada vez` : base}
         done={done} badge={`+${DIFF_XP[q.difficulty]} XP`}
-        onCheck={() => G.completeQuest(q.id)} onMore={p.onMore} />
+        onCheck={() => G.completeQuest(q.id)} onMore={p.onMore} onUncheck={G.canUncheck(q) ? p.onUncheck : undefined} />
       {q.times > 1 && !done && <Bar value={count / q.times} height={4} />}
     </div>
   )
@@ -106,15 +112,17 @@ function QuestDialog(p: { quest: Quest | null; onClose: () => void }) {
   const [weekdays, setWeekdays] = useState<number[]>(q?.weekdays ?? [])
   const [due, setDue] = useState<string | null>(q?.dueDate ?? null)
   const [dueOk, setDueOk] = useState(true)
+  const [recur, setRecur] = useState(q?.recur ?? '')
   if (templates) return <QuestTemplates onClose={p.onClose} />
   return (
     <Dialog title={q ? 'Editar quest' : 'Nova quest'} onClose={p.onClose}
       actions={<>
         <Btn color="var(--muted)" onClick={p.onClose}>Cancelar</Btn>
-        <Btn solid disabled={!title.trim() || !dueOk} onClick={() => {
+        <Btn solid disabled={!title.trim() || !dueOk || (!daily && recur !== '' && !due)} onClick={() => {
           const dueIso = daily ? null : due
-          if (q) G.editQuest({ ...q, title, stat, difficulty: diff, daily, times, weekdays, dueDate: dueIso })
-          else G.addQuest(title, stat, diff, daily, times, weekdays, dueIso)
+          const r = daily ? '' : recur
+          if (q) G.editQuest({ ...q, title, stat, difficulty: diff, daily, times, weekdays, dueDate: dueIso, recur: r })
+          else G.addQuest(title, stat, diff, daily, times, weekdays, dueIso, r)
           p.onClose()
         }}>{q ? 'Salvar' : 'Criar'}</Btn>
       </>}>
@@ -126,14 +134,24 @@ function QuestDialog(p: { quest: Quest | null; onClose: () => void }) {
       <Chips>{DIFFICULTIES.map(df => <Chip label={`${df} · ${DIFF_XP[df]}`} on={diff === df} color="var(--gold)" onClick={() => setDiff(df)} />)}</Chips>
       <Stepper label="Quantas vezes" value={times} unit="x" min={1} max={20} onChange={setTimes} />
       <Hint>{times > 1 ? `Cada vez vale +${DIFF_XP[diff]} XP (total ${DIFF_XP[diff] * times} XP). Conclui na ${times}ª.` : 'Para tarefas que se repetem no dia, como encher a garrafa de água.'}</Hint>
-      {!q?.penalty && <SwitchRow title="Repetir todo dia" subtitle="Entra na Missão Diária" on={daily} onChange={setDaily} />}
+      {!q?.penalty && <>
+        <div class="muted small">Frequência</div>
+        <Chips>{([['', 'Uma vez'], ['DIARIA', 'Todo dia'], ['SEMANAL', 'Semanal'], ['MENSAL', 'Mensal'], ['ANUAL', 'Anual']] as [string, string][]).map(([k, l]) =>
+          <Chip label={l} on={k === 'DIARIA' ? daily : !daily && recur === k} onClick={() => {
+            if (k === 'DIARIA') { setDaily(true); setRecur('') } else { setDaily(false); setRecur(k) }
+            if (G.RECURS.includes(k) && !due) setDue(G.today())
+          }} />)}</Chips>
+      </>}
       {!q?.penalty && (daily ? <>
         <div class="muted small">Dias da semana (nenhum marcado = todo dia)</div>
         <Chips>{G.WEEKDAY_SHORT.map((w, i) => <Chip label={w} on={weekdays.includes(i + 1)} onClick={() => setWeekdays(weekdays.includes(i + 1) ? weekdays.filter(x => x !== i + 1) : [...weekdays, i + 1])} />)}</Chips>
         <Hint>Ex.: levar o lixo só na terça e na sexta. Nos outros dias ela não conta na Missão Diária.</Hint>
       </> : <>
-        <DateField label="Para o dia (opcional)" iso={due} onChange={(iso, ok) => { setDue(iso); setDueOk(ok) }} />
-        <Hint>Com data, a quest fica em "Agendadas" e só aparece a partir desse dia.</Hint>
+        <DateField key={recur + (due ? '1' : '0')} label={recur ? 'Próxima vez em' : 'Para o dia (opcional)'} iso={due} onChange={(iso, ok) => { setDue(iso); setDueOk(ok) }} />
+        <Hint>{recur === 'SEMANAL' ? 'Aparece nesse dia e, ao concluir, volta na semana seguinte (mesmo dia da semana).'
+          : recur === 'MENSAL' ? 'Aparece nesse dia e, ao concluir, volta no mês seguinte (ex.: pagar o aluguel todo dia 10).'
+          : recur === 'ANUAL' ? 'Aparece nesse dia e, ao concluir, volta no ano seguinte (ex.: renovar documento, IPVA).'
+          : 'Com data, a quest fica em "Agendadas" e só aparece a partir desse dia.'}</Hint>
       </>)}
     </Dialog>
   )

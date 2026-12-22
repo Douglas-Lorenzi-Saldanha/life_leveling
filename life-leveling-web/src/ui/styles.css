@@ -354,3 +354,10 @@ html.a11y-hc .sys-icon svg { filter: none; }
 .glow-num { font-size: 13px; font-weight: 900; margin-left: 4px; text-shadow: 0 0 5px var(--blue); }
 html.a11y-hc .sys-bar, html.a11y-hc .sys-bar > i { box-shadow: none; }
 html.a11y-hc .glow-label, html.a11y-hc .glow-num { text-shadow: none; }
+/* pets */
+.pet-photo { flex: none; width: 84px; height: 84px; display: grid; place-items: center; cursor: pointer; overflow: hidden;
+  border: 1.5px solid var(--gold); background: var(--panel-dark);
+  clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 8px, 100% calc(100% - 8px), calc(100% - 8px) 100%, 8px 100%, 0 calc(100% - 8px), 0 8px); }
+.pet-photo img { width: 100%; height: 100%; object-fit: cover; }
+.check-row { display: flex; align-items: center; gap: 10px; width: 100%; background: none; border: 0; color: var(--text); padding: 6px 0; font: inherit; cursor: pointer; }
+.check-row .check { pointer-events: none; }

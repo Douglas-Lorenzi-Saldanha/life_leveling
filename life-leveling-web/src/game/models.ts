@@ -45,6 +45,29 @@ export interface Quest {
   weekdays: number[]
   /** Quest única marcada para um dia (aaaa-mm-dd): só aparece a partir dessa data. */
   dueDate: string | null
+  /** Repetição além de "todo dia": 'SEMANAL' | 'MENSAL' | 'ANUAL' (usa dueDate como próxima data). '' = não repete. */
+  recur: string
+  /** XP que esta quest deu hoje (para poder desmarcar e devolver). */
+  earned: number
+  /** Data anterior de uma quest que repete (para desmarcar). */
+  prevDueDate: string | null
+  /** Pet ligado à quest (cuidados do companheiro). */
+  petId: number | null
+}
+
+export type PetSpecies = 'GATO' | 'CACHORRO' | 'AVE' | 'PEIXE' | 'ROEDOR' | 'REPTIL' | 'OUTRO'
+export const PET_SPECIES: PetSpecies[] = ['GATO', 'CACHORRO', 'AVE', 'PEIXE', 'ROEDOR', 'REPTIL', 'OUTRO']
+export const SPECIES_INFO: Record<PetSpecies, { label: string; icon: string }> = {
+  GATO: { label: 'Gato', icon: 'gato' }, CACHORRO: { label: 'Cachorro', icon: 'cachorro' }, AVE: { label: 'Ave', icon: 'ave' },
+  PEIXE: { label: 'Peixe', icon: 'peixe' }, ROEDOR: { label: 'Roedor', icon: 'roedor' }, REPTIL: { label: 'Réptil', icon: 'reptil' }, OUTRO: { label: 'Outro', icon: 'pata' }
+}
+/** Vacina ou remédio de rotina do pet (mesmo formato do Android). */
+export interface PetVaccine { id: number; name: string; date: string; nextDate: string | null }
+/** Pet: companheiro do Jogador (mesmo formato do Android). */
+export interface Pet {
+  id: number; name: string; species: PetSpecies; breed: string; sex: string; birthDate: string; weightKg: number
+  neutered: boolean; microchip: string; insurance: string; insuranceNotes: string; vet: string; vetPhone: string
+  vaccines: PetVaccine[]; notes: string; bond: number; photoVersion: number
 }
 
 export interface Goal {
@@ -277,6 +300,8 @@ export interface GameData {
   timer: TimerState
   lastDayChecked: string
   lastDailyClear: string
+  /** XP do bônus da Missão Diária de hoje (para poder desmarcar). */
+  dailyBonusXp: number
   log: LogEntry[]
   settings: Settings
   expenses: unknown[]
@@ -334,6 +359,7 @@ export interface GameData {
   waterMl: number
   waterGoalMl: number
   injuries: Injury[]
+  pets: Pet[]
 }
 
 export interface Archive { transactions: Transaction[]; meals: Meal[] }

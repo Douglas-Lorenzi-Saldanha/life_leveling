@@ -80,11 +80,13 @@ export function Bar(p: { value: number; color?: string; height?: number }) {
 export function TaskRow(p: {
   title: ComponentChildren; subtitle?: ComponentChildren; done: boolean; badge?: string
   onCheck: () => void; onMore?: () => void; moreIcon?: string
+  /** Tocar na caixa de uma tarefa feita: desmarcar (marcada por engano). */
+  onUncheck?: () => void
 }) {
   return (
     <div class={`task${p.done ? ' done' : ''}`}>
       <button type="button" class={`check${p.done ? ' on' : ''}`} aria-label="Marcar como feita"
-        onClick={() => { if (!p.done) { play('check'); p.onCheck() } }}>{p.done ? '✓' : ''}</button>
+        onClick={() => { if (!p.done) { play('check'); p.onCheck() } else p.onUncheck?.() }}>{p.done ? '✓' : ''}</button>
       <div class="grow">
         <div class="t">{p.title}</div>
         {p.subtitle && <div class="muted small">{p.subtitle}</div>}
