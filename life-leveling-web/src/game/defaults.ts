@@ -1,9 +1,12 @@
+/** Seções que podem ir para a barra de baixo (mesmos nomes do Android). */
+export const NAV_SECTIONS = ['QUESTS', 'LIMPEZA', 'TREINO', 'FINANCAS', 'DIETA', 'ESTUDOS', 'INVENTARIO', 'PETS', 'LOJA', 'CONFIG']
+export const NAV_MAX = 3
 import type {
   Injury, Pet, PetVaccine,
   Exercise, BadHabit, Bill, CleanTask, DietProfile, DungeonStep, Exam, Fast, GameData, Goal, Item, LiftRecord, Meal,
   Player, Quest, Reward, SavedFood, Settings, StudySession, TimerState, Transaction, Wallet, Workout, WorkoutPlan
 } from './models'
-import { STATS, HEALTH_CONDITIONS, DIET_STYLES, BODY_AREAS, PET_SPECIES, defaultA11y } from './models'
+import { STATS, HEALTH_CONDITIONS, DIET_STYLES, BODY_AREAS, PET_SPECIES, GOAL_LINKS, defaultA11y } from './models'
 
 // Conteúdo inicial: o mesmo do app Android.
 
@@ -14,7 +17,7 @@ export const defaultQuests = (): Quest[] => [
 ]
 
 function q(id: number, title: string, stat: Quest['stat'], difficulty: Quest['difficulty'], daily: boolean): Quest {
-  return { id, title, stat, difficulty, daily, lastDone: null, penalty: false, times: 1, doneCount: 0, countDate: null, weekdays: [], dueDate: null, recur: '', earned: 0, prevDueDate: null, petId: null }
+  return { id, title, stat, difficulty, daily, lastDone: null, penalty: false, times: 1, doneCount: 0, countDate: null, weekdays: [], dueDate: null, recur: '', earned: 0, prevDueDate: null, petId: null, timesDone: 0 }
 }
 
 export const PENALTIES = [
@@ -113,7 +116,7 @@ export const defaultPlayer = (): Player => ({
 export const defaultSettings = (): Settings => ({
   reminderEnabled: true, reminderHour: 19, reminderMinute: 30, monthlyNonEssentialLimit: 0,
   theme: 'SISTEMA', soundEnabled: true, avatarVersion: 0, onboarded: false, sfxVolume: 0.8,
-  careerTheme: true, lastSplashDate: '', bankReading: true, budgets: {}, hideMoney: false, statDecay: true, cupMl: 250,
+  careerTheme: true, lastSplashDate: '', bankReading: true, budgets: {}, hideMoney: false, statDecay: true, cupMl: 250, navBar: ['QUESTS', 'LIMPEZA', 'TREINO'],
   a11y: defaultA11y()
 })
 
@@ -220,7 +223,7 @@ const list = <T extends object>(raw: unknown, make: (r: unknown) => T): T[] =>
 const days = (v: unknown): number[] => Array.isArray(v) ? [...new Set(v.filter(x => Number.isInteger(x) && x >= 1 && x <= 7))].sort() : []
 
 const questD: Quest = { ...q(0, '', 'DISCIPLINA', 'E', false) }
-const goalD: Goal = { id: 0, title: '', stat: 'DISCIPLINA', target: 1, unit: '', current: 0, deadline: null, milestones: 0, doneOn: null }
+const goalD: Goal = { id: 0, title: '', stat: 'DISCIPLINA', target: 1, unit: '', current: 0, deadline: null, milestones: 0, doneOn: null, link: '', linkId: null, base: 0, since: '' }
 const cleanD: CleanTask = { id: 0, room: '', title: '', everyDays: 1, lastDone: null, weekdays: [] }
 const workoutD: Workout = { id: 0, date: '', type: 'OUTRO', minutes: 0, notes: '', planName: '', place: null, statSplit: {}, exercisesDone: [], muscles: [] }
 const liftD: LiftRecord = { id: 0, date: '', exercise: '', weightKg: 0, reps: 0 }
@@ -253,6 +256,8 @@ export function normalize(raw: unknown): GameData {
   d.settings = fill(defaultSettings(), raw.settings)
   d.settings.a11y = fill(defaultA11y(), isObj(raw.settings) ? raw.settings.a11y : undefined)
   d.settings.a11y.fontScale = Math.min(2, Math.max(0.85, d.settings.a11y.fontScale))
+  const nav = isObj(raw.settings) && Array.isArray(raw.settings.navBar) ? raw.settings.navBar : null
+  d.settings.navBar = nav ? [...new Set(nav.filter((x: unknown): x is string => typeof x === 'string' && NAV_SECTIONS.includes(x)))].slice(0, NAV_MAX) : ['QUESTS', 'LIMPEZA', 'TREINO']
   d.timer = fill(defaultTimer(), raw.timer)
   d.dietProfile = fill(defaultDietProfile(), raw.dietProfile)
   d.dietProfile.conditions = Array.isArray(d.dietProfile.conditions)
@@ -272,7 +277,7 @@ export function normalize(raw: unknown): GameData {
     recur: isObj(r) && ['SEMANAL', 'MENSAL', 'ANUAL'].includes(r.recur as string) ? r.recur as string : '' }))
   if ('cleanTasks' in raw) d.cleanTasks = list(raw.cleanTasks, r => ({ ...fill(cleanD, r), weekdays: days(isObj(r) ? r.weekdays : null) }))
   if ('dungeon' in raw) d.dungeon = list(raw.dungeon, r => fill({ id: 0, title: '', tip: '', blocks: 1, done: false }, r))
-  d.goals = list(raw.goals, r => fill(goalD, r))
+  d.goals = list(raw.goals, r => fill(goalD, r)).map(g => ({ ...g, link: GOAL_LINKS.includes(g.link) ? g.link : '', linkId: typeof g.linkId === 'number' ? g.linkId : null }))
   d.workouts = list(raw.workouts, r => fill(workoutD, r))
   d.lifts = list(raw.lifts, r => fill(liftD, r))
   d.wallets = list(raw.wallets, r => fill(walletD, r))

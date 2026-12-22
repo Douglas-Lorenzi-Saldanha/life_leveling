@@ -6,7 +6,7 @@ import type { Pet, PetSpecies } from '../game/models'
 import { PET_SPECIES, SPECIES_INFO } from '../game/models'
 import { addDays } from '../game/dates'
 import { Btn, Chip, Chips, DateField, Dialog, Divider, Field, Hint, Panel, SwitchRow, SysIcon, useGame } from './components'
-import { squareFromFile } from './Avatar'
+import { PhotoEditor, PhotoFrame } from './PhotoEditor'
 
 const br = (iso: string) => `${iso.substring(8, 10)}/${iso.substring(5, 7)}/${iso.substring(0, 4)}`
 
@@ -35,19 +35,11 @@ function PetCard(props: { p: Pet; onEdit: () => void; onCare: () => void }) {
   const photo = P.getPetPhoto(p.id)
   const quests = d.quests.filter(q => q.petId === p.id)
   const info = [P.petAgeText(p), p.sex, p.weightKg > 0 ? `${p.weightKg.toFixed(1).replace('.', ',')} kg` : '', p.neutered ? 'castrado(a)' : ''].filter(Boolean)
-  async function pick(e: Event) {
-    const f = (e.target as HTMLInputElement).files?.[0]
-    ;(e.target as HTMLInputElement).value = ''
-    if (!f) return
-    try { P.setPetPhoto(p.id, await squareFromFile(f)) } catch { G.notify('Não consegui carregar essa imagem.') }
-  }
+  const [photoMenu, setPhotoMenu] = useState(false)
   return (
     <Panel title={p.name.toUpperCase()} accent="var(--gold)">
       <div class="row top" style={{ gap: '12px' }}>
-        <label class="pet-photo" title="Trocar foto">
-          {photo ? <img src={photo} alt={`Foto de ${p.name}`} /> : <SysIcon name={SPECIES_INFO[p.species].icon} size={44} color="var(--muted)" glow="var(--gold)" />}
-          <input type="file" accept="image/*" style={{ display: 'none' }} onChange={pick} />
-        </label>
+        <PhotoFrame photo={photo} icon={SPECIES_INFO[p.species].icon} color="var(--gold)" size={84} alt={`Foto de ${p.name}`} onClick={() => setPhotoMenu(true)} />
         <div class="grow">
           <div class="row" style={{ gap: '6px' }}><SysIcon name={SPECIES_INFO[p.species].icon} size={18} glow="var(--gold)" /><b>{[SPECIES_INFO[p.species].label, p.breed].filter(Boolean).join(' · ')}</b></div>
           {info.length > 0 && <div class="muted small">{info.join(' · ')}</div>}
@@ -83,6 +75,12 @@ function PetCard(props: { p: Pet; onEdit: () => void; onCare: () => void }) {
         <div class="grow"><Btn full color="var(--red)" onClick={() => setDel(true)}>Apagar</Btn></div>
       </div>
       {vaccine && <VaccineDialog p={p} onClose={() => setVaccine(false)} />}
+      {photoMenu && (
+        <Dialog title={`Foto de ${p.name}`} onClose={() => setPhotoMenu(false)} actions={<Btn color="var(--gold)" onClick={() => setPhotoMenu(false)}>Pronto</Btn>}>
+          <PhotoEditor photo={photo} original={P.getPetPhotoOriginal(p.id)} icon={SPECIES_INFO[p.species].icon} color="var(--gold)" alt={`Foto de ${p.name}`}
+            onChange={(ph, orig) => P.setPetPhoto(p.id, ph, orig)} />
+        </Dialog>
+      )}
       {del && (
         <Dialog title={`Apagar ${p.name}?`} onClose={() => setDel(false)}
           actions={<><Btn color="var(--muted)" onClick={() => setDel(false)}>Cancelar</Btn><Btn color="var(--red)" onClick={() => { P.deletePet(p.id); setDel(false) }}>Apagar</Btn></>}>
@@ -98,14 +96,21 @@ function PetDialog(props: { p: Pet; onClose: () => void; onCreated: (id: number)
   const [f, setF] = useState<Pet>({ ...p })
   const [weight, setWeight] = useState(p.weightKg > 0 ? String(p.weightKg).replace('.', ',') : '')
   const [birthOk, setBirthOk] = useState(true)
+  const [photo, setPhoto] = useState<string | null>(p.id ? P.getPetPhoto(p.id) : null)
+  const [original, setOriginal] = useState<string | null>(p.id ? P.getPetPhotoOriginal(p.id) : null)
+  const [photoChanged, setPhotoChanged] = useState(false)
   const set = (patch: Partial<Pet>) => setF({ ...f, ...patch })
   return (
     <Dialog title={p.id === 0 ? 'Novo companheiro' : `Ficha de ${p.name}`} onClose={props.onClose}
       actions={<><Btn color="var(--muted)" onClick={props.onClose}>Cancelar</Btn><Btn solid color="var(--gold)" disabled={!f.name.trim() || !birthOk} onClick={() => {
         const id = P.savePet({ ...f, weightKg: Number(weight.replace(',', '.')) || 0 })
+        if (id && photoChanged) P.setPetPhoto(id, photo, original)
         if (p.id === 0 && id) props.onCreated(id)
         props.onClose()
       }}>Salvar</Btn></>}>
+      <PhotoEditor photo={photo} original={original} icon={SPECIES_INFO[f.species].icon} color="var(--gold)" alt="Foto do pet"
+        onChange={(ph, orig) => { setPhoto(ph); setOriginal(orig); setPhotoChanged(true) }} />
+      <div class="gap" />
       <Field label="Nome" value={f.name} onInput={v => set({ name: v.substring(0, 30) })} />
       <div class="muted small">Espécie</div>
       <Chips>{PET_SPECIES.map(s => <Chip label={SPECIES_INFO[s].label} on={f.species === s} color="var(--gold)" onClick={() => set({ species: s as PetSpecies })} />)}</Chips>

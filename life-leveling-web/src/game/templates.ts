@@ -1,8 +1,8 @@
 // Modelos prontos de quests e objetivos (iguais aos do Android).
-import type { Difficulty, Exercise, Muscle, Stat, StatMap, TrainPlace } from "./models"
+import type { Difficulty, Exercise, GoalLink, Muscle, Stat, StatMap, TrainPlace } from "./models"
 
 export interface QuestTemplate { title: string; stat: Stat; difficulty: Difficulty; daily: boolean; times: number }
-export interface GoalTemplate { title: string; stat: Stat; target: number; unit: string }
+export interface GoalTemplate { title: string; stat: Stat; target: number; unit: string; link?: GoalLink }
 export interface Category<T> { name: string; icon: string; items: T[] }
 
 export const QUEST_TEMPLATES: Category<QuestTemplate>[] = [
@@ -65,26 +65,26 @@ export const QUEST_TEMPLATES: Category<QuestTemplate>[] = [
 
 export const GOAL_TEMPLATES: Category<GoalTemplate>[] = [
   { name: "Corpo", icon: "💪", items: [
-    { title: "Perder 10 kg", stat: "VITALIDADE", target: 10, unit: "kg" },
-    { title: "Treinar 100 vezes", stat: "FORCA", target: 100, unit: "treinos" },
+    { title: "Perder 10 kg", stat: "VITALIDADE", target: 10, unit: "kg", link: 'PESO_PERDER' },
+    { title: "Treinar 100 vezes", stat: "FORCA", target: 100, unit: "treinos", link: 'TREINOS' },
     { title: "Correr 5 km sem parar", stat: "VITALIDADE", target: 5, unit: "km" },
     { title: "Fazer 50 flexões seguidas", stat: "FORCA", target: 50, unit: "flexões" },
     { title: "Subir de faixa / graduação no esporte", stat: "AGILIDADE", target: 1, unit: "graduação" }
   ] },
   { name: "Dinheiro", icon: "🪙", items: [
-    { title: "Montar reserva de emergência", stat: "DISCIPLINA", target: 5000, unit: "R$" },
+    { title: "Montar reserva de emergência", stat: "DISCIPLINA", target: 5000, unit: "R$", link: 'SALDO' },
     { title: "Quitar todas as dívidas", stat: "DISCIPLINA", target: 100, unit: "%" },
-    { title: "Juntar para um celular novo", stat: "DISCIPLINA", target: 2000, unit: "R$" }
+    { title: "Juntar para um celular novo", stat: "DISCIPLINA", target: 2000, unit: "R$", link: 'SALDO' }
   ] },
   { name: "Mente", icon: "📚", items: [
     { title: "Ler 12 livros", stat: "INTELIGENCIA", target: 12, unit: "livros" },
-    { title: "Estudar 100 horas", stat: "INTELIGENCIA", target: 100, unit: "horas" },
+    { title: "Estudar 100 horas", stat: "INTELIGENCIA", target: 100, unit: "horas", link: 'ESTUDO' },
     { title: "Aprender 500 palavras de um idioma", stat: "INTELIGENCIA", target: 500, unit: "palavras" },
     { title: "Concluir um curso", stat: "INTELIGENCIA", target: 100, unit: "%" }
   ] },
   { name: "Vida", icon: "🏠", items: [
     { title: "Casa limpa 4 semanas seguidas", stat: "DISCIPLINA", target: 4, unit: "semanas" },
-    { title: "Missão Diária 30 dias seguidos", stat: "DISCIPLINA", target: 30, unit: "dias" },
+    { title: "Missão Diária 30 dias seguidos", stat: "DISCIPLINA", target: 30, unit: "dias", link: 'SEQUENCIA' },
     { title: "Publicar 20 vídeos", stat: "INTELIGENCIA", target: 20, unit: "vídeos" }
   ] }
 ]

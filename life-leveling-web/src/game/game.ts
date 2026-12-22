@@ -5,10 +5,11 @@ import type {
   Archive, BadHabit, CleanTask, DietProfile, DungeonStep, GameData, Goal, Player, Quest, Reward, Stat, StatMap,
   TimerState, Transaction, WeightEntry, WorkoutPlan
 } from './models'
-import { DIFF_XP, STATS, STAT_INFO, oneRepMax } from './models'
+import { DIFF_XP, GOAL_LINK_INFO, STATS, STAT_INFO, oneRepMax } from './models'
+import type { GoalLink } from './models'
 import type { Muscle } from './models'
 import type { Difficulty, Meal } from './models'
-import { PENALTIES, newGameData, normalize } from './defaults'
+import { NAV_MAX, NAV_SECTIONS, PENALTIES, newGameData, normalize } from './defaults'
 import { addDays, dayOfYear, isoWeekday, daysBetween, lengthOfMonth, stamp, thisMonth, todayIso } from './dates'
 import { ACHIEVEMENTS } from './achievements'
 
@@ -66,7 +67,7 @@ export function nextId(): number {
 export function setDataForTest(d: GameData) { S.data = d; S.notices = []; undoSnapshot = null }
 
 export function update(block: (d: GameData) => GameData) {
-  S.data = checkAchievements(block(S.data))
+  S.data = syncGoals(checkAchievements(block(S.data)))
   if (S.initialized) hooks.save(S.data)
   emit()
 }
@@ -495,7 +496,7 @@ export const deleteBadHabit = (id: number) => update(d => ({ ...d, badHabits: d.
 // ----------------------------------------------------------------- quests
 
 function newQuest(title: string, stat: Stat, difficulty: Difficulty, daily: boolean, times = 1, penalty = false): Quest {
-  return { id: nextId(), title, stat, difficulty, daily, lastDone: null, penalty, times, doneCount: 0, countDate: null, weekdays: [], dueDate: null, recur: '', earned: 0, prevDueDate: null, petId: null }
+  return { id: nextId(), title, stat, difficulty, daily, lastDone: null, penalty, times, doneCount: 0, countDate: null, weekdays: [], dueDate: null, recur: '', earned: 0, prevDueDate: null, petId: null, timesDone: 0 }
 }
 
 export const isDone = (q: Quest) =>
@@ -561,7 +562,7 @@ export function completeQuest(id: number) {
     const earnedBefore = q.countDate === t ? q.earned : 0
     let d: GameData = {
       ...d0,
-      quests: d0.quests.map(x => (x.id === id ? { ...x, doneCount: count, countDate: t, lastDone: finished ? t : x.lastDone } : x))
+      quests: d0.quests.map(x => (x.id === id ? { ...x, doneCount: count, countDate: t, lastDone: finished ? t : x.lastDone, timesDone: x.timesDone + (finished ? 1 : 0) } : x))
     }
     const before = d.player.totalXp
     d = gainXp(d, DIFF_XP[q.difficulty], q.stat, q.times > 1 ? `Quest: ${q.title} (${count}/${q.times})` : `Quest: ${q.title}`)
@@ -622,11 +623,12 @@ export function uncheckQuest(id: number) {
     const t = today()
     const xp = q.countDate === t || q.lastDone === t ? q.earned : 0
     const wasDaily = q.daily && q.lastDone === t
+    const wasFinished = q.lastDone === t
     let d: GameData = {
       ...d0,
       quests: d0.quests.map(x => x.id !== id ? x : x.recur
-        ? { ...x, dueDate: x.prevDueDate, prevDueDate: null, lastDone: null, doneCount: 0, earned: 0 }
-        : { ...x, lastDone: null, doneCount: 0, earned: 0 })
+        ? { ...x, dueDate: x.prevDueDate, prevDueDate: null, lastDone: null, doneCount: 0, earned: 0, timesDone: Math.max(0, x.timesDone - (wasFinished ? 1 : 0)) }
+        : { ...x, lastDone: null, doneCount: 0, earned: 0, timesDone: Math.max(0, x.timesDone - (wasFinished ? 1 : 0)) })
     }
     if (xp > 0) d = removeXp(d, xp, q.stat)
     if (q.petId !== null) d = { ...d, pets: d.pets.map(p => (p.id === q.petId ? { ...p, bond: Math.max(0, p.bond - 1) } : p)) }
@@ -693,13 +695,52 @@ export const deleteQuest = (id: number) => update(d => ({ ...d, quests: d.quests
 
 // ---- objetivos
 
-export function addGoal(title: string, stat: Stat, target: number, unit: string, deadline: string | null) {
+export function addGoal(title: string, stat: Stat, target: number, unit: string, deadline: string | null, link: GoalLink = '', linkId: number | null = null) {
   update(d => {
     if (!title.trim() || !(target > 0)) return d
-    const g: Goal = { id: nextId(), title: title.trim(), stat, target, unit: unit.trim(), current: 0, deadline, milestones: 0, doneOn: null }
+    const g: Goal = {
+      id: nextId(), title: title.trim(), stat, target, unit: (unit.trim() || GOAL_LINK_INFO[link].unit), current: 0, deadline, milestones: 0, doneOn: null,
+      link, linkId: link === 'CONTA' || link === 'QUEST' ? linkId : null, base: goalBase(d, link, linkId), since: today()
+    }
     return { ...d, goals: [...d.goals, g] }
   })
 }
+
+/** Ponto de partida de um objetivo ligado (peso de hoje, vezes que a quest já foi feita). */
+export function goalBase(d: GameData, link: GoalLink, linkId: number | null): number {
+  if (link === 'PESO_PERDER' || link === 'PESO_GANHAR') return d.weights[d.weights.length - 1]?.kg ?? 0
+  if (link === 'QUEST') return d.quests.find(q => q.id === linkId)?.timesDone ?? 0
+  return 0
+}
+
+/**
+ * Valor atual de um objetivo ligado a outra tela, calculado dos dados (null = manual ou sem dados).
+ * Mesma regra do Android (Game.linkedValue).
+ */
+export function linkedValue(d: GameData, g: Goal): number | null {
+  const since = g.since || '0000-00-00'
+  const lastKg = d.weights[d.weights.length - 1]?.kg
+  switch (g.link) {
+    case 'SALDO': return round2(d.wallets.reduce((a, w) => a + w.balance, 0))
+    case 'CONTA': {
+      const w = d.wallets.find(x => x.id === g.linkId)
+      return w ? round2(w.balance + d.wallets.filter(x => x.parentId === w.id).reduce((a, x) => a + x.balance, 0)) : null
+    }
+    case 'PESO_PERDER': return lastKg === undefined || g.base <= 0 ? null : Math.max(0, round1(g.base - lastKg))
+    case 'PESO_GANHAR': return lastKg === undefined || g.base <= 0 ? null : Math.max(0, round1(lastKg - g.base))
+    case 'TREINOS': return d.workouts.filter(w => w.date >= since).length
+    case 'ESTUDO': return round1(d.studySessions.filter(s => s.date >= since).reduce((a, s) => a + s.minutes, 0) / 60)
+    case 'QUEST': { const q = d.quests.find(x => x.id === g.linkId); return q ? Math.max(0, q.timesDone - g.base) : null }
+    case 'MISSAO': return d.dailyClears.filter(x => x >= since).length
+    case 'SEQUENCIA': return d.player.streak
+    default: return null
+  }
+}
+const round1 = (v: number) => Math.round(v * 10) / 10
+const round2 = (v: number) => Math.round(v * 100) / 100
+
+/** Peso que o objetivo de peso quer alcançar (para mostrar "82,0 → 75,0 kg"). */
+export const goalWeightTarget = (g: Goal) => g.link === 'PESO_PERDER' ? round1(g.base - g.target) : g.link === 'PESO_GANHAR' ? round1(g.base + g.target) : null
 
 export function editGoal(g: Goal) {
   update(d => (!g.title.trim() || !(g.target > 0) ? d : { ...d, goals: d.goals.map(x => (x.id === g.id ? { ...g, title: g.title.trim(), unit: g.unit.trim() } : x)) }))
@@ -707,28 +748,49 @@ export function editGoal(g: Goal) {
 
 export const deleteGoal = (id: number) => act('objetivo', d => ({ ...d, goals: d.goals.filter(g => g.id !== id) }))
 
+/** Coloca um valor no objetivo: cada 25% dá XP; chegar a 100% dá o prêmio grande. */
+function applyGoalValue(d0: GameData, id: number, value: number): GameData {
+  const g = d0.goals.find(x => x.id === id)
+  if (!g || g.doneOn !== null) return d0
+  const v = clamp(value, 0, g.target * 10)
+  let d = d0
+  let updated: Goal = { ...g, current: v }
+  const reached = clamp(Math.floor((v / g.target) * 4), 0, 3)
+  if (reached > g.milestones && v < g.target) {
+    for (let i = 0; i < reached - g.milestones; i++) {
+      d = gainXp(d, GOAL_MILESTONE_XP, g.stat, `Objetivo ${g.title}: marco de ${(g.milestones + i + 1) * 25}%`)
+    }
+    updated = { ...updated, milestones: reached }
+  }
+  if (v >= g.target) {
+    updated = { ...updated, doneOn: today(), milestones: 3 }
+    d = gainXp(d, GOAL_XP, g.stat, `OBJETIVO CONCLUÍDO: ${g.title}`)
+    d = { ...d, crystals: d.crystals + 50 }
+    notify(`🏆 Objetivo concluído: ${g.title}! +${GOAL_XP} XP e +50 💎`)
+  }
+  return { ...d, goals: d.goals.map(x => (x.id === id ? updated : x)) }
+}
+
 export function setGoalProgress(id: number, value: number) {
-  act('progresso', d0 => {
-    const g = d0.goals.find(x => x.id === id)
-    if (!g || g.doneOn !== null) return d0
-    const v = clamp(value, 0, g.target * 10)
-    let d = d0
-    let updated: Goal = { ...g, current: v }
-    const reached = clamp(Math.floor((v / g.target) * 4), 0, 3)
-    if (reached > g.milestones && v < g.target) {
-      for (let i = 0; i < reached - g.milestones; i++) {
-        d = gainXp(d, GOAL_MILESTONE_XP, g.stat, `Objetivo ${g.title}: marco de ${(g.milestones + i + 1) * 25}%`)
-      }
-      updated = { ...updated, milestones: reached }
+  act('progresso', d0 => applyGoalValue(d0, id, value))
+}
+
+/** Atualiza sozinho os objetivos ligados a outras telas (roda depois de toda mudança). */
+export function syncGoals(d0: GameData): GameData {
+  let d = d0
+  for (const g0 of d0.goals) {
+    if (!g0.link || g0.doneOn !== null) continue
+    let g = g0
+    // Objetivo de peso criado antes da primeira pesagem: começa a contar da primeira.
+    if ((g.link === 'PESO_PERDER' || g.link === 'PESO_GANHAR') && g.base <= 0 && d.weights.length > 0) {
+      g = { ...g, base: d.weights[d.weights.length - 1].kg }
+      d = { ...d, goals: d.goals.map(x => (x.id === g.id ? g : x)) }
     }
-    if (v >= g.target) {
-      updated = { ...updated, doneOn: today(), milestones: 3 }
-      d = gainXp(d, GOAL_XP, g.stat, `OBJETIVO CONCLUÍDO: ${g.title}`)
-      d = { ...d, crystals: d.crystals + 50 }
-      notify(`🏆 Objetivo concluído: ${g.title}! +${GOAL_XP} XP e +50 💎`)
-    }
-    return { ...d, goals: d.goals.map(x => (x.id === id ? updated : x)) }
-  })
+    const v = linkedValue(d, g)
+    if (v === null || Math.abs(v - g.current) < 1e-9) continue
+    d = applyGoalValue(d, g.id, v)
+  }
+  return d
 }
 
 // ---------------------------------------------------------------- limpeza
@@ -1204,4 +1266,32 @@ export function resetAll() {
 
 export function setA11y(a: import('./models').Accessibility) {
   update(d => ({ ...d, settings: { ...d.settings, a11y: { ...a, fontScale: Math.min(2, Math.max(0.85, a.fontScale)) } } }))
+}
+
+// ---------------------------------------------------------------- barra de atalhos
+
+/**
+ * Fixa ou tira uma seção da barra de baixo. Com a barra cheia, a nova entra no lugar da última.
+ * Mesma regra do Android (Game.togglePin).
+ */
+export function togglePin(section: string, label: string) {
+  update(d => {
+    const bar = d.settings.navBar
+    if (bar.includes(section)) {
+      notify(`${label} saiu da barra. Continua em Mais.`)
+      return { ...d, settings: { ...d.settings, navBar: bar.filter(x => x !== section) } }
+    }
+    const next = bar.length >= NAV_MAX ? [...bar.slice(0, NAV_MAX - 1), section] : [...bar, section]
+    notify(bar.length >= NAV_MAX ? `${label} entrou na barra no lugar de ${NAV_LABEL[bar[NAV_MAX - 1]] ?? 'outra seção'}.` : `${label} fixada na barra de baixo.`)
+    return { ...d, settings: { ...d.settings, navBar: next } }
+  })
+}
+
+export function setNavBar(list: string[]) {
+  update(d => ({ ...d, settings: { ...d.settings, navBar: [...new Set(list.filter(x => NAV_SECTIONS.includes(x)))].slice(0, NAV_MAX) } }))
+}
+
+export const NAV_LABEL: Record<string, string> = {
+  QUESTS: 'Quests', LIMPEZA: 'Limpeza', TREINO: 'Treino', FINANCAS: 'Finanças', DIETA: 'Dieta', ESTUDOS: 'Estudos',
+  INVENTARIO: 'Inventário', PETS: 'Pets', LOJA: 'Loja', CONFIG: 'Configurações'
 }

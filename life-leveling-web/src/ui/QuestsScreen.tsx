@@ -4,9 +4,10 @@ import type { BadHabit, Difficulty, Goal, Quest, Stat } from '../game/models'
 import { DIFFICULTIES, DIFF_XP, STATS, STAT_INFO } from '../game/models'
 import { GOAL_TEMPLATES, QUEST_TEMPLATES } from '../game/templates'
 import { daysBetween, shortDateBr, todayIso } from '../game/dates'
+import { GoalsPanel } from './Goals'
 import { Bar, Btn, Chip, Chips, Confirm, DateField, Dialog, Field, Hint, Panel, Stepper, SwitchRow, TaskRow, SysIcon, useGame } from './components'
 
-export function QuestsScreen() {
+export function QuestsScreen(p: { open?: (section: string) => void } = {}) {
   const d = useGame()
   const [creating, setCreating] = useState(false)
   const [options, setOptions] = useState<Quest | null>(null)
@@ -57,7 +58,7 @@ export function QuestsScreen() {
         <Hint>Dica: quests grandes travam. "Arrumar o quarto" vira "Guardar as roupas da cadeira".</Hint>
       </Panel>
 
-      <GoalsPanel />
+      <GoalsPanel open={p.open} here="QUESTS" />
       <HabitsPanel />
 
       {creating && <QuestDialog quest={null} onClose={() => setCreating(false)} />}
@@ -179,123 +180,6 @@ function QuestTemplates(p: { onClose: () => void }) {
         </div>
       ))}
       <Hint>Única: aparece uma vez e sai da lista quando você conclui. Diária: volta todo dia nas Missões diárias. O botão aceso é a sugestão. Depois dá para ajustar em ⋯ na quest.</Hint>
-    </Dialog>
-  )
-}
-
-// ------------------------------------------------------------------ objetivos
-
-const fmtNum = (v: number) => (v % 1 === 0 ? v.toLocaleString('pt-BR') : v.toLocaleString('pt-BR', { maximumFractionDigits: 1 }))
-const editNum = (v: number) => (v % 1 === 0 ? String(v) : String(v).replace('.', ','))
-const parseNum = (s: string) => { const v = Number(s.replace(/\./g, '').replace(',', '.')); return s.trim() && isFinite(v) ? v : null }
-
-function GoalsPanel() {
-  const d = useGame()
-  const [creating, setCreating] = useState(false)
-  const [editing, setEditing] = useState<Goal | null>(null)
-  const [valueOf, setValueOf] = useState<Goal | null>(null)
-  const [showDone, setShowDone] = useState(false)
-  const active = d.goals.filter(g => g.doneOn === null)
-  const done = d.goals.filter(g => g.doneOn !== null)
-  return (
-    <Panel title="OBJETIVOS" accent="var(--gold)">
-      {active.length === 0 && <Hint>Metas grandes, com número: ler 12 livros, guardar R$ 5.000, treinar 100 vezes. Cada 25% dá +{G.GOAL_MILESTONE_XP} XP; concluir dá +{G.GOAL_XP} XP e +50 💎.</Hint>}
-      {active.map(g => {
-        const frac = Math.min(1, g.current / g.target)
-        const days = g.deadline ? daysBetween(todayIso(), g.deadline) : null
-        return (
-          <div style={{ margin: '8px 0' }}>
-            <div class="row"><b class="grow">{g.title}</b><button class="icon-btn" onClick={() => setEditing(g)} aria-label="Mais opções">⋯</button></div>
-            <Bar value={frac} color="var(--gold)" />
-            <div class="row">
-              <div class="grow">
-                <div class="muted small">{fmtNum(g.current)} / {fmtNum(g.target)} {g.unit} · {Math.floor(frac * 100)}% · {STAT_INFO[g.stat].short}</div>
-                {days !== null && <div class={`small ${days < 0 ? 'red' : days <= 14 ? 'orange' : 'muted'}`}>
-                  {days < 0 ? `Prazo passou há ${-days} dia(s)` : days === 0 ? 'Prazo: hoje' : `Faltam ${days} dia(s) · até ${shortDateBr(g.deadline!)}`}
-                </div>}
-              </div>
-              <Btn sm color="var(--muted)" onClick={() => G.setGoalProgress(g.id, g.current - 1)}>−</Btn>
-              <Btn sm color="var(--gold)" onClick={() => G.setGoalProgress(g.id, g.current + 1)}>+1</Btn>
-              <Btn sm onClick={() => setValueOf(g)}>Valor</Btn>
-            </div>
-          </div>
-        )
-      })}
-      {done.length > 0 && <button class="link" onClick={() => setShowDone(!showDone)}>{showDone ? '▾' : '▸'} Conquistados ({done.length})</button>}
-      {showDone && done.map(g => (
-        <div class="row small"><span class="grow green"><SysIcon name="trofeu" size={15} glow="var(--gold)" /> {g.title}</span><span class="muted">{shortDateBr(g.doneOn!)}</span><button class="icon-btn" onClick={() => G.deleteGoal(g.id)} aria-label="Apagar">✕</button></div>
-      ))}
-      <div class="gap" />
-      <Btn full color="var(--gold)" onClick={() => setCreating(true)}>+ Novo objetivo</Btn>
-      {creating && <GoalDialog goal={null} onClose={() => setCreating(false)} />}
-      {editing && <GoalDialog goal={editing} onClose={() => setEditing(null)} />}
-      {valueOf && <GoalValueDialog goal={valueOf} onClose={() => setValueOf(null)} />}
-    </Panel>
-  )
-}
-
-function GoalValueDialog(p: { goal: Goal; onClose: () => void }) {
-  const [text, setText] = useState(editNum(p.goal.current))
-  const v = parseNum(text)
-  return (
-    <Dialog title={p.goal.title} color="var(--gold)" onClose={p.onClose}
-      actions={<><Btn color="var(--muted)" onClick={p.onClose}>Cancelar</Btn><Btn solid disabled={v === null} onClick={() => { G.setGoalProgress(p.goal.id, v!); p.onClose() }}>Salvar</Btn></>}>
-      <Field label={`Quanto já tem (${p.goal.unit})`} value={text} inputMode="decimal" onInput={t => setText(t.replace(/[^\d,.]/g, ''))} autoFocus />
-      <Hint>Meta: {fmtNum(p.goal.target)} {p.goal.unit}</Hint>
-    </Dialog>
-  )
-}
-
-function GoalDialog(p: { goal: Goal | null; onClose: () => void }) {
-  const g = p.goal
-  const [title, setTitle] = useState(g?.title ?? '')
-  const [stat, setStat] = useState<Stat>(g?.stat ?? 'DISCIPLINA')
-  const [target, setTarget] = useState(g ? editNum(g.target) : '')
-  const [unit, setUnit] = useState(g?.unit ?? '')
-  const [deadline, setDeadline] = useState<string | null>(g?.deadline ?? null)
-  const [deadlineOk, setDeadlineOk] = useState(true)
-  const [templates, setTemplates] = useState(false)
-  const [del, setDel] = useState(false)
-  const t = parseNum(target)
-  const valid = !!title.trim() && t !== null && t > 0 && deadlineOk
-  if (templates) return <GoalTemplates onClose={p.onClose} />
-  return (
-    <Dialog title={g ? 'Editar objetivo' : 'Novo objetivo'} color="var(--gold)" onClose={p.onClose}
-      actions={<><Btn color="var(--muted)" onClick={p.onClose}>Cancelar</Btn><Btn solid disabled={!valid} onClick={() => {
-        if (g) G.editGoal({ ...g, title, stat, target: t!, unit, deadline })
-        else G.addGoal(title, stat, t!, unit, deadline)
-        p.onClose()
-      }}>{g ? 'Salvar' : 'Criar'}</Btn></>}>
-      {!g && <Btn full color="var(--gold)" onClick={() => setTemplates(true)}>📦 Modelos prontos</Btn>}
-      <Field label="Objetivo" value={title} onInput={setTitle} />
-      <div class="row">
-        <div class="grow"><Field label="Meta" value={target} inputMode="decimal" onInput={v => setTarget(v.replace(/[^\d,.]/g, ''))} /></div>
-        <div class="grow"><Field label="Unidade" value={unit} maxLength={12} onInput={setUnit} /></div>
-      </div>
-      <DateField label="Prazo (opcional) dd/mm/aaaa" iso={deadline} onChange={(iso, ok) => { setDeadline(iso); setDeadlineOk(ok) }} />
-      <div class="muted small">Atributo que ganha o XP</div>
-      <Chips>{STATS.map(s => <Chip label={STAT_INFO[s].label} on={stat === s} onClick={() => setStat(s)} />)}</Chips>
-      {g && <><div class="gap" /><Btn full onClick={() => { G.duplicateGoal(g.id); G.notify('Objetivo duplicado.'); p.onClose() }}>⧉ Duplicar objetivo</Btn><div class="gap" /><Btn full color="var(--red)" onClick={() => setDel(true)}>✕ Apagar objetivo</Btn></>}
-      {del && g && <Confirm title="Apagar objetivo?" text={g.title} okLabel="Apagar" danger onOk={() => { G.deleteGoal(g.id); p.onClose() }} onClose={() => setDel(false)} />}
-    </Dialog>
-  )
-}
-
-function GoalTemplates(p: { onClose: () => void }) {
-  const d = useGame()
-  const [cat, setCat] = useState(0)
-  const existing = new Set(d.goals.filter(g => g.doneOn === null).map(g => g.title))
-  return (
-    <Dialog title="Modelos de objetivo" color="var(--gold)" onClose={p.onClose} actions={<Btn solid onClick={p.onClose}>Pronto</Btn>}>
-      <Chips>{GOAL_TEMPLATES.map((c, i) => <Chip label={`${c.icon} ${c.name}`} on={cat === i} color="var(--gold)" onClick={() => setCat(i)} />)}</Chips>
-      {GOAL_TEMPLATES[cat].items.map(t => (
-        <div class="task">
-          <div class="grow"><div>{t.title}</div><div class="muted tiny">{fmtNum(t.target)} {t.unit} · {STAT_INFO[t.stat].short}</div></div>
-          {existing.has(t.title) ? <span class="green small">✓ já tem</span>
-            : <Btn sm color="var(--gold)" onClick={() => { G.addGoal(t.title, t.stat, t.target, t.unit, null); G.notify(`Objetivo adicionado: ${t.title}`) }}>+</Btn>}
-        </div>
-      ))}
-      <Hint>Depois toque em ⋯ no objetivo para ajustar a meta ou colocar prazo.</Hint>
     </Dialog>
   )
 }

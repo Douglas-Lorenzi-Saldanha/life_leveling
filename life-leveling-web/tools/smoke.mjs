@@ -79,9 +79,11 @@ try {
   await tap('Pronto')
   await tap('+ Novo objetivo')
   await tap('Modelos prontos')
-  await page.locator('.dialog .btn', { hasText: '+' }).first().tap()
+  await page.locator('.dialog .task', { hasText: 'Correr 5 km' }).locator('.btn').tap()
+  await page.locator('.dialog .task', { hasText: 'Perder 10 kg' }).locator('.btn').tap()
   await tap('Pronto')
   await tap('+1')
+  if (!(await page.getByText('Automático').first().isVisible())) throw new Error('meta de peso não ficou automática')
   await page.getByRole('button', { name: 'Caí' }).first().tap()
   await shot('quests')
   await scrollAll()
@@ -102,7 +104,7 @@ try {
   await shot('timer')
   await tap('Pausar')
   await tap('Parar')
-  await tap('‹ Voltar')
+  await tap('‹ Limpeza')
 
   log('treino')
   await tap('Treino', { exact: true })
@@ -132,7 +134,7 @@ try {
   log('módulos')
   for (const mod of ['Loja', 'Finanças', 'Dieta', 'Estudos', 'Inventário', 'Pets', 'Configurações']) {
     await tap('Mais', { exact: true })
-    await page.locator('.panel', { hasText: mod }).first().tap()
+    await page.locator('.more-open', { hasText: mod }).first().tap()
     await page.waitForTimeout(300)
     if (mod !== 'Loja' && mod !== 'Configurações' && mod !== 'Pets') {
       await tap('Configuração rápida')
@@ -194,8 +196,23 @@ try {
     await shot(mod)
     await scrollAll()
     check()
-    await tap('‹ Voltar')
+    await tap('‹ Mais')
   }
+
+  log('barra de atalhos e metas ligadas')
+  await tap('Mais', { exact: true })
+  await tap('Fixar Finanças na barra')
+  await tap('Finanças', { exact: true })
+  await tap('+ Nova meta')
+  await fill('Quanto quer juntar (R$)', '2000')
+  await page.locator('.overlay button', { hasText: 'Criar' }).last().tap()
+  await page.waitForTimeout(300)
+  check()
+  if (!(await page.getByText('Automático').first().isVisible())) throw new Error('meta de dinheiro não apareceu')
+  await shot('meta-dinheiro')
+  await tap('Quests', { exact: true })
+  await scrollAll()
+  check()
 
   log('toques aleatórios')
   for (let i = 0; i < 200; i++) {

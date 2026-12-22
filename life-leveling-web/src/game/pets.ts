@@ -7,8 +7,14 @@ import { daysBetween } from './dates'
 
 const PHOTO_KEY = (id: number) => `ll_pet_${id}`
 export const getPetPhoto = (id: number): string | null => { try { return localStorage.getItem(PHOTO_KEY(id)) } catch { return null } }
-export function setPetPhoto(id: number, dataUrl: string | null) {
-  try { if (dataUrl) localStorage.setItem(PHOTO_KEY(id), dataUrl); else localStorage.removeItem(PHOTO_KEY(id)) } catch { /* sem espaço */ }
+const ORIG_KEY = (id: number) => `ll_pet_orig_${id}`
+export const getPetPhotoOriginal = (id: number): string | null => { try { return localStorage.getItem(ORIG_KEY(id)) } catch { return null } }
+/** Grava a foto (e a original sem estilo, se vier). null apaga as duas. */
+export function setPetPhoto(id: number, dataUrl: string | null, original?: string | null) {
+  try {
+    if (dataUrl) localStorage.setItem(PHOTO_KEY(id), dataUrl); else { localStorage.removeItem(PHOTO_KEY(id)); localStorage.removeItem(ORIG_KEY(id)) }
+    if (dataUrl && original) localStorage.setItem(ORIG_KEY(id), original)
+  } catch { notify('Sem espaço para guardar a foto neste navegador.') }
   update(d => ({ ...d, pets: d.pets.map(p => (p.id === id ? { ...p, photoVersion: Date.now() } : p)) }))
 }
 
@@ -32,7 +38,7 @@ export function savePet(p: Pet): number {
 }
 
 export function deletePet(id: number) {
-  try { localStorage.removeItem(PHOTO_KEY(id)) } catch { /* nada */ }
+  try { localStorage.removeItem(PHOTO_KEY(id)); localStorage.removeItem(ORIG_KEY(id)) } catch { /* nada */ }
   update(d => ({ ...d, pets: d.pets.filter(p => p.id !== id), quests: d.quests.filter(q => q.petId !== id) }))
 }
 

@@ -3,9 +3,10 @@ import * as G from '../game/game'
 import { S, clearLevelUp, dismissNotice, effectiveTheme } from '../game/game'
 import { applyTheme } from './theme'
 import { maskMoney } from '../game/finance'
-import { Btn, Panel, SysIcon, useGame } from './components'
+import { Btn, Hint, Panel, SysIcon, useGame } from './components'
 import { PetsScreen } from './PetsScreen'
 import { QuickSetupButton } from './QuickSetup'
+import { GoalsPanel } from './Goals'
 import type { GameData } from '../game/models'
 import { Onboarding, Splash } from './Onboarding'
 import { StatusScreen } from './StatusScreen'
@@ -19,81 +20,84 @@ import { SettingsScreen } from './SettingsScreen'
 import { applyUpdate, onUpdateAvailable } from './pwa'
 import { play } from './sfx'
 
-type Tab = 'status' | 'quests' | 'limpeza' | 'treino' | 'mais'
-type Module = 'LOJA' | 'FINANCAS' | 'DIETA' | 'ESTUDOS' | 'INVENTARIO' | 'PETS' | 'CONFIG' | 'TIMER'
+/** Tudo o que dá para abrir. STATUS e MAIS ficam sempre na barra; as outras podem ser fixadas (até 3). */
+type Dest = 'STATUS' | 'MAIS' | 'QUESTS' | 'LIMPEZA' | 'TREINO' | 'FINANCAS' | 'DIETA' | 'ESTUDOS' | 'INVENTARIO' | 'PETS' | 'LOJA' | 'CONFIG' | 'TIMER'
 
-const TABS: [Tab, string, string][] = [['status', 'status', 'Status'], ['quests', 'quests', 'Quests'], ['limpeza', 'limpeza', 'Limpeza'], ['treino', 'treino', 'Treino'], ['mais', 'mais', 'Mais']]
-const MODULES: [Module, string, string, string][] = [
-  ['LOJA', 'loja', 'Loja', 'Troque cristais por recompensas'],
+const SECTIONS: [Dest, string, string, string][] = [
+  ['QUESTS', 'quests', 'Quests', 'Missões do dia, agendadas e objetivos'],
+  ['LIMPEZA', 'limpeza', 'Limpeza', 'Tarefas da casa e masmorra'],
+  ['TREINO', 'treino', 'Treino', 'Treinos, atividades e mapa muscular'],
   ['FINANCAS', 'financas', 'Finanças', 'Gold, contas, pagamentos, extrato'],
   ['DIETA', 'dieta', 'Dieta', 'Calorias, refeições, jejum, peso'],
   ['ESTUDOS', 'estudos', 'Estudos', 'Sessões, matérias e provas'],
   ['INVENTARIO', 'inventario', 'Inventário', 'Seus itens e alimentos com validade'],
   ['PETS', 'pata', 'Pets', 'Companheiros: ficha, foto, vacinas, plano de saúde e cuidados'],
+  ['LOJA', 'loja', 'Loja', 'Troque cristais por recompensas'],
   ['CONFIG', 'config', 'Configurações', 'Tema, sons, backup, versão']
 ]
-const MODULE_TITLE: Record<Module, string> = { LOJA: 'LOJA', FINANCAS: 'FINANÇAS', DIETA: 'DIETA', ESTUDOS: 'ESTUDOS', INVENTARIO: 'INVENTÁRIO', PETS: 'PETS', CONFIG: 'CONFIGURAÇÕES', TIMER: 'TIMER' }
+const INFO: Record<string, [string, string]> = Object.fromEntries([
+  ['STATUS', ['status', 'Status']], ['MAIS', ['mais', 'Mais']], ['TIMER', ['timer', 'Timer']],
+  ...SECTIONS.map(([k, icon, label]) => [k, [icon, label]])
+])
 
 export function App() {
   const d = useGame()
   useA11y(d.settings.a11y)
   const [splash, setSplash] = useState(true)
-  const [tab, setTab] = useState<Tab>('status')
-  const [module, setModule] = useState<Module | null>(null)
+  const [dest, setDest] = useState<Dest>('STATUS')
+  const [back, setBack] = useState<Dest | null>(null)
   const [update, setUpdate] = useState<string | null>(null)
 
   const theme = effectiveTheme()
   useEffect(() => applyTheme(theme), [theme])
   useEffect(() => onUpdateAvailable(setUpdate), [])
-  useEffect(() => { window.scrollTo(0, 0) }, [tab, module])
+  useEffect(() => { window.scrollTo(0, 0) }, [dest])
 
   if (splash) return <Splash onDone={() => { setSplash(false); play('boot', 0.7) }} />
   if (!d.settings.onboarded) return <><Onboarding /><Notices /></>
 
-  const go = (t: Tab) => { play('click', 0.4); setModule(null); setTab(t) }
-  const open = (m: Module) => { play('click', 0.4); setModule(m) }
-
-  let content
-  if (module) {
-    content = (
-      <>
-        <div class="topbar">
-          <button class="back" onClick={() => setModule(null)}>‹ Voltar</button>
-          <h1>{MODULE_TITLE[module]}</h1>
-        </div>
-        {module === 'LOJA' && <ShopScreen />}
-        {module === 'FINANCAS' && <><QuickSetupButton section="FINANCAS" /><FinanceScreen /></>}
-        {module === 'DIETA' && <><QuickSetupButton section="DIETA" /><DietScreen /></>}
-        {module === 'ESTUDOS' && <><QuickSetupButton section="ESTUDOS" /><StudyScreen /></>}
-        {module === 'INVENTARIO' && <><QuickSetupButton section="INVENTARIO" /><InventoryScreen /></>}
-        {module === 'PETS' && <PetsScreen />}
-        {module === 'CONFIG' && <SettingsScreen />}
-        {module === 'TIMER' && <TimerScreen />}
-      </>
-    )
-  } else {
-    content = (
-      <>
-        <div class="topbar"><h1>{TABS.find(t => t[0] === tab)![2].toUpperCase()}</h1><span class="small muted"><SysIcon name="cristal" size={14} glow="var(--purple)" /> {d.crystals} · Nv {d.player.level}</span></div>
-        {tab === 'status' && <StatusScreen goTo={t => go(t as Tab)} open={m => open(m as Module)} />}
-        {tab === 'quests' && <><QuickSetupButton section="QUESTS" /><QuestsScreen /></>}
-        {tab === 'limpeza' && <><QuickSetupButton section="LIMPEZA" /><CleaningScreen openTimer={() => open('TIMER')} /></>}
-        {tab === 'treino' && <><QuickSetupButton section="TREINO" /><TrainingScreen /></>}
-        {tab === 'mais' && (
-          <div>
-            {MODULES.map(([m, icon, label, desc]) => (
-              <div class="panel row" style={{ cursor: 'pointer' }} onClick={() => open(m)}>
-                <SysIcon name={icon} size={30} />
-                <div class="grow"><div class="bold">{label}</div><div class="muted small">{desc}</div></div>
-                <span class="blue">›</span>
-              </div>
-            ))}
-          </div>
-        )}
-      </>
-    )
+  const bar: Dest[] = ['STATUS', ...(d.settings.navBar as Dest[]), 'MAIS']
+  const inBar = bar.includes(dest)
+  /** Abre uma seção. Fora da barra, mostra "Voltar" para a tela de onde veio. */
+  const go = (t: string) => {
+    const target = t.toUpperCase() as Dest
+    if (target === dest) return
+    play('click', 0.4)
+    setBack(bar.includes(target) ? null : dest)
+    setDest(target)
   }
+  const tap = (t: Dest) => { play('click', 0.4); setBack(null); setDest(t) }
 
+  const screen = (
+    <>
+      {dest === 'STATUS' && <StatusScreen goTo={go} open={go} />}
+      {dest === 'QUESTS' && <><QuickSetupButton section="QUESTS" /><QuestsScreen open={go} /></>}
+      {dest === 'LIMPEZA' && <><QuickSetupButton section="LIMPEZA" /><CleaningScreen openTimer={() => go('TIMER')} /></>}
+      {dest === 'TREINO' && <><QuickSetupButton section="TREINO" /><GoalsPanel open={go} here="TREINO" only={['TREINOS']} preset="TREINOS" title="METAS DE TREINO" emptyHint="Ex.: treinar 100 vezes. Conta sozinho cada treino registrado aqui." /><TrainingScreen /></>}
+      {dest === 'LOJA' && <ShopScreen />}
+      {dest === 'FINANCAS' && <><QuickSetupButton section="FINANCAS" /><GoalsPanel open={go} here="FINANCAS" only={['SALDO', 'CONTA']} preset="SALDO" title="METAS DE DINHEIRO" emptyHint="Ex.: juntar R$ 5.000 para a reserva. O progresso segue o saldo das suas contas e caixinhas, sem precisar atualizar." /><FinanceScreen /></>}
+      {dest === 'DIETA' && <><QuickSetupButton section="DIETA" /><GoalsPanel open={go} here="DIETA" only={['PESO_PERDER', 'PESO_GANHAR']} preset="PESO_PERDER" title="METAS DE PESO" emptyHint="Ex.: perder 8 kg. O progresso segue as pesagens que você registra aqui." /><DietScreen /></>}
+      {dest === 'ESTUDOS' && <><QuickSetupButton section="ESTUDOS" /><GoalsPanel open={go} here="ESTUDOS" only={['ESTUDO']} preset="ESTUDO" title="METAS DE ESTUDO" emptyHint="Ex.: estudar 100 horas. Soma sozinho as sessões de estudo registradas." /><StudyScreen /></>}
+      {dest === 'INVENTARIO' && <><QuickSetupButton section="INVENTARIO" /><InventoryScreen /></>}
+      {dest === 'PETS' && <PetsScreen />}
+      {dest === 'CONFIG' && <SettingsScreen />}
+      {dest === 'TIMER' && <TimerScreen />}
+      {dest === 'MAIS' && <MoreScreen open={go} />}
+    </>
+  )
+  const title = INFO[dest][1].toUpperCase()
+  const content = (
+    <>
+      <div class="topbar">
+        {!inBar && <button class="back" onClick={() => { const b = back ?? 'MAIS'; setBack(null); setDest(b) }}>‹ {INFO[back ?? 'MAIS'][1]}</button>}
+        <h1>{title}</h1>
+        {inBar && <span class="small muted"><SysIcon name="cristal" size={14} glow="var(--purple)" /> {d.crystals} · Nv {d.player.level}</span>}
+        {!inBar && dest !== 'TIMER' && <PinButton section={dest} />}
+      </div>
+      {screen}
+    </>
+  )
+  const active = inBar ? dest : 'MAIS'
   return (
     <>
       <main class="screen">
@@ -104,20 +108,68 @@ export function App() {
             <Btn full solid color="var(--gold)" onClick={applyUpdate}>Atualizar agora</Btn>
           </Panel>
         )}
-        <TimerBanner onOpen={() => open('TIMER')} hidden={module === 'TIMER'} />
+        <TimerBanner onOpen={() => go('TIMER')} hidden={dest === 'TIMER'} />
         {content}
       </main>
       <nav class="tabs">
-        {TABS.map(([t, icon, label]) => (
-          <button class={`tab${!module && tab === t ? ' on' : ''}`} onClick={() => go(t)} aria-label={label}>
-            <span class="ico"><SysIcon name={icon} size={24} glow={!module && tab === t ? 'var(--blue)' : 'transparent'} color={!module && tab === t ? 'var(--blue)' : 'var(--muted)'} /></span>{label}
-          </button>
-        ))}
+        {bar.map(t => {
+          const on = active === t
+          const [icon, label] = INFO[t]
+          return (
+            <button class={`tab${on ? ' on' : ''}`} onClick={() => tap(t)} aria-label={label}>
+              <span class="ico"><SysIcon name={icon} size={24} glow={on ? 'var(--blue)' : 'transparent'} color={on ? 'var(--blue)' : 'var(--muted)'} /></span>{label}
+            </button>
+          )
+        })}
       </nav>
       <UndoBar />
       <LevelUp />
       <Notices />
     </>
+  )
+}
+
+/** Botão de fixar/desafixar a seção atual na barra de baixo. */
+function PinButton(p: { section: string }) {
+  const d = useGame()
+  const pinned = d.settings.navBar.includes(p.section)
+  return (
+    <button class="pin" aria-label={pinned ? 'Tirar da barra de baixo' : 'Fixar na barra de baixo'} aria-pressed={pinned}
+      onClick={() => G.togglePin(p.section, INFO[p.section][1])}>
+      <SysIcon name="fixar" size={18} color={pinned ? 'var(--gold)' : 'var(--muted)'} glow={pinned ? 'var(--gold)' : 'transparent'} />
+      <span>{pinned ? 'Na barra' : 'Fixar'}</span>
+    </button>
+  )
+}
+
+/** Mais: todas as seções, com o atalho para fixar na barra de baixo. */
+function MoreScreen(p: { open: (d: string) => void }) {
+  const d = useGame()
+  const bar = d.settings.navBar
+  return (
+    <div>
+      <Panel title="BARRA DE ATALHOS" accent="var(--gold)">
+        <Hint>Toque no alfinete para fixar até 3 seções na barra de baixo (entre Status e Mais). Use o que importa para você: quem não treina pode trocar Treino por Finanças, por exemplo.</Hint>
+        <div class="chips" style={{ marginTop: '6px' }}>
+          {bar.length === 0 ? <span class="muted small">Nenhuma seção fixada.</span> : bar.map(k => <span class="chip on">{INFO[k]?.[1] ?? k}</span>)}
+        </div>
+      </Panel>
+      {SECTIONS.map(([m, icon, label, desc]) => {
+        const pinned = bar.includes(m)
+        return (
+          <div class="panel row">
+            <button type="button" class="row grow more-open" onClick={() => p.open(m)}>
+              <SysIcon name={icon} size={30} />
+              <span class="grow" style={{ textAlign: 'left' }}><span class="bold" style={{ display: 'block' }}>{label}</span><span class="muted small">{desc}</span></span>
+            </button>
+            <button type="button" class={`pin-round${pinned ? ' on' : ''}`} aria-label={pinned ? `Tirar ${label} da barra` : `Fixar ${label} na barra`} aria-pressed={pinned}
+              onClick={() => G.togglePin(m, label)}>
+              <SysIcon name="fixar" size={20} color={pinned ? 'var(--gold)' : 'var(--muted)'} glow={pinned ? 'var(--gold)' : 'transparent'} />
+            </button>
+          </div>
+        )
+      })}
+    </div>
   )
 }
 

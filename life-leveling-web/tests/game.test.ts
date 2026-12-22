@@ -18,7 +18,7 @@ const base = (over: Partial<GameData> = {}): GameData =>
   newGameData({ quests: [], achievements: Object.fromEntries(ACHIEVEMENTS.map(a => [a.id, '2026-01-01'])), ...over })
 
 const quest = (id: number, title: string, daily: boolean, over: Partial<Quest> = {}): Quest => ({
-  id, title, stat: 'FORCA', difficulty: 'E', daily, lastDone: null, penalty: false, times: 1, doneCount: 0, countDate: null, weekdays: [], dueDate: null, recur: '', earned: 0, prevDueDate: null, petId: null, ...over
+  id, title, stat: 'FORCA', difficulty: 'E', daily, lastDone: null, penalty: false, times: 1, doneCount: 0, countDate: null, weekdays: [], dueDate: null, recur: '', earned: 0, prevDueDate: null, petId: null, timesDone: 0, ...over
 })
 
 beforeEach(() => G.setDataForTest(base()))
@@ -670,5 +670,71 @@ describe('desmarcar, repetir e pets', () => {
     const n = normalize({ pets: [{ id: 5, name: 'Rex', species: 'CACHORRO', vaccines: [{ id: 1, name: 'V10', date: '2026-01-01', nextDate: '2027-01-01' }] }, { id: 6, name: '' }] })
     expect(n.pets.map(p => p.name)).toEqual(['Rex'])
     expect(n.pets[0].vaccines[0].nextDate).toBe('2027-01-01')
+  })
+})
+
+describe('objetivos ligados a outras telas', () => {
+  it('dinheiro: segue o saldo das contas e conclui sozinho', () => {
+    G.setDataForTest(base({ wallets: [{ id: 1, name: 'Nubank', kind: 'BANCO', balance: 100, parentId: null }, { id: 2, name: 'Reserva', kind: 'CAIXINHA', balance: 400, parentId: 1 }] }))
+    G.addGoal('Juntar R$ 1.000', 'DISCIPLINA', 1000, '', null, 'SALDO')
+    expect(d().goals[0].current).toBe(500)
+    expect(d().goals[0].milestones).toBe(2)
+    G.addGoal('Reserva', 'DISCIPLINA', 600, '', null, 'CONTA', 1)
+    expect(d().goals[1].current).toBe(500)
+    const c0 = d().crystals
+    F.saveWallet({ ...d().wallets[1], balance: 900 })
+    expect(d().goals[0].doneOn).toBe(G.today())
+    expect(d().goals[1].doneOn).toBe(G.today())
+    expect(d().crystals).toBeGreaterThanOrEqual(c0 + 100)
+  })
+  it('peso: conta a partir do peso do dia em que criou', () => {
+    G.setDataForTest(base({ weights: [{ date: '2026-01-01', kg: 82 }] }))
+    G.addGoal('Perder 7 kg', 'VITALIDADE', 7, '', null, 'PESO_PERDER')
+    const g = d().goals[0]
+    expect(g.base).toBe(82)
+    expect(G.goalWeightTarget(g)).toBe(75)
+    D.logWeight(78.5)
+    expect(d().goals[0].current).toBe(3.5)
+    G.addGoal('Ganhar 2 kg', 'VITALIDADE', 2, '', null, 'PESO_GANHAR')
+    expect(d().goals[1].current).toBe(0)
+  })
+  it('peso sem pesagem: começa na primeira pesagem', () => {
+    G.setDataForTest(base({ weights: [] }))
+    G.addGoal('Perder 10 kg', 'VITALIDADE', 10, 'kg', null, 'PESO_PERDER')
+    expect(d().goals[0].base).toBe(0)
+    D.logWeight(90)
+    expect(d().goals[0].base).toBe(90)
+    expect(d().goals[0].current).toBe(0)
+  })
+  it('quest: conta as vezes feitas a partir de hoje, e desmarcar desconta', () => {
+    G.setDataForTest(base())
+    G.addQuest('Ler 10 páginas', 'INTELIGENCIA', 'E', false)
+    const q = d().quests[d().quests.length - 1]
+    G.addGoal('Ler 3 vezes', 'INTELIGENCIA', 3, '', null, 'QUEST', q.id)
+    G.completeQuest(q.id)
+    expect(d().goals[0].current).toBe(1)
+    G.uncheckQuest(q.id)
+    expect(d().goals[0].current).toBe(0)
+  })
+  it('objetivo manual não muda sozinho', () => {
+    G.setDataForTest(base())
+    G.addGoal('Ler 12 livros', 'INTELIGENCIA', 12, 'livros', null)
+    G.setGoalProgress(d().goals[0].id, 4)
+    G.addQuest('x', 'FORCA', 'E', false)
+    expect(d().goals[0].current).toBe(4)
+  })
+})
+
+describe('barra de atalhos', () => {
+  it('fixa, troca a última quando cheia e tira', () => {
+    G.setDataForTest(base())
+    expect(d().settings.navBar).toEqual(['QUESTS', 'LIMPEZA', 'TREINO'])
+    G.togglePin('FINANCAS', 'Finanças')
+    expect(d().settings.navBar).toEqual(['QUESTS', 'LIMPEZA', 'FINANCAS'])
+    G.togglePin('LIMPEZA', 'Limpeza')
+    expect(d().settings.navBar).toEqual(['QUESTS', 'FINANCAS'])
+    const n = normalize({ settings: { navBar: ['DIETA', 'XYZ', 'DIETA', 'PETS', 'LOJA', 'CONFIG'] } })
+    expect(n.settings.navBar).toEqual(['DIETA', 'PETS', 'LOJA'])
+    expect(normalize({}).settings.navBar).toEqual(['QUESTS', 'LIMPEZA', 'TREINO'])
   })
 })

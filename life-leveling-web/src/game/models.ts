@@ -53,6 +53,8 @@ export interface Quest {
   prevDueDate: string | null
   /** Pet ligado à quest (cuidados do companheiro). */
   petId: number | null
+  /** Quantas vezes a quest foi concluída no total (para objetivos ligados a ela). */
+  timesDone: number
 }
 
 export type PetSpecies = 'GATO' | 'CACHORRO' | 'AVE' | 'PEIXE' | 'ROEDOR' | 'REPTIL' | 'OUTRO'
@@ -80,6 +82,30 @@ export interface Goal {
   deadline: string | null
   milestones: number
   doneOn: string | null
+  /** Acompanhamento automático: '' = manual, ou um de GOAL_LINKS. */
+  link: GoalLink
+  /** Conta/caixinha ou quest ligada. */
+  linkId: number | null
+  /** Valor no dia em que o objetivo foi criado (peso inicial, vezes que a quest já tinha sido feita). */
+  base: number
+  /** Dia em que começou a contar (yyyy-mm-dd). */
+  since: string
+}
+
+export type GoalLink = '' | 'SALDO' | 'CONTA' | 'PESO_PERDER' | 'PESO_GANHAR' | 'TREINOS' | 'ESTUDO' | 'QUEST' | 'MISSAO' | 'SEQUENCIA'
+export const GOAL_LINKS: GoalLink[] = ['', 'SALDO', 'CONTA', 'PESO_PERDER', 'PESO_GANHAR', 'TREINOS', 'ESTUDO', 'QUEST', 'MISSAO', 'SEQUENCIA']
+/** Nome, unidade e a seção que mostra esse objetivo. Mesmos valores do Android (GoalLink). */
+export const GOAL_LINK_INFO: Record<GoalLink, { label: string; unit: string; section: string; icon: string }> = {
+  '': { label: 'Manual (eu atualizo)', unit: '', section: 'QUESTS', icon: 'alvo' },
+  SALDO: { label: 'Dinheiro guardado (todas as contas)', unit: 'R$', section: 'FINANCAS', icon: 'caixinha' },
+  CONTA: { label: 'Saldo de uma conta ou caixinha', unit: 'R$', section: 'FINANCAS', icon: 'banco' },
+  PESO_PERDER: { label: 'Perder peso', unit: 'kg', section: 'DIETA', icon: 'peso' },
+  PESO_GANHAR: { label: 'Ganhar peso', unit: 'kg', section: 'DIETA', icon: 'peso' },
+  TREINOS: { label: 'Treinos registrados', unit: 'treinos', section: 'TREINO', icon: 'treino' },
+  ESTUDO: { label: 'Horas de estudo', unit: 'horas', section: 'ESTUDOS', icon: 'estudos' },
+  QUEST: { label: 'Vezes que fiz uma quest', unit: 'vezes', section: 'QUESTS', icon: 'quests' },
+  MISSAO: { label: 'Missões diárias completas', unit: 'dias', section: 'QUESTS', icon: 'fogo' },
+  SEQUENCIA: { label: 'Sequência de dias (seguidos)', unit: 'dias', section: 'QUESTS', icon: 'fogo' }
 }
 
 export type ExpenseCategory = 'MERCADO' | 'CONTAS' | 'TRANSPORTE' | 'SAUDE' | 'DELIVERY' | 'LAZER' | 'COMPRAS' | 'OUTROS'
@@ -117,6 +143,8 @@ export interface Settings {
   cupMl: number
   /** Opções de acessibilidade (mesmo formato do Android). */
   a11y: Accessibility
+  /** Seções fixadas na barra de baixo, entre Status e Mais (até 3). */
+  navBar: string[]
 }
 
 export interface Accessibility {
