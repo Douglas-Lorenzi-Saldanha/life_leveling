@@ -65,6 +65,7 @@ import com.lorenziinfo.lifeleveling.data.petBondTitle
 import com.lorenziinfo.lifeleveling.data.petCareFor
 import com.lorenziinfo.lifeleveling.data.petPhotoChanged
 import com.lorenziinfo.lifeleveling.data.petPhotoFile
+import com.lorenziinfo.lifeleveling.data.petPhotoOriginalFile
 import com.lorenziinfo.lifeleveling.data.savePet
 import java.io.File
 import java.io.FileOutputStream
@@ -104,31 +105,15 @@ fun PetsScreen() {
 
 @Composable
 private fun PetCard(p: Pet, onEdit: () -> Unit, onCare: () -> Unit) {
-    val context = LocalContext.current
     var addingVaccine by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
-    val cameraFile = remember { File(context.cacheDir, "camera/pet.jpg").also { it.parentFile?.mkdirs() } }
-    val cameraUri = remember { FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", cameraFile) }
-    val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) savePetPhoto(context, cameraUri, p.id) }
-    val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) savePetPhoto(context, uri, p.id) }
     var photoMenu by remember { mutableStateOf(false) }
-    val photo = remember(p.id, p.photoVersion) { loadPetPhoto(p.id) }
+    val photo = remember(p.id, p.photoVersion) { loadBitmap(Game.petPhotoFile(p.id)) }
     val quests = Game.data.quests.filter { it.petId == p.id }
 
     SystemPanel(title = p.name.uppercase(), accent = Sys.Gold) {
         Row(verticalAlignment = Alignment.Top) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(84.dp)
-                    .clip(CutCornerShape(8.dp))
-                    .background(Sys.PanelDark)
-                    .border(1.5.dp, Sys.Gold, CutCornerShape(8.dp))
-                    .clickable { photoMenu = true }
-            ) {
-                if (photo != null) Image(photo, "Foto de ${p.name}", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                else SysIcon(p.species.icon, size = 44.dp, color = Sys.Muted, glow = Sys.Gold)
-            }
+            PhotoFrame(photo, p.species.icon, Sys.Gold, 84.dp) { photoMenu = true }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 IconText(p.species.icon, listOf(p.species.label, p.breed).filter { it.isNotBlank() }.joinToString(" · "), Sys.Text, size = 18.dp, glow = Sys.Gold)
@@ -196,20 +181,18 @@ private fun PetCard(p: Pet, onEdit: () -> Unit, onCare: () -> Unit) {
     }
 
     if (photoMenu) {
+        var shown by remember { mutableStateOf(photo) }
         AlertDialog(
             onDismissRequest = { photoMenu = false },
             containerColor = Sys.PanelDark,
             title = { Text("Foto de ${p.name}", color = Sys.Gold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SysButton("Tirar foto", Modifier.fillMaxWidth(), filled = true) {
-                        photoMenu = false
-                        runCatching { takePicture.launch(cameraUri) }.onFailure { Game.notify("Não encontrei um app de câmera.") }
-                    }
-                    SysButton("Escolher da galeria", Modifier.fillMaxWidth()) { photoMenu = false; pickImage.launch("image/*") }
-                }
+                PhotoEditor(shown, loadBitmap(Game.petPhotoOriginalFile(p.id)), p.species.icon, Sys.Gold, onChange = { bmp, orig ->
+                    shown = bmp
+                    storePetPhoto(p.id, bmp, orig)
+                })
             },
-            confirmButton = { TextButton(onClick = { photoMenu = false }) { Text("Fechar", color = Sys.Muted) } }
+            confirmButton = { TextButton(onClick = { photoMenu = false }) { Text("Pronto", color = Sys.Gold) } }
         )
     }
     if (addingVaccine) VaccineDialog(p, onDismiss = { addingVaccine = false })
@@ -241,6 +224,9 @@ private fun PetDialog(p: Pet, onDismiss: () -> Unit, onCreated: (Pet) -> Unit) {
     var vet by remember { mutableStateOf(p.vet) }
     var vetPhone by remember { mutableStateOf(p.vetPhone) }
     var notes by remember { mutableStateOf(p.notes) }
+    var photo by remember { mutableStateOf(if (p.id == 0L) null else loadBitmap(Game.petPhotoFile(p.id))) }
+    var original by remember { mutableStateOf(if (p.id == 0L) null else loadBitmap(Game.petPhotoOriginalFile(p.id))) }
+    var photoChanged by remember { mutableStateOf(false) }
     val birthDate = dateDigitsToDate(birth)?.takeIf { !it.isAfter(LocalDate.now()) && it.year >= 1980 }
     val birthOk = birth.isEmpty() || birthDate != null
     AlertDialog(
@@ -249,6 +235,8 @@ private fun PetDialog(p: Pet, onDismiss: () -> Unit, onCreated: (Pet) -> Unit) {
         title = { Text(if (p.id == 0L) "Novo companheiro" else "Ficha de ${p.name}", color = Sys.Gold) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                PhotoEditor(photo, original, species.icon, Sys.Gold, onChange = { bmp, orig -> photo = bmp; original = orig; photoChanged = true })
+                Spacer(Modifier.height(8.dp))
                 OutlinedTextField(name, { name = it.take(30) }, label = { Text("Nome") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Text("Espécie", color = Sys.Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
                 FlowChips { PetSpecies.entries.forEach { s -> Chip(s.label, species == s, color = Sys.Gold) { species = s } } }
@@ -287,7 +275,9 @@ private fun PetDialog(p: Pet, onDismiss: () -> Unit, onCreated: (Pet) -> Unit) {
                     insurance = insurance.trim(), insuranceNotes = insuranceNotes.trim(), vet = vet.trim(), vetPhone = vetPhone.trim(), notes = notes.trim()
                 )
                 Game.savePet(pet)
-                if (p.id == 0L) Game.data.pets.lastOrNull()?.let(onCreated)
+                val saved = if (p.id == 0L) Game.data.pets.lastOrNull() else Game.data.pets.find { it.id == p.id }
+                if (saved != null && photoChanged) storePetPhoto(saved.id, photo, original)
+                if (p.id == 0L) saved?.let(onCreated)
                 onDismiss()
             }) { Text("Salvar", color = Sys.Gold) }
         },
@@ -381,27 +371,13 @@ private fun VaccineDialog(p: Pet, onDismiss: () -> Unit) {
 private fun fmtDateBr(iso: String): String =
     runCatching { LocalDate.parse(iso).let { "%02d/%02d/%04d".format(it.dayOfMonth, it.monthValue, it.year) } }.getOrDefault(iso)
 
-private fun loadPetPhoto(id: Long): ImageBitmap? = runCatching {
-    val f = Game.petPhotoFile(id)
-    if (f.exists()) BitmapFactory.decodeFile(f.absolutePath)?.asImageBitmap() else null
-}.getOrNull()
-
-/** Lê a imagem, corta em quadrado, reduz para 512 px e salva como foto do pet. */
-private fun savePetPhoto(context: Context, uri: Uri, id: Long) {
-    val ok = runCatching {
-        val bmp: Bitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
-                val scale = 512f / maxOf(info.size.width, info.size.height)
-                if (scale < 1f) decoder.setTargetSize((info.size.width * scale).toInt(), (info.size.height * scale).toInt())
-                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-            }
-        } else {
-            val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
-            context.contentResolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it, null, opts) }!!
-        }
-        val side = minOf(bmp.width, bmp.height)
-        val square = Bitmap.createBitmap(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side)
-        FileOutputStream(Game.petPhotoFile(id)).use { square.compress(Bitmap.CompressFormat.JPEG, 88, it) }
-    }.isSuccess
-    if (ok) Game.petPhotoChanged(id) else Game.notify("Não consegui carregar essa imagem.")
+/** Grava (ou apaga, se [photo] for null) a foto do pet e a original sem estilo. */
+private fun storePetPhoto(id: Long, photo: Bitmap?, original: Bitmap?) {
+    if (photo == null) {
+        runCatching { Game.petPhotoFile(id).delete(); Game.petPhotoOriginalFile(id).delete() }
+    } else {
+        if (!saveJpeg(photo, Game.petPhotoFile(id))) { Game.notify("Não consegui salvar a foto."); return }
+        if (original != null) saveJpeg(original, Game.petPhotoOriginalFile(id), 90)
+    }
+    Game.petPhotoChanged(id)
 }

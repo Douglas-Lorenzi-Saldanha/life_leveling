@@ -18,7 +18,8 @@ object Templates {
         val title: String,
         val stat: Stat,
         val target: Double,
-        val unit: String
+        val unit: String,
+        val link: GoalLink? = null
     )
 
     data class Category<T>(val name: String, val icon: String, val items: List<T>)
@@ -83,26 +84,26 @@ object Templates {
 
     val goals: List<Category<GoalTemplate>> = listOf(
         Category("Corpo", "💪", listOf(
-            GoalTemplate("Perder 10 kg", Stat.VITALIDADE, 10.0, "kg"),
-            GoalTemplate("Treinar 100 vezes", Stat.FORCA, 100.0, "treinos"),
+            GoalTemplate("Perder 10 kg", Stat.VITALIDADE, 10.0, "kg", GoalLink.PESO_PERDER),
+            GoalTemplate("Treinar 100 vezes", Stat.FORCA, 100.0, "treinos", GoalLink.TREINOS),
             GoalTemplate("Correr 5 km sem parar", Stat.VITALIDADE, 5.0, "km"),
             GoalTemplate("Fazer 50 flexões seguidas", Stat.FORCA, 50.0, "flexões"),
             GoalTemplate("Subir de faixa / graduação no esporte", Stat.AGILIDADE, 1.0, "graduação")
         )),
         Category("Dinheiro", "🪙", listOf(
-            GoalTemplate("Montar reserva de emergência", Stat.DISCIPLINA, 5000.0, "R$"),
+            GoalTemplate("Montar reserva de emergência", Stat.DISCIPLINA, 5000.0, "R$", GoalLink.SALDO),
             GoalTemplate("Quitar todas as dívidas", Stat.DISCIPLINA, 100.0, "%"),
-            GoalTemplate("Juntar para um celular novo", Stat.DISCIPLINA, 2000.0, "R$")
+            GoalTemplate("Juntar para um celular novo", Stat.DISCIPLINA, 2000.0, "R$", GoalLink.SALDO)
         )),
         Category("Mente", "📚", listOf(
             GoalTemplate("Ler 12 livros", Stat.INTELIGENCIA, 12.0, "livros"),
-            GoalTemplate("Estudar 100 horas", Stat.INTELIGENCIA, 100.0, "horas"),
+            GoalTemplate("Estudar 100 horas", Stat.INTELIGENCIA, 100.0, "horas", GoalLink.ESTUDO),
             GoalTemplate("Aprender 500 palavras de um idioma", Stat.INTELIGENCIA, 500.0, "palavras"),
             GoalTemplate("Concluir um curso", Stat.INTELIGENCIA, 100.0, "%")
         )),
         Category("Vida", "🏠", listOf(
             GoalTemplate("Casa limpa 4 semanas seguidas", Stat.DISCIPLINA, 4.0, "semanas"),
-            GoalTemplate("Missão Diária 30 dias seguidos", Stat.DISCIPLINA, 30.0, "dias"),
+            GoalTemplate("Missão Diária 30 dias seguidos", Stat.DISCIPLINA, 30.0, "dias", GoalLink.SEQUENCIA),
             GoalTemplate("Publicar 20 vídeos", Stat.INTELIGENCIA, 20.0, "vídeos")
         ))
     )

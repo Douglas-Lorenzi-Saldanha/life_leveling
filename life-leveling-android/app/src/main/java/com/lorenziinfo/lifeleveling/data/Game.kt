@@ -118,7 +118,7 @@ object Game {
     }
 
     internal fun update(block: (GameData) -> GameData) {
-        data = checkAchievements(block(data))
+        data = syncGoals(checkAchievements(block(data)))
         if (!initialized) return
         mainHandler.removeCallbacks(saveRunnable)
         mainHandler.postDelayed(saveRunnable, 400)
@@ -626,7 +626,7 @@ object Game {
         val finished = count >= q.times
         val earnedBefore = if (q.countDate == t) q.earned else 0
         var d = d0.copy(quests = d0.quests.map {
-            if (it.id == id) it.copy(doneCount = count, countDate = t, lastDone = if (finished) t else it.lastDone) else it
+            if (it.id == id) it.copy(doneCount = count, countDate = t, lastDone = if (finished) t else it.lastDone, timesDone = it.timesDone + if (finished) 1 else 0) else it
         })
         val before = d.player.totalXp
         d = gainXp(d, q.difficulty.xp, q.stat, if (q.times > 1) "Quest: ${q.title} ($count/${q.times})" else "Quest: ${q.title}")
@@ -692,11 +692,12 @@ object Game {
         var d = d0
         val xp = if (q.countDate == t || q.lastDone == t) q.earned else 0
         val wasDaily = q.daily && q.lastDone == t
+        val back = if (q.lastDone == t) 1 else 0
         d = d.copy(quests = d.quests.map {
             when {
                 it.id != id -> it
-                it.recur.isNotEmpty() -> it.copy(dueDate = it.prevDueDate, prevDueDate = null, lastDone = null, doneCount = 0, earned = 0)
-                else -> it.copy(lastDone = null, doneCount = 0, earned = 0)
+                it.recur.isNotEmpty() -> it.copy(dueDate = it.prevDueDate, prevDueDate = null, lastDone = null, doneCount = 0, earned = 0, timesDone = (it.timesDone - back).coerceAtLeast(0))
+                else -> it.copy(lastDone = null, doneCount = 0, earned = 0, timesDone = (it.timesDone - back).coerceAtLeast(0))
             }
         })
         if (xp > 0) d = removeXp(d, xp, q.stat)
@@ -766,9 +767,51 @@ object Game {
     const val GOAL_XP = 300
     const val GOAL_MILESTONE_XP = 25
 
-    fun addGoal(title: String, stat: Stat, target: Double, unit: String, deadline: String?) = update { d ->
+    fun addGoal(title: String, stat: Stat, target: Double, unit: String, deadline: String?, link: GoalLink? = null, linkId: Long? = null) = update { d ->
         if (title.isBlank() || target <= 0) return@update d
-        d.copy(goals = d.goals + Goal(nextId(), title.trim(), stat, target, unit.trim(), deadline = deadline))
+        val u = unit.trim().ifBlank { link?.unit ?: "" }
+        val id = if (link == GoalLink.CONTA || link == GoalLink.QUEST) linkId else null
+        d.copy(goals = d.goals + Goal(
+            nextId(), title.trim(), stat, target, u, deadline = deadline,
+            link = link?.name ?: "", linkId = id, base = goalBase(d, link, id), since = today()
+        ))
+    }
+
+    /** Ponto de partida de um objetivo ligado (peso de hoje, vezes que a quest já foi feita). */
+    fun goalBase(d: GameData, link: GoalLink?, linkId: Long?): Double = when (link) {
+        GoalLink.PESO_PERDER, GoalLink.PESO_GANHAR -> lastWeight(d) ?: 0.0
+        GoalLink.QUEST -> (d.quests.find { it.id == linkId }?.timesDone ?: 0).toDouble()
+        else -> 0.0
+    }
+
+    private fun lastWeight(d: GameData): Double? = d.weights.maxByOrNull { it.date }?.kg
+
+    private fun r1(v: Double) = Math.round(v * 10) / 10.0
+    private fun r2(v: Double) = Math.round(v * 100) / 100.0
+
+    /** Valor atual de um objetivo ligado a outra tela (null = manual ou sem dados). Mesma regra da versão web. */
+    fun linkedValue(d: GameData, g: Goal): Double? {
+        val since = g.since.ifBlank { "0000-00-00" }
+        val kg = lastWeight(d)
+        return when (GoalLink.of(g.link)) {
+            GoalLink.SALDO -> r2(d.wallets.sumOf { it.balance })
+            GoalLink.CONTA -> d.wallets.find { it.id == g.linkId }?.let { w -> r2(w.balance + d.wallets.filter { it.parentId == w.id }.sumOf { it.balance }) }
+            GoalLink.PESO_PERDER -> if (kg == null || g.base <= 0) null else maxOf(0.0, r1(g.base - kg))
+            GoalLink.PESO_GANHAR -> if (kg == null || g.base <= 0) null else maxOf(0.0, r1(kg - g.base))
+            GoalLink.TREINOS -> d.workouts.count { it.date >= since }.toDouble()
+            GoalLink.ESTUDO -> r1(d.studySessions.filter { it.date >= since }.sumOf { it.minutes } / 60.0)
+            GoalLink.QUEST -> d.quests.find { it.id == g.linkId }?.let { maxOf(0.0, it.timesDone - g.base) }
+            GoalLink.MISSAO -> d.dailyClears.count { it >= since }.toDouble()
+            GoalLink.SEQUENCIA -> d.player.streak.toDouble()
+            null -> null
+        }
+    }
+
+    /** Peso que o objetivo de peso quer alcançar (para mostrar "82,0 → 75,0 kg"). */
+    fun goalWeightTarget(g: Goal): Double? = when (GoalLink.of(g.link)) {
+        GoalLink.PESO_PERDER -> r1(g.base - g.target)
+        GoalLink.PESO_GANHAR -> r1(g.base + g.target)
+        else -> null
     }
 
     fun editGoal(g: Goal) = update { d ->
@@ -778,10 +821,10 @@ object Game {
 
     fun deleteGoal(id: Long) = act("objetivo") { d -> d.copy(goals = d.goals.filterNot { it.id == id }) }
 
-    /** Avança (ou corrige) o progresso. Cada 25% dá XP; chegar a 100% dá o prêmio grande. */
-    fun setGoalProgress(id: Long, value: Double) = act("progresso") { d0 ->
-        val g = d0.goals.find { it.id == id } ?: return@act d0
-        if (g.doneOn != null) return@act d0
+    /** Coloca um valor no objetivo: cada 25% dá XP; chegar a 100% dá o prêmio grande. */
+    private fun applyGoalValue(d0: GameData, id: Long, value: Double): GameData {
+        val g = d0.goals.find { it.id == id } ?: return d0
+        if (g.doneOn != null) return d0
         val v = value.coerceIn(0.0, g.target * 10)
         var d = d0
         var updated = g.copy(current = v)
@@ -796,7 +839,62 @@ object Game {
             d = d.copy(crystals = d.crystals + 50)
             notify("🏆 Objetivo concluído: ${g.title}! +$GOAL_XP XP e +50 💎")
         }
-        d.copy(goals = d.goals.map { if (it.id == id) updated else it })
+        return d.copy(goals = d.goals.map { if (it.id == id) updated else it })
+    }
+
+    fun setGoalProgress(id: Long, value: Double) = act("progresso") { d0 -> applyGoalValue(d0, id, value) }
+
+    /** Atualiza sozinho os objetivos ligados a outras telas (roda depois de toda mudança). */
+    internal fun syncGoals(d0: GameData): GameData {
+        var d = d0
+        for (g0 in d0.goals) {
+            val link = GoalLink.of(g0.link) ?: continue
+            if (g0.doneOn != null) continue
+            var g = g0
+            // Objetivo de peso criado antes da primeira pesagem: começa a contar da primeira.
+            if ((link == GoalLink.PESO_PERDER || link == GoalLink.PESO_GANHAR) && g.base <= 0) {
+                val kg = lastWeight(d)
+                if (kg != null) {
+                    g = g.copy(base = kg)
+                    val fixed = g
+                    d = d.copy(goals = d.goals.map { if (it.id == fixed.id) fixed else it })
+                }
+            }
+            val v = linkedValue(d, g) ?: continue
+            if (kotlin.math.abs(v - g.current) < 1e-9) continue
+            d = applyGoalValue(d, g.id, v)
+        }
+        return d
+    }
+
+    // ---------------------------------------------------------- barra de atalhos
+
+    val NAV_SECTIONS = listOf("QUESTS", "LIMPEZA", "TREINO", "FINANCAS", "DIETA", "ESTUDOS", "INVENTARIO", "PETS", "LOJA", "CONFIG")
+    const val NAV_MAX = 3
+    val NAV_LABEL = mapOf(
+        "QUESTS" to "Quests", "LIMPEZA" to "Limpeza", "TREINO" to "Treino", "FINANCAS" to "Finanças", "DIETA" to "Dieta",
+        "ESTUDOS" to "Estudos", "INVENTARIO" to "Inventário", "PETS" to "Pets", "LOJA" to "Loja", "CONFIG" to "Configurações"
+    )
+
+    /** Seções da barra de baixo, já sem nomes inválidos ou repetidos. */
+    fun navBar(d: GameData = data): List<String> = d.settings.navBar.filter { it in NAV_SECTIONS }.distinct().take(NAV_MAX)
+
+    /** Fixa ou tira uma seção da barra. Com a barra cheia, a nova entra no lugar da última. Mesma regra da versão web. */
+    fun togglePin(section: String) = update { d ->
+        if (section !in NAV_SECTIONS) return@update d
+        val bar = navBar(d)
+        val label = NAV_LABEL[section] ?: section
+        val next = if (section in bar) {
+            notify("$label saiu da barra. Continua em Mais.")
+            bar - section
+        } else if (bar.size >= NAV_MAX) {
+            notify("$label entrou na barra no lugar de ${NAV_LABEL[bar.last()] ?: "outra seção"}.")
+            bar.dropLast(1) + section
+        } else {
+            notify("$label fixada na barra de baixo.")
+            bar + section
+        }
+        d.copy(settings = d.settings.copy(navBar = next))
     }
 
     fun deleteQuest(id: Long) = update { d -> d.copy(quests = d.quests.filterNot { it.id == id }) }

@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import com.lorenziinfo.lifeleveling.data.Defaults
 import com.lorenziinfo.lifeleveling.data.Exercise
 import com.lorenziinfo.lifeleveling.data.Game
+import com.lorenziinfo.lifeleveling.data.GoalLink
 import com.lorenziinfo.lifeleveling.data.Stat
 import com.lorenziinfo.lifeleveling.data.TrainPlace
 import com.lorenziinfo.lifeleveling.data.Workout
@@ -79,6 +80,7 @@ fun TrainingScreen() {
     ) {
         QuickSetupButton(QuickSection.TREINO)
         Spacer(Modifier.height(10.dp))
+        GoalsPanel(here = "TREINO", only = listOf(GoalLink.TREINOS), preset = GoalLink.TREINOS, title = "METAS DE TREINO", emptyHint = "Ex.: treinar 100 vezes. Conta sozinho cada treino registrado aqui.")
         // --------------------------------------------------- resumo
         SystemPanel(title = "ÚLTIMOS 7 DIAS") {
             Row {

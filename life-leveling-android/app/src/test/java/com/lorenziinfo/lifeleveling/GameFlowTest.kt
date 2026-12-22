@@ -1149,4 +1149,78 @@ class GameFlowTest {
         Game.uncheckQuest(d.quests.last().id)
         assertEquals(0, d.pets.first().bond)
     }
+
+    // ------------------------------------------------ objetivos ligados a outras telas
+
+    @Test
+    fun objetivoDeDinheiroSegueOSaldo() {
+        start(semConquistas(base().copy(wallets = listOf(
+            com.lorenziinfo.lifeleveling.data.Wallet(1, "Nubank", com.lorenziinfo.lifeleveling.data.WalletKind.BANCO, 100.0),
+            com.lorenziinfo.lifeleveling.data.Wallet(2, "Reserva", com.lorenziinfo.lifeleveling.data.WalletKind.CAIXINHA, 400.0, parentId = 1)
+        ))))
+        Game.addGoal("Juntar R$ 1.000", Stat.DISCIPLINA, 1000.0, "", null, com.lorenziinfo.lifeleveling.data.GoalLink.SALDO)
+        assertEquals(500.0, d.goals[0].current, 0.001)
+        assertEquals(2, d.goals[0].milestones)
+        Game.addGoal("Reserva", Stat.DISCIPLINA, 600.0, "", null, com.lorenziinfo.lifeleveling.data.GoalLink.CONTA, 1)
+        assertEquals(500.0, d.goals[1].current, 0.001)
+        val c0 = d.crystals
+        Game.update { g -> g.copy(wallets = g.wallets.map { if (it.id == 2L) it.copy(balance = 900.0) else it }) }
+        assertEquals(Game.today(), d.goals[0].doneOn)
+        assertEquals(Game.today(), d.goals[1].doneOn)
+        assertTrue(d.crystals >= c0 + 100)
+    }
+
+    @Test
+    fun objetivoDePesoContaDoPesoInicial() {
+        start(semConquistas(base().copy(weights = listOf(com.lorenziinfo.lifeleveling.data.WeightEntry("2026-01-01", 82.0)))))
+        Game.addGoal("Perder 7 kg", Stat.VITALIDADE, 7.0, "", null, com.lorenziinfo.lifeleveling.data.GoalLink.PESO_PERDER)
+        assertEquals(82.0, d.goals[0].base, 0.001)
+        assertEquals(75.0, Game.goalWeightTarget(d.goals[0])!!, 0.001)
+        Game.update { it.copy(weights = it.weights + com.lorenziinfo.lifeleveling.data.WeightEntry(Game.today(), 78.5)) }
+        assertEquals(3.5, d.goals[0].current, 0.001)
+    }
+
+    @Test
+    fun objetivoDePesoSemPesagemComecaNaPrimeira() {
+        start(semConquistas(base().copy(weights = emptyList())))
+        Game.addGoal("Perder 10 kg", Stat.VITALIDADE, 10.0, "kg", null, com.lorenziinfo.lifeleveling.data.GoalLink.PESO_PERDER)
+        assertEquals(0.0, d.goals[0].base, 0.001)
+        Game.update { it.copy(weights = listOf(com.lorenziinfo.lifeleveling.data.WeightEntry(Game.today(), 90.0))) }
+        assertEquals(90.0, d.goals[0].base, 0.001)
+        assertEquals(0.0, d.goals[0].current, 0.001)
+    }
+
+    @Test
+    fun objetivoDeQuestContaEDesmarcarDesconta() {
+        start(semConquistas(base()))
+        Game.addQuest("Ler 10 páginas", Stat.INTELIGENCIA, Difficulty.E, false)
+        val q = d.quests.last()
+        Game.addGoal("Ler 3 vezes", Stat.INTELIGENCIA, 3.0, "", null, com.lorenziinfo.lifeleveling.data.GoalLink.QUEST, q.id)
+        Game.completeQuest(q.id)
+        assertEquals(1.0, d.goals[0].current, 0.001)
+        Game.uncheckQuest(q.id)
+        assertEquals(0.0, d.goals[0].current, 0.001)
+    }
+
+    @Test
+    fun objetivoManualNaoMudaSozinho() {
+        start(semConquistas(base()))
+        Game.addGoal("Ler 12 livros", Stat.INTELIGENCIA, 12.0, "livros", null)
+        Game.setGoalProgress(d.goals[0].id, 4.0)
+        Game.addQuest("x", Stat.FORCA, Difficulty.E, false)
+        assertEquals(4.0, d.goals[0].current, 0.001)
+    }
+
+    @Test
+    fun barraDeAtalhosFixaETroca() {
+        start(base())
+        assertEquals(listOf("QUESTS", "LIMPEZA", "TREINO"), Game.navBar())
+        Game.togglePin("FINANCAS")
+        assertEquals(listOf("QUESTS", "LIMPEZA", "FINANCAS"), Game.navBar())
+        Game.togglePin("LIMPEZA")
+        assertEquals(listOf("QUESTS", "FINANCAS"), Game.navBar())
+        Game.togglePin("XYZ")
+        assertEquals(listOf("QUESTS", "FINANCAS"), Game.navBar())
+    }
 }
+

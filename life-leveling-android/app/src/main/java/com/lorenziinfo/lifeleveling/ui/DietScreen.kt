@@ -56,6 +56,7 @@ import com.lorenziinfo.lifeleveling.data.ActivityLevel
 import com.lorenziinfo.lifeleveling.data.DietGoal
 import com.lorenziinfo.lifeleveling.data.DietProfile
 import com.lorenziinfo.lifeleveling.data.Game
+import com.lorenziinfo.lifeleveling.data.GoalLink
 import com.lorenziinfo.lifeleveling.data.MealType
 import com.lorenziinfo.lifeleveling.data.Sex
 import com.lorenziinfo.lifeleveling.data.WeightEntry
@@ -157,6 +158,7 @@ fun DietScreen() {
     ) {
         QuickSetupButton(QuickSection.DIETA)
         Spacer(Modifier.height(10.dp))
+        GoalsPanel(here = "DIETA", only = listOf(GoalLink.PESO_PERDER, GoalLink.PESO_GANHAR), preset = GoalLink.PESO_PERDER, title = "METAS DE PESO", emptyHint = "Ex.: perder 8 kg. O progresso segue as pesagens que você registra aqui.")
         // ------------------------------------------------------------ saúde
         HealthPanel(onProfile = { profileOpen = true })
 

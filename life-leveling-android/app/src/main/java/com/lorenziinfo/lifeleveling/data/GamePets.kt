@@ -8,6 +8,9 @@ import java.time.temporal.ChronoUnit
 
 fun Game.petPhotoFile(id: Long): File = File(appContext.filesDir, "pet_$id.jpg")
 
+/** Foto sem estilo, para poder trocar de estilo depois sem perder qualidade. */
+fun Game.petPhotoOriginalFile(id: Long): File = File(appContext.filesDir, "pet_${id}_orig.jpg")
+
 fun Game.savePet(p: Pet) = update { d ->
     if (p.name.isBlank()) return@update d
     val pet = p.copy(name = p.name.trim(), weightKg = p.weightKg.coerceIn(0.0, 150.0))
@@ -19,7 +22,7 @@ fun Game.savePet(p: Pet) = update { d ->
 }
 
 fun Game.deletePet(id: Long) = update { d ->
-    runCatching { petPhotoFile(id).delete() }
+    runCatching { petPhotoFile(id).delete(); petPhotoOriginalFile(id).delete() }
     d.copy(pets = d.pets.filterNot { it.id == id }, quests = d.quests.filterNot { it.petId == id })
 }
 

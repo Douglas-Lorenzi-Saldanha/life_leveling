@@ -38,6 +38,7 @@ import com.lorenziinfo.lifeleveling.data.BillDue
 import com.lorenziinfo.lifeleveling.data.BillKind
 import com.lorenziinfo.lifeleveling.data.ExpenseCategory
 import com.lorenziinfo.lifeleveling.data.Game
+import com.lorenziinfo.lifeleveling.data.GoalLink
 import com.lorenziinfo.lifeleveling.data.Transaction
 import com.lorenziinfo.lifeleveling.data.Wallet
 import com.lorenziinfo.lifeleveling.data.WalletKind
@@ -125,6 +126,7 @@ fun FinanceScreen() {
     ) {
         QuickSetupButton(QuickSection.FINANCAS)
         Spacer(Modifier.height(10.dp))
+        GoalsPanel(here = "FINANCAS", only = listOf(GoalLink.SALDO, GoalLink.CONTA), preset = GoalLink.SALDO, title = "METAS DE DINHEIRO", emptyHint = "Ex.: juntar R$ 5.000 para a reserva. O progresso segue o saldo das suas contas e caixinhas, sem precisar atualizar.")
         // ------------------------------------------------------------ GOLD
         SystemPanel(title = "GOLD", accent = Sys.Gold) {
             Row(verticalAlignment = Alignment.CenterVertically) {

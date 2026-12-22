@@ -28,6 +28,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lorenziinfo.lifeleveling.data.Game
 import com.lorenziinfo.lifeleveling.data.Goal
+import com.lorenziinfo.lifeleveling.data.GoalLink
+import com.lorenziinfo.lifeleveling.data.maskMoney
+import com.lorenziinfo.lifeleveling.data.money
 import com.lorenziinfo.lifeleveling.data.Stat
 import com.lorenziinfo.lifeleveling.data.Templates
 import java.time.LocalDate
@@ -45,21 +48,56 @@ private fun editNum(v: Double): String =
 
 private fun numFilterGoal(v: String) = v.filter { it.isDigit() || it == ',' || it == '.' }
 
-/** Objetivos de longo prazo: barra de progresso, marcos de 25% e prêmio ao concluir. */
+private val SECTION_LABEL = mapOf("QUESTS" to "Quests", "FINANCAS" to "Finanças", "DIETA" to "Dieta", "TREINO" to "Treino", "ESTUDOS" to "Estudos")
+
+private fun kgText(v: Double) = String.format(ptBR, "%.1f kg", v)
+
+/** "R$ 1.200,00 de R$ 5.000,00", "perdeu 3,2 de 7 kg · 82,0 kg → 75,0 kg"... */
+private fun progressText(g: Goal): String {
+    val link = GoalLink.of(g.link)
+    if (link == GoalLink.SALDO || link == GoalLink.CONTA || g.unit == "R$") return "${Game.maskMoney(Game.money(g.current))} de ${Game.maskMoney(Game.money(g.target))}"
+    val dest = Game.goalWeightTarget(g)
+    if (dest != null) return "${if (link == GoalLink.PESO_PERDER) "perdeu" else "ganhou"} ${fmtNum(g.current)} de ${fmtNum(g.target)} kg · ${kgText(g.base)} → ${kgText(dest)}"
+    return "${fmtNum(g.current)} / ${fmtNum(g.target)} ${g.unit}"
+}
+
+private fun linkDetail(g: Goal): String {
+    val d = Game.data
+    return when (GoalLink.of(g.link)) {
+        GoalLink.CONTA -> "Saldo de ${d.wallets.find { it.id == g.linkId }?.name ?: "conta apagada"}"
+        GoalLink.QUEST -> "Quest: ${d.quests.find { it.id == g.linkId }?.title ?: "apagada"}"
+        null -> ""
+        else -> GoalLink.of(g.link)!!.label
+    }
+}
+
+/**
+ * Objetivos de longo prazo: barra de progresso, marcos de 25% e prêmio ao concluir.
+ * Os ligados a outras telas (dinheiro, peso, treinos, estudo, quests) se atualizam sozinhos.
+ * [only] mostra só os ligados a essas fontes; [preset] é o tipo já escolhido ao criar dali.
+ */
 @Composable
-fun GoalsPanel() {
+fun GoalsPanel(
+    here: String,
+    only: List<GoalLink>? = null,
+    preset: GoalLink? = null,
+    title: String = "OBJETIVOS",
+    emptyHint: String? = null
+) {
     val d = Game.data
     var creating by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Goal?>(null) }
     var updating by remember { mutableStateOf<Goal?>(null) }
     var showDone by remember { mutableStateOf(false) }
-    val active = d.goals.filter { it.doneOn == null }
-    val done = d.goals.filter { it.doneOn != null }
+    val mine = if (only == null) d.goals else d.goals.filter { GoalLink.of(it.link) in only }
+    val active = mine.filter { it.doneOn == null }
+    val done = mine.filter { it.doneOn != null }
 
-    SystemPanel(title = "OBJETIVOS", accent = Sys.Gold) {
-        if (active.isEmpty()) SectionHint("Metas grandes, com número: ler 12 livros, guardar R$ 5.000, treinar 100 vezes. Cada 25% dá +${Game.GOAL_MILESTONE_XP} XP; concluir dá +${Game.GOAL_XP} XP e +50 💎.")
+    SystemPanel(title = title, accent = Sys.Gold) {
+        if (active.isEmpty()) SectionHint(emptyHint ?: "Metas grandes, com número: juntar R$ 5.000, perder 8 kg, treinar 100 vezes. As ligadas a outras telas se atualizam sozinhas. Cada 25% dá +${Game.GOAL_MILESTONE_XP} XP; concluir dá +${Game.GOAL_XP} XP e +50 💎.")
         active.forEach { g ->
             val frac = (g.current / g.target).toFloat().coerceIn(0f, 1f)
+            val link = GoalLink.of(g.link)
             Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(g.title, color = Sys.Text, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.weight(1f))
@@ -68,13 +106,11 @@ fun GoalsPanel() {
                         modifier = Modifier.clickableSfx { editing = g }.padding(horizontal = 8.dp, vertical = 2.dp)
                     )
                 }
+                if (link != null) IconText("ligado", "Automático · ${linkDetail(g)}", Sys.Gold, size = 14.dp, glow = Sys.Gold, bold = false)
                 ProgressBar(frac, color = Sys.Gold)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(
-                            "${fmtNum(g.current)} / ${fmtNum(g.target)} ${g.unit} · ${(frac * 100).toInt()}% · ${g.stat.short}",
-                            color = Sys.Muted, fontSize = 12.sp
-                        )
+                        Text("${progressText(g)} · ${(frac * 100).toInt()}% · ${g.stat.short}", color = Sys.Muted, fontSize = 12.sp)
                         g.deadline?.let { dl ->
                             val days = runCatching { ChronoUnit.DAYS.between(LocalDate.now(), LocalDate.parse(dl)) }.getOrNull()
                             if (days != null) Text(
@@ -87,12 +123,17 @@ fun GoalsPanel() {
                             )
                         }
                     }
-                    SysButton("−", color = Sys.Muted) { Game.setGoalProgress(g.id, g.current - 1) }
-                    Spacer(Modifier.width(6.dp))
-                    SysButton("+1", color = Sys.Gold) { Game.setGoalProgress(g.id, g.current + 1) }
-                    Spacer(Modifier.width(6.dp))
-                    SysButton("Valor", color = Sys.Blue) { updating = g }
+                    if (link == null) {
+                        SysButton("−", color = Sys.Muted) { Game.setGoalProgress(g.id, g.current - 1) }
+                        Spacer(Modifier.width(6.dp))
+                        SysButton("+1", color = Sys.Gold) { Game.setGoalProgress(g.id, g.current + 1) }
+                        Spacer(Modifier.width(6.dp))
+                        SysButton("Valor", color = Sys.Blue) { updating = g }
+                    } else if (link.section != here) {
+                        SysButton("Abrir ${SECTION_LABEL[link.section]} ›", color = Sys.Gold) { Nav.go(link.section) }
+                    }
                 }
+                if ((link == GoalLink.PESO_PERDER || link == GoalLink.PESO_GANHAR) && g.base <= 0) SectionHint("Registre seu peso na Dieta para começar a contar.")
             }
         }
         if (done.isNotEmpty()) {
@@ -113,11 +154,14 @@ fun GoalsPanel() {
             }
         }
         Spacer(Modifier.height(6.dp))
-        SysButton("+ Novo objetivo", Modifier.fillMaxWidth(), color = Sys.Gold) { creating = true }
+        SysButton(
+            if (preset != null) "+ Nova meta (${preset.label.substringBefore(" (").lowercase()})" else "+ Novo objetivo",
+            Modifier.fillMaxWidth(), color = Sys.Gold
+        ) { creating = true }
     }
 
-    if (creating) GoalDialog(null, onDismiss = { creating = false })
-    editing?.let { g -> GoalDialog(g, onDismiss = { editing = null }) }
+    if (creating) GoalDialog(null, preset, onDismiss = { creating = false })
+    editing?.let { g -> GoalDialog(g, null, onDismiss = { editing = null }) }
     updating?.let { g -> GoalValueDialog(g, onDismiss = { updating = null }) }
 }
 
@@ -149,11 +193,51 @@ private fun GoalValueDialog(g: Goal, onDismiss: () -> Unit) {
     )
 }
 
+private fun targetLabel(l: GoalLink?): String = when (l) {
+    null -> "Meta"
+    GoalLink.SALDO -> "Quanto quer juntar (R$)"
+    GoalLink.CONTA -> "Quanto quer ter na conta (R$)"
+    GoalLink.PESO_PERDER -> "Quantos kg quer perder"
+    GoalLink.PESO_GANHAR -> "Quantos kg quer ganhar"
+    GoalLink.TREINOS -> "Quantos treinos"
+    GoalLink.ESTUDO -> "Quantas horas"
+    GoalLink.QUEST -> "Quantas vezes"
+    GoalLink.MISSAO -> "Quantas missões diárias"
+    GoalLink.SEQUENCIA -> "Quantos dias seguidos"
+}
+
+private fun statFor(l: GoalLink?): Stat = when (l) {
+    GoalLink.PESO_PERDER, GoalLink.PESO_GANHAR -> Stat.VITALIDADE
+    GoalLink.TREINOS -> Stat.FORCA
+    GoalLink.ESTUDO -> Stat.INTELIGENCIA
+    else -> Stat.DISCIPLINA
+}
+
+/** Nome sugerido, para não precisar digitar. Igual à versão web. */
+private fun autoTitle(l: GoalLink, target: Double, linkId: Long?): String {
+    val d = Game.data
+    val n = fmtNum(target)
+    return when (l) {
+        GoalLink.SALDO -> "Juntar ${Game.money(target)}"
+        GoalLink.CONTA -> "Juntar ${Game.money(target)} em ${d.wallets.find { it.id == linkId }?.name ?: "uma conta"}"
+        GoalLink.PESO_PERDER -> "Perder $n kg"
+        GoalLink.PESO_GANHAR -> "Ganhar $n kg"
+        GoalLink.TREINOS -> "Treinar $n vezes"
+        GoalLink.ESTUDO -> "Estudar $n horas"
+        GoalLink.QUEST -> "${d.quests.find { it.id == linkId }?.title ?: "Quest"}: $n vezes"
+        GoalLink.MISSAO -> "Completar $n missões diárias"
+        GoalLink.SEQUENCIA -> "$n dias seguidos"
+    }
+}
+
 /** Criar (goal = null) ou editar um objetivo. */
 @Composable
-private fun GoalDialog(goal: Goal?, onDismiss: () -> Unit) {
+private fun GoalDialog(goal: Goal?, preset: GoalLink?, onDismiss: () -> Unit) {
+    val d = Game.data
+    var link by remember { mutableStateOf(goal?.let { GoalLink.of(it.link) } ?: preset) }
+    var linkId by remember { mutableStateOf(goal?.linkId) }
     var title by remember { mutableStateOf(goal?.title ?: "") }
-    var stat by remember { mutableStateOf(goal?.stat ?: Stat.DISCIPLINA) }
+    var stat by remember { mutableStateOf(goal?.stat ?: statFor(preset)) }
     var target by remember { mutableStateOf(goal?.target?.let { editNum(it) } ?: "") }
     var unit by remember { mutableStateOf(goal?.unit ?: "") }
     var deadline by remember { mutableStateOf(goal?.deadline?.let { isoToDateDigits(it) } ?: "") }
@@ -163,7 +247,12 @@ private fun GoalDialog(goal: Goal?, onDismiss: () -> Unit) {
     val targetV = target.replace(',', '.').toDoubleOrNull()
     val deadlineDate = dateDigitsToDate(deadline)
     val deadlineOk = deadline.isEmpty() || deadlineDate != null
-    val valid = title.isNotBlank() && targetV != null && targetV > 0 && deadlineOk
+    val weight = d.weights.maxByOrNull { it.date }?.kg
+    val isWeight = link == GoalLink.PESO_PERDER || link == GoalLink.PESO_GANHAR
+    val needsWeight = isWeight && weight == null && goal == null
+    val needsId = (link == GoalLink.CONTA || link == GoalLink.QUEST) && linkId == null
+    val finalTitle = title.trim().ifBlank { if (link != null && targetV != null && targetV > 0) autoTitle(link!!, targetV, linkId) else "" }
+    val valid = finalTitle.isNotBlank() && targetV != null && targetV > 0 && deadlineOk && !needsWeight && !needsId
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -171,19 +260,53 @@ private fun GoalDialog(goal: Goal?, onDismiss: () -> Unit) {
         title = { Text(if (goal == null) "Novo objetivo" else "Editar objetivo", color = Sys.Gold) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                if (goal == null) {
+                if (goal == null && preset == null) {
                     SysButton("📦 Modelos prontos", Modifier.fillMaxWidth(), color = Sys.Gold) { templates = true }
                     Spacer(Modifier.height(10.dp))
                 }
-                OutlinedTextField(title, { title = it }, label = { Text("Objetivo") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                if (goal == null) {
+                    Text("Acompanhar automaticamente", color = Sys.Muted, fontSize = 12.sp)
+                    FlowChips {
+                        Chip("Manual (eu atualizo)", link == null, color = Sys.Gold) { link = null; linkId = null; stat = statFor(null) }
+                        GoalLink.entries.forEach { l -> Chip(l.label, link == l, color = Sys.Gold) { link = l; linkId = null; stat = statFor(l) } }
+                    }
+                    when (link) {
+                        GoalLink.CONTA -> if (d.wallets.isEmpty()) SectionHint("Crie uma conta ou caixinha em Finanças primeiro.") else {
+                            Text("Qual conta ou caixinha?", color = Sys.Muted, fontSize = 12.sp)
+                            FlowChips { d.wallets.forEach { w -> Chip(w.name, linkId == w.id, color = Sys.Gold) { linkId = w.id } } }
+                        }
+                        GoalLink.QUEST -> if (d.quests.isEmpty()) SectionHint("Crie a quest primeiro.") else {
+                            Text("Qual quest?", color = Sys.Muted, fontSize = 12.sp)
+                            FlowChips { d.quests.forEach { q -> Chip(q.title, linkId == q.id, color = Sys.Gold) { linkId = q.id } } }
+                        }
+                        else -> {}
+                    }
+                    if (needsWeight) SectionHint("Registre seu peso na Dieta primeiro: é dele que o app mede o progresso.")
+                } else if (link != null) {
+                    IconText("ligado", "Automático · ${linkDetail(goal)}", Sys.Gold, size = 14.dp, glow = Sys.Gold, bold = false)
+                }
                 Spacer(Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        target, { target = numFilterGoal(it) }, label = { Text("Meta") }, singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(unit, { unit = it.take(12) }, label = { Text("Unidade") }, singleLine = true, modifier = Modifier.weight(1f))
+                OutlinedTextField(
+                    target, { target = numFilterGoal(it) }, label = { Text(targetLabel(link)) }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (goal == null && isWeight && weight != null && targetV != null) SectionHint(
+                    "Você está com ${kgText(weight)}: a meta é chegar a ${kgText(if (link == GoalLink.PESO_PERDER) weight - targetV else weight + targetV)}. " +
+                        "Confira com um profissional de saúde se a meta é segura para você."
+                )
+                if (goal == null && link == GoalLink.SALDO) SectionHint("Conta o saldo de todas as contas e caixinhas em Finanças. Hoje: ${Game.maskMoney(Game.money(d.wallets.sumOf { it.balance }))}.")
+                if (goal == null && (link == GoalLink.TREINOS || link == GoalLink.ESTUDO || link == GoalLink.MISSAO || link == GoalLink.QUEST)) SectionHint("Começa a contar de hoje.")
+                Spacer(Modifier.height(6.dp))
+                OutlinedTextField(
+                    title, { title = it },
+                    label = { Text(if (link != null) "Nome (opcional)" else "Objetivo") },
+                    placeholder = { if (link != null && finalTitle.isNotBlank()) Text(finalTitle, color = Sys.Muted) },
+                    singleLine = true, modifier = Modifier.fillMaxWidth()
+                )
+                if (link == null) {
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(unit, { unit = it.take(12) }, label = { Text("Unidade") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 }
                 Spacer(Modifier.height(6.dp))
                 OutlinedTextField(
@@ -208,8 +331,8 @@ private fun GoalDialog(goal: Goal?, onDismiss: () -> Unit) {
         confirmButton = {
             TextButton(enabled = valid, onClick = {
                 val dl = deadlineDate?.toString()
-                if (goal == null) Game.addGoal(title, stat, targetV!!, unit, dl)
-                else Game.editGoal(goal.copy(title = title, stat = stat, target = targetV!!, unit = unit, deadline = dl))
+                if (goal == null) Game.addGoal(finalTitle, stat, targetV!!, if (link != null) link!!.unit else unit, dl, link, linkId)
+                else Game.editGoal(goal.copy(title = finalTitle, stat = stat, target = targetV!!, unit = if (link != null) goal.unit else unit, deadline = dl))
                 onDismiss()
             }) { Text(if (goal == null) "Criar" else "Salvar", color = Sys.Blue) }
         },
@@ -247,16 +370,16 @@ private fun GoalTemplatesDialog(onDismiss: () -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
                         Column(Modifier.weight(1f)) {
                             Text(t.title, color = Sys.Text, fontSize = 14.sp)
-                            Text("${fmtNum(t.target)} ${t.unit} · ${t.stat.short}", color = Sys.Muted, fontSize = 11.sp)
+                            Text("${fmtNum(t.target)} ${t.unit} · ${t.stat.short}" + if (t.link != null) " · automático" else "", color = Sys.Muted, fontSize = 11.sp)
                         }
                         if (t.title in existing) Text("✓ já tem", color = Sys.Green, fontSize = 12.sp)
                         else SysButton("+", color = Sys.Gold) {
-                            Game.addGoal(t.title, t.stat, t.target, t.unit, null)
+                            Game.addGoal(t.title, t.stat, t.target, t.unit, null, t.link)
                             Game.notify("Objetivo adicionado: ${t.title}")
                         }
                     }
                 }
-                SectionHint("Depois toque em ⋯ no objetivo para ajustar a meta ou colocar prazo.")
+                SectionHint("Os marcados como automático se atualizam sozinhos pelas outras telas. Depois toque em ⋯ para ajustar a meta ou colocar prazo.")
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Pronto", color = Sys.Blue) } }

@@ -25,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lorenziinfo.lifeleveling.data.Game
+import com.lorenziinfo.lifeleveling.data.GoalLink
 import com.lorenziinfo.lifeleveling.data.Stat
 import com.lorenziinfo.lifeleveling.data.TimerPhase
 import java.time.LocalDate
@@ -61,6 +62,7 @@ fun StudyScreen(onOpenTimer: () -> Unit) {
     ) {
         QuickSetupButton(QuickSection.ESTUDOS)
         Spacer(Modifier.height(10.dp))
+        GoalsPanel(here = "ESTUDOS", only = listOf(GoalLink.ESTUDO), preset = GoalLink.ESTUDO, title = "METAS DE ESTUDO", emptyHint = "Ex.: estudar 100 horas. Soma sozinho as sessões de estudo registradas.")
         // ------------------------------------------------------- resumo
         SystemPanel(title = "ÚLTIMOS 7 DIAS") {
             Row {

@@ -143,7 +143,7 @@ fun QuestsScreen(onOpenTimer: () -> Unit) {
             }
         }
 
-        GoalsPanel()
+        GoalsPanel(here = "QUESTS")
 
         SystemPanel(title = "HÁBITOS RUINS", accent = Sys.Red) {
             Row(verticalAlignment = Alignment.CenterVertically) {

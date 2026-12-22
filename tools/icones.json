@@ -79,5 +79,10 @@
   "peso": "monitor_weight",
   "chip": "qr_code",
   "rapido": "wand_stars",
-  "repetir": "autorenew"
+  "repetir": "autorenew",
+  "camera": "photo_camera",
+  "alvo": "flag",
+  "ligado": "link",
+  "fixar": "keep",
+  "barra": "bottom_navigation"
 }

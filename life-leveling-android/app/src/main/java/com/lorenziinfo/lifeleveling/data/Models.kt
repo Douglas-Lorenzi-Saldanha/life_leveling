@@ -64,7 +64,9 @@ data class Quest(
     /** Data anterior de uma quest que repete (para desmarcar). */
     val prevDueDate: String? = null,
     /** Pet ligado à quest (cuidados do companheiro). */
-    val petId: Long? = null
+    val petId: Long? = null,
+    /** Quantas vezes a quest foi concluída no total (para objetivos ligados a ela). */
+    val timesDone: Int = 0
 )
 
 /** Objetivo de longo prazo: uma meta com número (ex.: ler 12 livros, guardar R$ 5.000). */
@@ -81,8 +83,33 @@ data class Goal(
     /** Quantos marcos de 25% já deram XP (0 a 3). */
     val milestones: Int = 0,
     /** Dia em que foi concluído. */
-    val doneOn: String? = null
+    val doneOn: String? = null,
+    /** Acompanhamento automático: "" = manual, ou o nome de um GoalLink. */
+    val link: String = "",
+    /** Conta/caixinha ou quest ligada. */
+    val linkId: Long? = null,
+    /** Valor no dia em que foi criado (peso inicial, vezes que a quest já tinha sido feita). */
+    val base: Double = 0.0,
+    /** Dia em que começou a contar (yyyy-MM-dd). */
+    val since: String = ""
 )
+
+/** De onde um objetivo tira o progresso sozinho. Mesmos nomes da versão web. */
+enum class GoalLink(val label: String, val unit: String, val section: String, val icon: String) {
+    SALDO("Dinheiro guardado (todas as contas)", "R$", "FINANCAS", "caixinha"),
+    CONTA("Saldo de uma conta ou caixinha", "R$", "FINANCAS", "banco"),
+    PESO_PERDER("Perder peso", "kg", "DIETA", "peso"),
+    PESO_GANHAR("Ganhar peso", "kg", "DIETA", "peso"),
+    TREINOS("Treinos registrados", "treinos", "TREINO", "treino"),
+    ESTUDO("Horas de estudo", "horas", "ESTUDOS", "estudos"),
+    QUEST("Vezes que fiz uma quest", "vezes", "QUESTS", "quests"),
+    MISSAO("Missões diárias completas", "dias", "QUESTS", "fogo"),
+    SEQUENCIA("Sequência de dias (seguidos)", "dias", "QUESTS", "fogo");
+
+    companion object {
+        fun of(s: String): GoalLink? = entries.find { it.name == s }
+    }
+}
 
 @Serializable
 data class Settings(
@@ -114,7 +141,9 @@ data class Settings(
     /** Tamanho do copo de água, em ml. */
     val cupMl: Int = 250,
     /** Opções de acessibilidade. */
-    val a11y: Accessibility = Accessibility()
+    val a11y: Accessibility = Accessibility(),
+    /** Seções fixadas na barra de baixo, entre Status e Mais (até 3). */
+    val navBar: List<String> = listOf("QUESTS", "LIMPEZA", "TREINO")
 )
 
 /** Acessibilidade: o mesmo formato no Android e no iPhone/computador (o backup leva junto). */
