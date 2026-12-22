@@ -1082,9 +1082,13 @@ class GameFlowTest {
 
     // ------------------------------------------ desmarcar, repetir e pets
 
+    /** Conquistas já liberadas, para o XP delas não atrapalhar as contas. */
+    private fun semConquistas(g: com.lorenziinfo.lifeleveling.data.GameData) =
+        g.copy(achievements = com.lorenziinfo.lifeleveling.data.Achievements.all.associate { it.id to "2026-01-01" })
+
     @Test
     fun desmarcarDevolveXpECristais() {
-        start(base())
+        start(semConquistas(base()))
         Game.addQuest("Ler", Stat.INTELIGENCIA, Difficulty.C, false)
         val q = d.quests.last()
         val xp0 = d.player.totalXp
@@ -1100,17 +1104,18 @@ class GameFlowTest {
 
     @Test
     fun desmarcarDiariaTiraOBonusDaMissao() {
-        start(base().copy(quests = emptyList()))
+        start(semConquistas(base().copy(quests = emptyList())))
         Game.addQuest("Beber água", Stat.VITALIDADE, Difficulty.E, true)
         val q = d.quests.last()
         val streak0 = d.player.streak
+        val xp0 = d.player.totalXp
         Game.completeQuest(q.id)
         assertEquals(Game.today(), d.lastDailyClear)
         assertEquals(streak0 + 1, d.player.streak)
         Game.uncheckQuest(q.id)
         assertEquals("", d.lastDailyClear)
         assertEquals(streak0, d.player.streak)
-        assertEquals(0, d.player.totalXp)
+        assertEquals(xp0, d.player.totalXp)
     }
 
     @Test
