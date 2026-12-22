@@ -557,7 +557,7 @@ fun SystemBar(value: Float, color: Color = Sys.Blue, modifier: Modifier = Modifi
             .fillMaxWidth()
             .height(14.dp)
             .drawBehind {
-                if (!hc) drawRoundRect(color.copy(alpha = 0.25f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 6f))
+                if (!hc) drawRoundRect(color.copy(alpha = 0.16f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 4f))
             }
             .border(1.5.dp, Sys.Text.copy(alpha = 0.85f), RoundedCornerShape(50))
             .padding(3.dp)
@@ -567,7 +567,7 @@ fun SystemBar(value: Float, color: Color = Sys.Blue, modifier: Modifier = Modifi
                 .fillMaxWidth(v)
                 .fillMaxHeight()
                 .drawBehind {
-                    if (!hc) drawRoundRect(color.copy(alpha = 0.45f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 8f))
+                    if (!hc) drawRoundRect(color.copy(alpha = 0.3f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 6f))
                 }
                 .clip(RoundedCornerShape(50))
                 .background(Brush.horizontalGradient(listOf(color, lerpColor(color, Color.White, 0.55f))))
