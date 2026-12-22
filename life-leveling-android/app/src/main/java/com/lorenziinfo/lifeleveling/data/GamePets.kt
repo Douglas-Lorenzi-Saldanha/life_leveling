@@ -85,7 +85,8 @@ val PET_CARE: List<PetCareTemplate> = listOf(
     PetCareTemplate("Antipulgas", false, "MENSAL", Stat.DISCIPLINA, Difficulty.D, GATO_CAO),
     PetCareTemplate("Vermífugo", false, "MENSAL", Stat.DISCIPLINA, Difficulty.D, GATO_CAO),
     PetCareTemplate("Banho", false, "MENSAL", Stat.DISCIPLINA, Difficulty.C, setOf(PetSpecies.CACHORRO)),
-    PetCareTemplate("Comprar ração e areia", false, "MENSAL", Stat.DISCIPLINA, Difficulty.E, GATO_CAO),
+    PetCareTemplate("Comprar ração", false, "MENSAL", Stat.DISCIPLINA, Difficulty.E, GATO_CAO),
+    PetCareTemplate("Comprar areia", false, "MENSAL", Stat.DISCIPLINA, Difficulty.E, setOf(PetSpecies.GATO)),
     PetCareTemplate("Consulta no veterinário (check-up)", false, "ANUAL", Stat.DISCIPLINA, Difficulty.B, ALL),
     PetCareTemplate("Vacina anual (V4/V5, V8/V10, antirrábica)", false, "ANUAL", Stat.DISCIPLINA, Difficulty.B, GATO_CAO)
 )
