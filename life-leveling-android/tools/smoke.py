@@ -198,13 +198,25 @@ def main():
         if not foreground():
             launch()
         tap("Mais", exact=True)
-        tap(mod, exact=True)
+        tap(mod, exact=True, wait=45)
         time.sleep(1)
         shot("20_" + mod)
         scroll(4)
         check()
         adb("shell", "input", "keyevent", "4")  # voltar
         time.sleep(1)
+
+    # ---- barra de atalhos: fixar Finanças e abrir pela barra
+    log("barra de atalhos")
+    if not foreground():
+        launch()
+    tap("Mais", exact=True)
+    tap("Fixar Finanças na barra", exact=True, wait=45)
+    time.sleep(1)
+    tap("Finanças", exact=True)
+    time.sleep(1)
+    shot("25_barra_financas")
+    check()
 
     # ---- quests: modelos prontos e objetivos
     log("modelos prontos de quest")
