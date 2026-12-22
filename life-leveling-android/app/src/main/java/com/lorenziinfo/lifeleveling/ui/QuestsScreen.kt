@@ -39,6 +39,7 @@ fun QuestsScreen(onOpenTimer: () -> Unit) {
     val d = Game.data
     var creating by remember { mutableStateOf(false) }
     var toDelete by remember { mutableStateOf<Quest?>(null) }
+    var uncheck by remember { mutableStateOf<Quest?>(null) }
     var options by remember { mutableStateOf<Quest?>(null) }
     var editing by remember { mutableStateOf<Quest?>(null) }
     var showDone by remember { mutableStateOf(false) }
@@ -62,6 +63,8 @@ fun QuestsScreen(onOpenTimer: () -> Unit) {
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
+        QuickSetupButton(QuickSection.QUESTS)
+        Spacer(Modifier.height(10.dp))
         if (penalties.isNotEmpty()) {
             SystemPanel(title = "PENALIDADE", accent = Sys.Red) {
                 Text("Você falhou a Missão Diária. Cumpra a penalidade.", color = Sys.Red, fontSize = 13.sp)
@@ -84,7 +87,7 @@ fun QuestsScreen(onOpenTimer: () -> Unit) {
             ProgressBar(if (daily.isEmpty()) 0f else dailyDone.toFloat() / daily.size, color = Sys.Green)
             Spacer(Modifier.height(6.dp))
             daily.forEach { q ->
-                QuestRow(q, short = true) { options = q }
+                QuestRow(q, short = true, onUncheck = { uncheck = q }) { options = q }
             }
             if (otherDays.isNotEmpty()) {
                 Spacer(Modifier.height(6.dp))
@@ -111,7 +114,7 @@ fun QuestsScreen(onOpenTimer: () -> Unit) {
         SystemPanel(title = "QUESTS") {
             if (pending.isEmpty()) SectionHint("Nenhuma quest ativa. Crie uma abaixo.")
             pending.forEach { q ->
-                QuestRow(q, short = false) { options = q }
+                QuestRow(q, short = false, onUncheck = { uncheck = q }) { options = q }
             }
             if (scheduled.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
@@ -119,7 +122,7 @@ fun QuestsScreen(onOpenTimer: () -> Unit) {
                 scheduled.forEach { q ->
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { options = q }.padding(vertical = 3.dp)) {
                         Text(q.title, color = Sys.Muted, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                        Text(fmtDayBr(q.dueDate!!), color = Sys.Gold, fontSize = 12.sp)
+                        Text((if (q.recur.isNotEmpty()) Game.recurLabel(q.recur) + " · " else "") + fmtDayBr(q.dueDate!!), color = Sys.Gold, fontSize = 12.sp)
                     }
                 }
             }
@@ -133,7 +136,8 @@ fun QuestsScreen(onOpenTimer: () -> Unit) {
                 if (showDone) finished.forEach { q ->
                     TaskRow(
                         title = q.title, subtitle = null, done = true,
-                        onCheck = {}, onDelete = { options = q }, actionIcon = "⋯"
+                        onCheck = {}, onDelete = { options = q }, actionIcon = "⋯",
+                        onUncheck = { uncheck = q }
                     )
                 }
             }
@@ -185,6 +189,7 @@ fun QuestsScreen(onOpenTimer: () -> Unit) {
             title = { Text(q.title, color = Sys.Text) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (Game.canUncheck(q)) SysButton("↺ Desmarcar (marquei por engano)", Modifier.fillMaxWidth(), color = Sys.Orange) { uncheck = q; options = null }
                     SysButton("✎ Editar", Modifier.fillMaxWidth()) { editing = q; options = null }
                     SysButton("⧉ Duplicar", Modifier.fillMaxWidth()) {
                         Game.duplicateQuest(q.id); Game.notify("Quest duplicada."); options = null
@@ -197,6 +202,23 @@ fun QuestsScreen(onOpenTimer: () -> Unit) {
         )
     }
     if (newHabit) NewHabitDialog(onDismiss = { newHabit = false })
+
+    uncheck?.let { q ->
+        AlertDialog(
+            onDismissRequest = { uncheck = null },
+            containerColor = Sys.PanelDark,
+            title = { Text("Desmarcar quest?", color = Sys.Orange) },
+            text = {
+                Text(
+                    "\"${q.title}\" volta a ficar pendente e o XP e os cristais que ela deu hoje são devolvidos" +
+                        if (q.daily && Game.data.lastDailyClear == Game.today()) ". O bônus da Missão Diária de hoje também volta." else ".",
+                    color = Sys.Text
+                )
+            },
+            confirmButton = { TextButton(onClick = { Game.uncheckQuest(q.id); uncheck = null }) { Text("Desmarcar", color = Sys.Orange) } },
+            dismissButton = { TextButton(onClick = { uncheck = null }) { Text("Cancelar", color = Sys.Muted) } }
+        )
+    }
 
     toDelete?.let { q ->
         AlertDialog(
@@ -212,10 +234,11 @@ fun QuestsScreen(onOpenTimer: () -> Unit) {
 
 /** Linha de quest: mostra o contador quando ela repete (ex.: 2/4) e o menu ⋯. */
 @Composable
-private fun QuestRow(q: Quest, short: Boolean, onMore: () -> Unit) {
+private fun QuestRow(q: Quest, short: Boolean, onUncheck: (() -> Unit)? = null, onMore: () -> Unit) {
     val count = Game.questCount(q)
     var base = if (short) "${q.stat.short} · Rank ${q.difficulty.label}" else "${q.stat.label} · Rank ${q.difficulty.label}"
     if (q.daily && q.weekdays.isNotEmpty()) base += " · " + Game.weekdaysLabel(q.weekdays)
+    if (q.recur.isNotEmpty()) base += " · " + Game.recurLabel(q.recur)
     if (!q.daily && q.dueDate != null) base += if (Game.isLate(q)) " · ATRASADA (${fmtDayBr(q.dueDate)})" else " · para ${fmtDayBr(q.dueDate)}"
     TaskRow(
         title = if (q.times > 1) "${q.title}  ($count/${q.times})" else q.title,
@@ -224,7 +247,8 @@ private fun QuestRow(q: Quest, short: Boolean, onMore: () -> Unit) {
         badge = "+${q.difficulty.xp} XP",
         onCheck = { Game.completeQuest(q.id) },
         onDelete = onMore,
-        actionIcon = "⋯"
+        actionIcon = "⋯",
+        onUncheck = if (Game.canUncheck(q)) onUncheck else null
     )
     if (q.times > 1 && !Game.isDone(q)) {
         ProgressBar(count.toFloat() / q.times, height = 4, color = Sys.Blue)
@@ -241,6 +265,7 @@ private fun QuestDialog(quest: Quest?, onDismiss: () -> Unit) {
     var times by remember { mutableStateOf(quest?.times ?: 1) }
     var templates by remember { mutableStateOf(false) }
     var weekdays by remember { mutableStateOf(quest?.weekdays?.toSet() ?: emptySet()) }
+    var recur by remember { mutableStateOf(quest?.recur ?: "") }
     var due by remember { mutableStateOf(quest?.dueDate?.let { isoToDateDigits(it) } ?: "") }
     val dueDate = dateDigitsToDate(due)
     val dueOk = due.isEmpty() || dueDate != null
@@ -283,12 +308,15 @@ private fun QuestDialog(quest: Quest?, onDismiss: () -> Unit) {
                 )
                 if (quest?.penalty != true) {
                     Spacer(Modifier.height(6.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Repetir todo dia", color = Sys.Text)
-                            Text("Entra na Missão Diária", color = Sys.Muted, fontSize = 12.sp)
+                    Text("Frequência", color = Sys.Muted, fontSize = 12.sp)
+                    FlowChips {
+                        listOf("" to "Uma vez", "DIARIA" to "Todo dia", "SEMANAL" to "Semanal", "MENSAL" to "Mensal", "ANUAL" to "Anual").forEach { (k, l) ->
+                            val on = if (k == "DIARIA") daily else !daily && recur == k
+                            Chip(l, on, color = Sys.Blue) {
+                                if (k == "DIARIA") { daily = true; recur = "" } else { daily = false; recur = k }
+                                if (k in Game.RECURS && due.isEmpty()) due = isoToDateDigits(java.time.LocalDate.now().toString())
+                            }
                         }
-                        SysSwitch(checked = daily, onCheckedChange = { daily = it })
                     }
                     if (daily) {
                         Spacer(Modifier.height(6.dp))
@@ -303,25 +331,34 @@ private fun QuestDialog(quest: Quest?, onDismiss: () -> Unit) {
                         Spacer(Modifier.height(6.dp))
                         OutlinedTextField(
                             value = due, onValueChange = { due = it.filter(Char::isDigit).take(8) },
-                            label = { Text("Para o dia (opcional) dd/mm/aaaa") }, singleLine = true,
+                            label = { Text(if (recur.isEmpty()) "Para o dia (opcional) dd/mm/aaaa" else "Próxima vez em (dd/mm/aaaa)") }, singleLine = true,
                             visualTransformation = DateMask(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             isError = !dueOk && due.length == 8,
                             modifier = Modifier.fillMaxWidth()
                         )
-                        Text("Com data, a quest fica em \"Agendadas\" e só aparece a partir desse dia.", color = Sys.Muted, fontSize = 12.sp)
+                        Text(
+                            when (recur) {
+                                "SEMANAL" -> "Aparece nesse dia e, ao concluir, volta na semana seguinte (mesmo dia da semana)."
+                                "MENSAL" -> "Aparece nesse dia e, ao concluir, volta no mês seguinte (ex.: pagar o aluguel todo dia 10)."
+                                "ANUAL" -> "Aparece nesse dia e, ao concluir, volta no ano seguinte (ex.: renovar documento, IPVA)."
+                                else -> "Com data, a quest fica em \"Agendadas\" e só aparece a partir desse dia."
+                            },
+                            color = Sys.Muted, fontSize = 12.sp
+                        )
                     }
                 }
             }
         },
         confirmButton = {
             TextButton(
-                enabled = title.isNotBlank() && dueOk,
+                enabled = title.isNotBlank() && dueOk && (recur.isEmpty() || daily || dueDate != null),
                 onClick = {
                     val days = weekdays.toList()
                     val dueIso = if (daily) null else dueDate?.toString()
-                    if (quest == null) Game.addQuest(title, stat, difficulty, daily, times, days, dueIso)
-                    else Game.editQuest(quest.copy(title = title, stat = stat, difficulty = difficulty, daily = daily, times = times, weekdays = days, dueDate = dueIso))
+                    val r = if (daily) "" else recur
+                    if (quest == null) Game.addQuest(title, stat, difficulty, daily, times, days, dueIso, r)
+                    else Game.editQuest(quest.copy(title = title, stat = stat, difficulty = difficulty, daily = daily, times = times, weekdays = days, dueDate = dueIso, recur = r))
                     onDismiss()
                 }
             ) { Text(if (quest == null) "Criar" else "Salvar", color = Sys.Blue) }

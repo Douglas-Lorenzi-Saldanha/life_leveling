@@ -59,6 +59,8 @@ fun StudyScreen(onOpenTimer: () -> Unit) {
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
+        QuickSetupButton(QuickSection.ESTUDOS)
+        Spacer(Modifier.height(10.dp))
         // ------------------------------------------------------- resumo
         SystemPanel(title = "ÚLTIMOS 7 DIAS") {
             Row {

@@ -352,7 +352,9 @@ fun TaskRow(
     locked: Boolean = false,
     onCheck: () -> Unit,
     onDelete: (() -> Unit)? = null,
-    actionIcon: String = "✕"
+    actionIcon: String = "✕",
+    /** Tocar na caixa de uma tarefa feita: desmarcar (marcada por engano). */
+    onUncheck: (() -> Unit)? = null
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -360,7 +362,7 @@ fun TaskRow(
             .fillMaxWidth()
             .alpha(if (locked) 0.4f else 1f)
             .clip(RoundedCornerShape(4.dp))
-            .clickable(enabled = !done && !locked, onClick = onCheck)
+            .clickable(enabled = !locked && (!done || onUncheck != null), onClick = { if (done) onUncheck?.invoke() else onCheck() })
             .padding(vertical = 8.dp)
     ) {
         Box(

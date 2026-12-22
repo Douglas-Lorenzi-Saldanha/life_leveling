@@ -96,6 +96,8 @@ fun InventoryScreen() {
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
+        QuickSetupButton(QuickSection.INVENTARIO)
+        Spacer(Modifier.height(10.dp))
         SystemPanel(title = "INVENTÁRIO") {
             val totalQty = d.items.sumOf { it.quantity }
             val totalValue = d.items.sumOf { it.value * it.quantity }

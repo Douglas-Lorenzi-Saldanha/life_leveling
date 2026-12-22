@@ -564,8 +564,31 @@ object Game {
 
     fun deleteBadHabit(id: Long) = update { d -> d.copy(badHabits = d.badHabits.filterNot { it.id == id }) }
 
-    fun isDone(q: Quest): Boolean =
-        if (q.daily) q.lastDone == today() else q.lastDone != null
+    fun isDone(q: Quest): Boolean = when {
+        q.daily -> q.lastDone == today()
+        q.recur.isNotEmpty() -> false // quest que repete nunca fica "concluída": vai para a próxima data
+        else -> q.lastDone != null
+    }
+
+    /** Dá para desmarcar? (feita ou com progresso hoje) */
+    fun canUncheck(q: Quest): Boolean = when {
+        q.recur.isNotEmpty() -> q.lastDone == today() && q.prevDueDate != null
+        q.daily -> q.countDate == today() && (q.doneCount > 0 || q.lastDone == today())
+        else -> q.lastDone != null || (q.countDate == today() && q.doneCount > 0)
+    }
+
+    /** Próxima data de uma quest que repete. */
+    fun nextRecur(iso: String, recur: String): String {
+        val d = runCatching { LocalDate.parse(iso) }.getOrDefault(LocalDate.now())
+        return when (recur) {
+            "SEMANAL" -> d.plusWeeks(1)
+            "MENSAL" -> d.plusMonths(1)
+            "ANUAL" -> d.plusYears(1)
+            else -> d
+        }.toString()
+    }
+
+    fun recurLabel(r: String): String = when (r) { "SEMANAL" -> "toda semana"; "MENSAL" -> "todo mês"; "ANUAL" -> "todo ano"; else -> "" }
 
     /** A diária vale neste dia? (diárias com dias da semana só contam nesses dias) */
     fun activeOn(q: Quest, date: LocalDate = LocalDate.now()): Boolean =
@@ -578,7 +601,7 @@ object Game {
     fun isScheduled(q: Quest): Boolean = !q.daily && q.dueDate != null && q.dueDate > today()
 
     /** Quest única com data que já passou e ainda não foi feita. */
-    fun isLate(q: Quest): Boolean = !q.daily && q.lastDone == null && q.dueDate != null && q.dueDate < today()
+    fun isLate(q: Quest): Boolean = !q.daily && (q.lastDone == null || q.recur.isNotEmpty()) && q.dueDate != null && q.dueDate < today()
 
     val WEEKDAY_SHORT = listOf("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom")
     fun weekdaysLabel(days: List<Int>): String = when {
@@ -601,10 +624,25 @@ object Game {
         val t = today()
         val count = questCount(q) + 1
         val finished = count >= q.times
+        val earnedBefore = if (q.countDate == t) q.earned else 0
         var d = d0.copy(quests = d0.quests.map {
             if (it.id == id) it.copy(doneCount = count, countDate = t, lastDone = if (finished) t else it.lastDone) else it
         })
+        val before = d.player.totalXp
         d = gainXp(d, q.difficulty.xp, q.stat, if (q.times > 1) "Quest: ${q.title} ($count/${q.times})" else "Quest: ${q.title}")
+        val got = d.player.totalXp - before
+        d = d.copy(quests = d.quests.map { if (it.id == id) it.copy(earned = earnedBefore + got) else it })
+        // Pet: cuidar aumenta o vínculo
+        if (q.petId != null) d = d.copy(pets = d.pets.map { if (it.id == q.petId) it.copy(bond = it.bond + 1) else it })
+        // Quest que repete (semanal, mensal, anual): vai para a próxima data
+        if (finished && q.recur.isNotEmpty()) {
+            var next = nextRecur(q.dueDate ?: t, q.recur)
+            while (next <= t) next = nextRecur(next, q.recur)
+            d = d.copy(quests = d.quests.map {
+                if (it.id == id) it.copy(prevDueDate = q.dueDate ?: t, dueDate = next, doneCount = 0) else it
+            })
+            notify("Próxima vez: ${next.substring(8, 10)}/${next.substring(5, 7)}/${next.substring(0, 4)}")
+        }
         if (!finished) return@act d
 
         val daily = dailyToday(d)
@@ -615,8 +653,9 @@ object Game {
                 dailyClears = (d.dailyClears + t).distinct().takeLast(400),
                 player = d.player.copy(streak = streak, bestStreak = maxOf(streak, d.player.bestStreak))
             )
+            val beforeBonus = d.player.totalXp
             d = gainXp(d, 100, null, "MISSÃO DIÁRIA CONCLUÍDA")
-            d = d.copy(hp = (d.hp + 20).coerceAtMost(MAX_HP))
+            d = d.copy(hp = (d.hp + 20).coerceAtMost(MAX_HP), dailyBonusXp = d.player.totalXp - beforeBonus)
             notify("Sequência: $streak dia(s)")
             if (streak % 7 == 0 && d.streakShields < MAX_SHIELDS) {
                 d = d.copy(streakShields = d.streakShields + 1)
@@ -628,14 +667,77 @@ object Game {
 
     fun addQuest(
         title: String, stat: Stat, difficulty: Difficulty, daily: Boolean, times: Int = 1,
-        weekdays: List<Int> = emptyList(), dueDate: String? = null
+        weekdays: List<Int> = emptyList(), dueDate: String? = null, recur: String = "", petId: Long? = null
     ) = update { d ->
         if (title.isBlank()) return@update d
+        val r = if (daily) "" else recur.takeIf { it in RECURS } ?: ""
         d.copy(quests = d.quests + Quest(
             nextId(), title.trim(), stat, difficulty, daily, times = times.coerceIn(1, 20),
             weekdays = if (daily) weekdays.filter { it in 1..7 }.distinct().sorted().takeIf { it.size < 7 } ?: emptyList() else emptyList(),
-            dueDate = if (daily) null else dueDate
+            dueDate = if (daily) null else dueDate ?: if (r.isNotEmpty()) today() else null,
+            recur = r, petId = petId
         ))
+    }
+
+    val RECURS = listOf("SEMANAL", "MENSAL", "ANUAL")
+
+    /**
+     * Desmarca uma quest marcada por engano: volta o progresso de hoje e devolve o XP e os cristais que ela deu.
+     * Se ela completou a Missão Diária, o bônus e a sequência de hoje também voltam.
+     */
+    fun uncheckQuest(id: Long) = act("desmarcar") { d0 ->
+        val q = d0.quests.find { it.id == id } ?: return@act d0
+        if (!canUncheck(q)) return@act d0
+        val t = today()
+        var d = d0
+        val xp = if (q.countDate == t || q.lastDone == t) q.earned else 0
+        val wasDaily = q.daily && q.lastDone == t
+        d = d.copy(quests = d.quests.map {
+            when {
+                it.id != id -> it
+                it.recur.isNotEmpty() -> it.copy(dueDate = it.prevDueDate, prevDueDate = null, lastDone = null, doneCount = 0, earned = 0)
+                else -> it.copy(lastDone = null, doneCount = 0, earned = 0)
+            }
+        })
+        if (xp > 0) d = removeXp(d, xp, q.stat)
+        if (q.petId != null) d = d.copy(pets = d.pets.map { if (it.id == q.petId) it.copy(bond = (it.bond - 1).coerceAtLeast(0)) else it })
+        if (wasDaily && d.lastDailyClear == t) {
+            val streak = (d.player.streak - 1).coerceAtLeast(0)
+            if (d.player.streak > 0 && d.player.streak % 7 == 0) d = d.copy(streakShields = (d.streakShields - 1).coerceAtLeast(0))
+            d = removeXp(d, d.dailyBonusXp, null)
+            d = d.copy(
+                lastDailyClear = "", dailyBonusXp = 0, dailyClears = d.dailyClears - t,
+                hp = (d.hp - 20).coerceAtLeast(1), player = d.player.copy(streak = streak)
+            )
+        }
+        notify("Quest desmarcada: ${q.title}" + if (xp > 0) " (-$xp XP)" else "")
+        d
+    }
+
+    /** Tira XP (desmarcar): pode voltar de nível e de atributo. Cristais também voltam. */
+    internal fun removeXp(d: GameData, amount: Int, stat: Stat?): GameData {
+        if (amount <= 0) return d
+        val p = d.player
+        var level = p.level
+        var xp = p.xp - amount
+        while (xp < 0 && level > 1) { level--; xp += xpToNext(level) }
+        if (xp < 0) xp = 0
+        var stats = p.stats
+        var statXp = p.statXp
+        if (stat != null) {
+            var sx = (statXp[stat] ?: 0) - amount
+            var sv = stats[stat] ?: 1
+            while (sx < 0 && sv > 1) { sv--; sx += 100 }
+            statXp = statXp + (stat to sx.coerceAtLeast(0))
+            stats = stats + (stat to sv)
+        }
+        val day = today()
+        return d.copy(
+            crystals = (d.crystals - crystalsFor(amount)).coerceAtLeast(0),
+            xpByDate = d.xpByDate + (day to ((d.xpByDate[day] ?: 0) - amount).coerceAtLeast(0)),
+            player = p.copy(level = level, xp = xp, totalXp = (p.totalXp - amount).coerceAtLeast(0), stats = stats, statXp = statXp),
+            log = (listOf(LogEntry(stamp(), "Desmarcado (-$amount XP)")) + d.log).take(100)
+        )
     }
 
     /** Corrige uma quest (nome, atributo, dificuldade, repetições). O progresso de hoje é mantido. */
@@ -643,7 +745,11 @@ object Game {
         if (q.title.isBlank()) return@update d
         val days = if (q.daily) q.weekdays.filter { it in 1..7 }.distinct().sorted().takeIf { it.size < 7 } ?: emptyList() else emptyList()
         d.copy(quests = d.quests.map {
-            if (it.id == q.id) q.copy(title = q.title.trim(), times = q.times.coerceIn(1, 20), weekdays = days, dueDate = if (q.daily) null else q.dueDate) else it
+            if (it.id == q.id) q.copy(
+                title = q.title.trim(), times = q.times.coerceIn(1, 20), weekdays = days,
+                recur = if (q.daily) "" else q.recur.takeIf { r -> r in RECURS } ?: "",
+                dueDate = if (q.daily) null else q.dueDate ?: if (q.recur in RECURS) today() else null
+            ) else it
         })
     }
 
@@ -1200,10 +1306,23 @@ object Game {
      * Backup com a foto de perfil junto (campo "avatar", imagem em base64 — o mesmo formato da versão web).
      * [avatar] = null deixa a foto de fora.
      */
-    fun exportJson(avatar: String?): String {
+    fun exportJson(avatar: String?, withPetPhotos: Boolean = true): String {
         val obj = json.encodeToJsonElement(GameData.serializer(), withArchive(data, readArchive())).jsonObject
-        return if (avatar == null) obj.toString()
-        else kotlinx.serialization.json.JsonObject(obj + ("avatar" to kotlinx.serialization.json.JsonPrimitive(avatar))).toString()
+        var out: Map<String, kotlinx.serialization.json.JsonElement> = obj
+        if (avatar != null) out = out + ("avatar" to kotlinx.serialization.json.JsonPrimitive(avatar))
+        // fotos dos pets (no backup completo; no QR code ficam de fora para não precisar de QR codes demais)
+        if (withPetPhotos) {
+            val photos = data.pets.mapNotNull { p ->
+                runCatching { petFileDataUrl(p.id) }.getOrNull()?.let { p.id.toString() to kotlinx.serialization.json.JsonPrimitive(it) }
+            }.toMap()
+            if (photos.isNotEmpty()) out = out + ("petPhotos" to kotlinx.serialization.json.JsonObject(photos))
+        }
+        return kotlinx.serialization.json.JsonObject(out).toString()
+    }
+
+    private fun petFileDataUrl(id: Long): String? {
+        val f = java.io.File(appContext.filesDir, "pet_$id.jpg")
+        return if (f.exists()) "data:image/jpeg;base64," + java.util.Base64.getEncoder().encodeToString(f.readBytes()) else null
     }
 
     /** Foto de perfil como data URL (data:image/jpeg;base64,...). [maxSide] > 0 reduz a foto (para o QR code). */
@@ -1224,7 +1343,14 @@ object Game {
 
     fun importJson(raw: String): Boolean {
         val obj = runCatching { json.parseToJsonElement(raw.trim()).jsonObject }.getOrNull() ?: return false
-        val parsed = runCatching { json.decodeFromJsonElement(GameData.serializer(), kotlinx.serialization.json.JsonObject(obj - "avatar")) }.getOrNull() ?: return false
+        val parsed = runCatching { json.decodeFromJsonElement(GameData.serializer(), kotlinx.serialization.json.JsonObject(obj - "avatar" - "petPhotos")) }.getOrNull() ?: return false
+        // fotos dos pets que vieram no backup
+        (obj["petPhotos"] as? kotlinx.serialization.json.JsonObject)?.forEach { (id, v) ->
+            val url = (v as? kotlinx.serialization.json.JsonPrimitive)?.content ?: return@forEach
+            if (url.startsWith("data:image")) runCatching {
+                java.io.File(appContext.filesDir, "pet_$id.jpg").writeBytes(java.util.Base64.getDecoder().decode(url.substringAfter(",")))
+            }
+        }
         // Foto de perfil que veio no backup (do celular, iPhone ou computador)
         val avatar = (obj["avatar"] as? kotlinx.serialization.json.JsonPrimitive)?.content
         if (avatar != null && avatar.startsWith("data:image")) runCatching {

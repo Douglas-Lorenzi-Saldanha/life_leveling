@@ -77,6 +77,8 @@ fun TrainingScreen() {
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
+        QuickSetupButton(QuickSection.TREINO)
+        Spacer(Modifier.height(10.dp))
         // --------------------------------------------------- resumo
         SystemPanel(title = "ÚLTIMOS 7 DIAS") {
             Row {

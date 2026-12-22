@@ -155,6 +155,8 @@ fun DietScreen() {
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
+        QuickSetupButton(QuickSection.DIETA)
+        Spacer(Modifier.height(10.dp))
         // ------------------------------------------------------------ saúde
         HealthPanel(onProfile = { profileOpen = true })
 

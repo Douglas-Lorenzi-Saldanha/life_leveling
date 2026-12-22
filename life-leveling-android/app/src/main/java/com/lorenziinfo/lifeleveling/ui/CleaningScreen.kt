@@ -53,6 +53,8 @@ fun CleaningScreen(onOpenTimer: () -> Unit) {
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
+        QuickSetupButton(QuickSection.LIMPEZA)
+        Spacer(Modifier.height(10.dp))
         // ----------------------------------------------------- dungeon
         val steps = d.dungeon
         val doneSteps = steps.count { it.done }

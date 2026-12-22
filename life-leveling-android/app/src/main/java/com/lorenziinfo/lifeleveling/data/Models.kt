@@ -56,7 +56,15 @@ data class Quest(
     /** Diária só em alguns dias da semana (1 = segunda ... 7 = domingo). Vazio = todo dia. */
     val weekdays: List<Int> = emptyList(),
     /** Quest única marcada para um dia (yyyy-MM-dd): só aparece a partir dessa data. */
-    val dueDate: String? = null
+    val dueDate: String? = null,
+    /** Repetição além de "todo dia": "SEMANAL", "MENSAL", "ANUAL" (usa dueDate como próxima data). Vazio = não repete. */
+    val recur: String = "",
+    /** XP que esta quest deu hoje (para poder desmarcar e devolver). */
+    val earned: Int = 0,
+    /** Data anterior de uma quest que repete (para desmarcar). */
+    val prevDueDate: String? = null,
+    /** Pet ligado à quest (cuidados do companheiro). */
+    val petId: Long? = null
 )
 
 /** Objetivo de longo prazo: uma meta com número (ex.: ler 12 livros, guardar R$ 5.000). */
@@ -577,6 +585,8 @@ data class GameData(
     val lastDayChecked: String = "",
     /** Último dia em que a Missão Diária foi completada inteira. */
     val lastDailyClear: String = "",
+    /** XP do bônus da Missão Diária de hoje (para poder desmarcar). */
+    val dailyBonusXp: Int = 0,
     val log: List<LogEntry> = emptyList(),
     val settings: Settings = Settings(),
     val expenses: List<Expense> = emptyList(),
@@ -649,7 +659,9 @@ data class GameData(
     /** Água de hoje em ml (substitui os copos). */
     val waterMl: Int = 0,
     val waterGoalMl: Int = 2000,
-    val injuries: List<Injury> = emptyList()
+    val injuries: List<Injury> = emptyList(),
+    /** Pets: companheiros do Jogador. */
+    val pets: List<Pet> = emptyList()
 )
 
 
@@ -661,4 +673,51 @@ data class GameData(
 data class Archive(
     val transactions: List<Transaction> = emptyList(),
     val meals: List<Meal> = emptyList()
+)
+
+
+/** Espécie do pet. */
+@Serializable
+enum class PetSpecies(val label: String, val icon: String) {
+    GATO("Gato", "gato"), CACHORRO("Cachorro", "cachorro"), AVE("Ave", "ave"), PEIXE("Peixe", "peixe"),
+    ROEDOR("Roedor", "roedor"), REPTIL("Réptil", "reptil"), OUTRO("Outro", "pata")
+}
+
+/** Vacina ou remédio de rotina do pet (vermífugo, antipulgas...). */
+@Serializable
+data class PetVaccine(
+    val id: Long,
+    val name: String,
+    /** Dia em que tomou (yyyy-MM-dd). */
+    val date: String,
+    /** Próxima dose (yyyy-MM-dd), se tiver. */
+    val nextDate: String? = null
+)
+
+/** Pet: companheiro do Jogador, com ficha, saúde e vínculo. */
+@Serializable
+data class Pet(
+    val id: Long,
+    val name: String,
+    val species: PetSpecies = PetSpecies.GATO,
+    val breed: String = "",
+    /** "Macho" / "Fêmea" / "". */
+    val sex: String = "",
+    val birthDate: String = "",
+    val weightKg: Double = 0.0,
+    val neutered: Boolean = false,
+    val microchip: String = "",
+    /** Plano de saúde do pet (nome do plano). */
+    val insurance: String = "",
+    /** Observações do plano: carteirinha, carências, telefone... */
+    val insuranceNotes: String = "",
+    val vet: String = "",
+    val vetPhone: String = "",
+    val vaccines: List<PetVaccine> = emptyList(),
+    /** Alergias, ração, remédios, manias... */
+    val notes: String = "",
+    /** Vínculo: sobe a cada cuidado (quest do pet) concluído. */
+    val bond: Int = 0,
+    /** Muda quando a foto é trocada (para recarregar). */
+    val photoVersion: Long = 0
 )

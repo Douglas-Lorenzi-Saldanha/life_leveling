@@ -123,6 +123,8 @@ fun FinanceScreen() {
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
+        QuickSetupButton(QuickSection.FINANCAS)
+        Spacer(Modifier.height(10.dp))
         // ------------------------------------------------------------ GOLD
         SystemPanel(title = "GOLD", accent = Sys.Gold) {
             Row(verticalAlignment = Alignment.CenterVertically) {

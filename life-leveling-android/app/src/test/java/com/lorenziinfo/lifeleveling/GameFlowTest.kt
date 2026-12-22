@@ -1,6 +1,10 @@
 package com.lorenziinfo.lifeleveling
 
 import com.lorenziinfo.lifeleveling.data.Settings
+import com.lorenziinfo.lifeleveling.data.petCareFor
+import com.lorenziinfo.lifeleveling.data.petBondLevel
+import com.lorenziinfo.lifeleveling.data.PetSpecies
+import com.lorenziinfo.lifeleveling.data.Pet
 import com.lorenziinfo.lifeleveling.backup.Transfer
 import com.lorenziinfo.lifeleveling.data.a11y
 import com.lorenziinfo.lifeleveling.data.setA11y
@@ -1074,5 +1078,70 @@ class GameFlowTest {
         val rewards = d.rewards.size
         Game.duplicateReward(d.rewards.first().id)
         assertEquals(rewards + 1, d.rewards.size)
+    }
+
+    // ------------------------------------------ desmarcar, repetir e pets
+
+    @Test
+    fun desmarcarDevolveXpECristais() {
+        start(base())
+        Game.addQuest("Ler", Stat.INTELIGENCIA, Difficulty.C, false)
+        val q = d.quests.last()
+        val xp0 = d.player.totalXp
+        val c0 = d.crystals
+        Game.completeQuest(q.id)
+        assertTrue(d.player.totalXp > xp0)
+        assertTrue(Game.canUncheck(d.quests.last()))
+        Game.uncheckQuest(q.id)
+        assertEquals(xp0, d.player.totalXp)
+        assertEquals(c0, d.crystals)
+        assertTrue(!Game.isDone(d.quests.last()))
+    }
+
+    @Test
+    fun desmarcarDiariaTiraOBonusDaMissao() {
+        start(base().copy(quests = emptyList()))
+        Game.addQuest("Beber água", Stat.VITALIDADE, Difficulty.E, true)
+        val q = d.quests.last()
+        val streak0 = d.player.streak
+        Game.completeQuest(q.id)
+        assertEquals(Game.today(), d.lastDailyClear)
+        assertEquals(streak0 + 1, d.player.streak)
+        Game.uncheckQuest(q.id)
+        assertEquals("", d.lastDailyClear)
+        assertEquals(streak0, d.player.streak)
+        assertEquals(0, d.player.totalXp)
+    }
+
+    @Test
+    fun questMensalVaiParaOProximoMes() {
+        start(base())
+        val hoje = LocalDate.now()
+        Game.addQuest("Pagar aluguel", Stat.DISCIPLINA, Difficulty.C, false, dueDate = hoje.toString(), recur = "MENSAL")
+        val q = d.quests.last()
+        assertTrue(!Game.isScheduled(q))
+        Game.completeQuest(q.id)
+        val after = d.quests.last()
+        assertEquals(hoje.plusMonths(1).toString(), after.dueDate)
+        assertTrue(Game.isScheduled(after))
+        assertTrue(!Game.isDone(after))
+        Game.uncheckQuest(q.id)
+        assertEquals(hoje.toString(), d.quests.last().dueDate)
+        assertEquals(hoje.plusYears(1).toString(), Game.nextRecur(hoje.toString(), "ANUAL"))
+        assertEquals(hoje.plusWeeks(1).toString(), Game.nextRecur(hoje.toString(), "SEMANAL"))
+    }
+
+    @Test
+    fun cuidarDoPetAumentaOVinculo() {
+        start(base())
+        Game.update { g -> g.copy(pets = listOf(Pet(77, "Mingau", PetSpecies.GATO))) }
+        assertTrue(petCareFor(PetSpecies.GATO).any { it.title.contains("areia") })
+        assertTrue(petCareFor(PetSpecies.CACHORRO).none { it.title.contains("areia") })
+        Game.addQuest("Dar comida (Mingau)", Stat.DISCIPLINA, Difficulty.E, true, petId = 77)
+        Game.completeQuest(d.quests.last().id)
+        assertEquals(1, d.pets.first().bond)
+        assertEquals(1, petBondLevel(d.pets.first()))
+        Game.uncheckQuest(d.quests.last().id)
+        assertEquals(0, d.pets.first().bond)
     }
 }

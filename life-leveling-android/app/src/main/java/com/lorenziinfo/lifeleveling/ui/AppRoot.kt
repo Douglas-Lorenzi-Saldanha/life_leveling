@@ -68,6 +68,7 @@ enum class Module(val label: String, val glyph: String, val description: String)
     DIETA("Dieta", "dieta", "Peso, água, refeições e marmita da semana"),
     ESTUDOS("Estudos", "estudos", "Matérias, sessões de estudo, provas e questões"),
     INVENTARIO("Inventário", "inventario", "Seus itens, estilo inventário de RPG"),
+    PETS("Pets", "pata", "Companheiros: ficha, foto, vacinas, plano de saúde e cuidados"),
     CONFIG("Configurações", "config", "Tema, sons, lembrete e backup")
 }
 
@@ -218,6 +219,7 @@ private fun MoreTab(module: Module?, onOpen: (Module) -> Unit, onBack: () -> Uni
                     Module.DIETA -> DietScreen()
                     Module.ESTUDOS -> StudyScreen(onOpenTimer = onOpenTimer)
                     Module.INVENTARIO -> InventoryScreen()
+                    Module.PETS -> PetsScreen()
                     Module.CONFIG -> SettingsScreen()
                 }
             }
