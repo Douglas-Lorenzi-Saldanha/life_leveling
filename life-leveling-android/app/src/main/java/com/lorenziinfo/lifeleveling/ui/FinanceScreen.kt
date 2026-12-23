@@ -74,6 +74,10 @@ import com.lorenziinfo.lifeleveling.data.spentNonEssentialToday
 import com.lorenziinfo.lifeleveling.data.transfer
 import com.lorenziinfo.lifeleveling.data.walletName
 import com.lorenziinfo.lifeleveling.data.walletTotal
+import com.lorenziinfo.lifeleveling.data.creditSummary
+import com.lorenziinfo.lifeleveling.data.creditUsed
+import com.lorenziinfo.lifeleveling.data.creditAvailable
+import com.lorenziinfo.lifeleveling.data.isCredit
 
 private val ptBR = Locale("pt", "BR")
 
@@ -81,6 +85,12 @@ private fun monthTitle(ym: YearMonth): String =
     ym.month.getDisplayName(TextStyle.FULL, ptBR).replaceFirstChar { it.uppercase() } + " ${ym.year}"
 
 private fun moneyFilter(v: String) = v.filter { it.isDigit() || it == ',' || it == '.' }
+
+private fun creditColor(used: Double, limit: Double) = when {
+    limit > 0 && used > limit -> Sys.Red
+    limit > 0 && used >= limit * 0.8 -> Sys.Orange
+    else -> Sys.Purple
+}
 
 @Composable
 fun FinanceScreen() {
@@ -91,6 +101,7 @@ fun FinanceScreen() {
     var transferFrom by remember { mutableStateOf<Wallet?>(null) }
     var billDialog by remember { mutableStateOf<Bill?>(null) }
     var paying by remember { mutableStateOf<BillDue?>(null) }
+    var invoiceFor by remember { mutableStateOf<Wallet?>(null) }
 
     var isExpense by remember { mutableStateOf(true) }
     var amountText by remember { mutableStateOf("") }
@@ -135,9 +146,9 @@ fun FinanceScreen() {
                 Text(Game.showMoney(Game.gold()), color = Sys.Gold, fontSize = 30.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
                 MoneyEye()
             }
-            Text("Soma de todas as contas, caixinhas e carteiras", color = Sys.Muted, fontSize = 12.sp)
+            Text("Soma de todas as contas, caixinhas e carteiras. Cartão de crédito fica de fora.", color = Sys.Muted, fontSize = 12.sp)
             Spacer(Modifier.height(10.dp))
-            val roots = d.wallets.filter { it.parentId == null }
+            val roots = d.wallets.filter { it.parentId == null && !it.isCredit }
             if (roots.isEmpty()) SectionHint("Cadastre suas contas (Nubank, Caixa, Flash...) com o saldo atual. As caixinhas ficam dentro da conta.")
             roots.forEach { w ->
                 WalletRow(w, indent = false, onClick = { walletDialog = w })
@@ -149,6 +160,64 @@ fun FinanceScreen() {
             SysButton("+ Conta ou carteira", Modifier.fillMaxWidth(), color = Sys.Gold, filled = true) {
                 walletDialog = Wallet(0, "", WalletKind.BANCO)
             }
+        }
+
+        // ---------------------------------------------------------- CRÉDITO
+        val credit = Game.creditSummary(d)
+        SystemPanel(title = "CRÉDITO", accent = Sys.Purple) {
+            if (credit.cards.isEmpty()) {
+                SectionHint("Cadastre seus cartões com o limite para ver quanto já usou e quanto ainda tem. Crédito não é dinheiro seu: não entra no Gold.")
+            } else {
+                Row {
+                    Column(Modifier.weight(1f)) {
+                        Text("Limite", color = Sys.Muted, fontSize = 12.sp)
+                        Text(Game.showMoney(credit.limit), color = Sys.Text, fontWeight = FontWeight.Bold)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("Usado", color = Sys.Muted, fontSize = 12.sp)
+                        Text(Game.showMoney(credit.used), color = Sys.Red, fontWeight = FontWeight.Bold)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("Disponível", color = Sys.Muted, fontSize = 12.sp)
+                        Text(Game.showMoney(credit.available), color = if (credit.available < 0) Sys.Red else Sys.Green, fontWeight = FontWeight.Bold)
+                    }
+                }
+                if (credit.limit > 0) ProgressBar((credit.used / credit.limit).toFloat(), color = creditColor(credit.used, credit.limit))
+                credit.cards.forEach { w ->
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Sys.PanelDark)
+                            .border(1.dp, Sys.BlueDim, RoundedCornerShape(6.dp))
+                            .clickableSfx { walletDialog = w }
+                            .padding(12.dp)
+                    ) {
+                        SysIcon("credito", size = 22.dp, glow = Sys.Purple)
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(w.name, color = Sys.Text, fontWeight = FontWeight.Bold)
+                            Text(
+                                "usado ${Game.showMoney(w.creditUsed)}" +
+                                    if (w.limit > 0) " de ${Game.showMoney(w.limit)} · disponível ${Game.showMoney(w.creditAvailable)}" else " · sem limite cadastrado",
+                                color = Sys.Muted, fontSize = 11.sp
+                            )
+                            if (w.limit > 0) ProgressBar((w.creditUsed / w.limit).toFloat(), color = creditColor(w.creditUsed, w.limit))
+                        }
+                        if (w.creditUsed > 0) {
+                            Spacer(Modifier.width(8.dp))
+                            SysButton("Pagar fatura", color = Sys.Green) { invoiceFor = w }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            SysButton("+ Cartão de crédito", Modifier.fillMaxWidth(), color = Sys.Purple) {
+                walletDialog = Wallet(0, "", WalletKind.CREDITO)
+            }
+            SectionHint("Gasto no cartão: escolha o cartão como conta do gasto. Ele aumenta o usado e não mexe no Gold. Pagar a fatura tira da conta e libera o limite.")
         }
 
         // ------------------------------------------ lançamentos detectados
@@ -246,11 +315,34 @@ fun FinanceScreen() {
                 overdue.forEach { due -> DueRow(due, onPay = { paying = due }, onEdit = { billDialog = due.bill }) }
                 Spacer(Modifier.height(6.dp))
             }
-            if (dues.isEmpty()) SectionHint("Nenhum pagamento neste mês.")
+            if (dues.isEmpty()) SectionHint("Nenhum pagamento em ${monthTitle(month)}.")
             dues.forEach { due -> DueRow(due, onPay = { paying = due }, onEdit = { billDialog = due.bill }) }
+            val later = d.bills.filter { it.active && it.startMonth > month.toString() }.sortedBy { it.startMonth }
+            if (later.isNotEmpty()) {
+                Text("Começam depois", color = Sys.Muted, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+                later.forEach { b ->
+                    val start = runCatching { YearMonth.parse(b.startMonth) }.getOrNull()
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().clickableSfx { billDialog = b }.padding(vertical = 6.dp)
+                    ) {
+                        SysIcon("calendario_mes", size = 18.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(b.name, color = Sys.Text)
+                            Text(
+                                if (b.kind == BillKind.PARCELADA) "1ª parcela em ${start?.let { monthTitle(it) } ?: b.startMonth} · ${b.installments}x"
+                                else "a partir de ${start?.let { monthTitle(it) } ?: b.startMonth}",
+                                color = Sys.Muted, fontSize = 11.sp
+                            )
+                        }
+                        Text(Game.showMoney(b.amount), color = Sys.Text, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
             Spacer(Modifier.height(8.dp))
             SysButton("+ Conta fixa, parcela ou pagamento", Modifier.fillMaxWidth(), filled = true) {
-                billDialog = Bill(0, "", 0.0, BillKind.FIXA, LocalDate.now().dayOfMonth, YearMonth.now().toString())
+                billDialog = Bill(0, "", 0.0, BillKind.FIXA, LocalDate.now().dayOfMonth, month.toString())
             }
             SectionHint("Pagar em dia: +20 XP. Quitar um parcelamento: +100 XP.")
         }
@@ -416,6 +508,7 @@ fun FinanceScreen() {
     transferFrom?.let { w -> TransferDialog(w, onDismiss = { transferFrom = null }) }
     billDialog?.let { b -> BillDialog(b, onDismiss = { billDialog = null }) }
     paying?.let { due -> PayDialog(due, onDismiss = { paying = null }) }
+    invoiceFor?.let { w -> InvoiceDialog(w, onDismiss = { invoiceFor = null }) }
     confirming?.let { p -> ConfirmPendingDialog(p, onDismiss = { confirming = null }) }
     if (editBudgets) BudgetDialog(onDismiss = { editBudgets = false })
 }
@@ -656,7 +749,8 @@ private fun WalletDialog(wallet: Wallet, onDismiss: () -> Unit, onTransfer: () -
     val isNew = wallet.id == 0L
     var name by remember { mutableStateOf(wallet.name) }
     var kind by remember { mutableStateOf(wallet.kind) }
-    var balanceText by remember { mutableStateOf(if (isNew) "" else "%.2f".format(wallet.balance)) }
+    var balanceText by remember { mutableStateOf(if (isNew) "" else "%.2f".format(if (wallet.isCredit) wallet.creditUsed else wallet.balance)) }
+    var limitText by remember { mutableStateOf(if (wallet.limit > 0) "%.2f".format(wallet.limit) else "") }
     var parentId by remember { mutableStateOf(wallet.parentId) }
     var confirmDelete by remember { mutableStateOf(false) }
     val banks = Game.data.wallets.filter { it.parentId == null && it.kind == WalletKind.BANCO && it.id != wallet.id }
@@ -664,7 +758,7 @@ private fun WalletDialog(wallet: Wallet, onDismiss: () -> Unit, onTransfer: () -
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Sys.PanelDark,
-        title = { Text(if (isNew) "Nova conta ou carteira" else wallet.name, color = Sys.Gold) },
+        title = { Text(if (isNew) (if (kind == WalletKind.CREDITO) "Novo cartão de crédito" else "Nova conta ou carteira") else wallet.name, color = if (kind == WalletKind.CREDITO) Sys.Purple else Sys.Gold) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(
@@ -688,15 +782,29 @@ private fun WalletDialog(wallet: Wallet, onDismiss: () -> Unit, onTransfer: () -
                         banks.forEach { b -> Chip(b.name, parentId == b.id, color = Sys.Gold) { parentId = b.id } }
                     }
                 }
-                OutlinedTextField(
-                    balanceText,
-                    { v -> balanceText = v.filter { it.isDigit() || it == ',' || it == '.' || it == '-' } },
-                    label = { Text(if (isNew) "Saldo atual (R$)" else "Ajustar saldo (R$)") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                SectionHint("Ajustar o saldo não cria lançamento: use para corrigir quando o valor do app não bater com o do banco.")
+                if (kind == WalletKind.CREDITO) {
+                    OutlinedTextField(
+                        limitText, { limitText = moneyFilter(it) }, label = { Text("Limite do cartão (R$)") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        balanceText, { balanceText = moneyFilter(it) }, label = { Text("Quanto já está usado (fatura + parcelas)") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth()
+                    )
+                    val lim = Game.parseMoney(limitText)
+                    val used = Game.parseMoney(balanceText) ?: 0.0
+                    if (lim != null) SectionHint("Disponível: ${Game.money(lim - used)}. O cartão não entra no Gold: é limite, não dinheiro seu.")
+                } else {
+                    OutlinedTextField(
+                        balanceText,
+                        { v -> balanceText = v.filter { it.isDigit() || it == ',' || it == '.' || it == '-' } },
+                        label = { Text(if (isNew) "Saldo atual (R$)" else "Ajustar saldo (R$)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    SectionHint("Ajustar o saldo não cria lançamento: use para corrigir quando o valor do app não bater com o do banco.")
+                }
                 if (!isNew) {
                     Spacer(Modifier.height(6.dp))
                     SysButton("⇄ Transferir / guardar", Modifier.fillMaxWidth(), color = Sys.Blue) { onTransfer() }
@@ -706,13 +814,16 @@ private fun WalletDialog(wallet: Wallet, onDismiss: () -> Unit, onTransfer: () -
             }
         },
         confirmButton = {
-            TextButton(enabled = name.isNotBlank(), onClick = {
+            val credit = kind == WalletKind.CREDITO
+            TextButton(enabled = name.isNotBlank() && (!credit || Game.parseMoney(limitText) != null), onClick = {
                 val raw = balanceText.trim()
                 val negative = raw.startsWith("-")
                 val value = (Game.parseMoney(raw.removePrefix("-")) ?: 0.0) * (if (negative) -1 else 1)
                 Game.saveWallet(
                     wallet.copy(
-                        name = name.trim(), kind = kind, balance = value,
+                        name = name.trim(), kind = kind,
+                        balance = if (credit) -kotlin.math.abs(value) else value,
+                        limit = if (credit) Game.parseMoney(limitText) ?: 0.0 else 0.0,
                         parentId = if (kind == WalletKind.CAIXINHA) parentId else null
                     )
                 )
@@ -733,6 +844,42 @@ private fun WalletDialog(wallet: Wallet, onDismiss: () -> Unit, onTransfer: () -
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancelar", color = Sys.Muted) } }
         )
     }
+}
+
+/** Pagar a fatura = transferir de uma conta para o cartão (libera o limite; não é gasto novo). */
+@Composable
+private fun InvoiceDialog(card: Wallet, onDismiss: () -> Unit) {
+    val accounts = Game.data.wallets.filter { !it.isCredit }
+    var fromId by remember { mutableStateOf(accounts.firstOrNull()?.id) }
+    var amountText by remember { mutableStateOf("%.2f".format(card.creditUsed)) }
+    val amount = Game.parseMoney(amountText)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Sys.PanelDark,
+        title = { Text("Pagar fatura · ${card.name}", color = Sys.Green) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    amountText, { amountText = moneyFilter(it) }, label = { Text("Valor pago (R$)") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth()
+                )
+                if (accounts.isEmpty()) SectionHint("Cadastre a conta de onde sai o pagamento.")
+                else {
+                    Text("Pago com", color = Sys.Muted, fontSize = 12.sp)
+                    FlowChips { accounts.forEach { w -> Chip(w.name, fromId == w.id, color = Sys.Gold) { fromId = w.id } } }
+                }
+                SectionHint("Os gastos do cartão já foram contados quando você registrou cada um. Pagar a fatura só tira o dinheiro da conta e libera o limite.")
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = amount != null && fromId != null, onClick = {
+                val from = fromId
+                if (amount != null && from != null) Game.transfer(from, card.id, amount)
+                onDismiss()
+            }) { Text("Pagar", color = Sys.Green) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar", color = Sys.Muted) } }
+    )
 }
 
 @Composable
@@ -769,6 +916,51 @@ private fun TransferDialog(from: Wallet, onDismiss: () -> Unit) {
     )
 }
 
+/** Escolha de mês: atalhos "Este mês" / "Próximo mês" e setas para qualquer outro. */
+@Composable
+private fun MonthPicker(label: String, value: YearMonth, onChange: (YearMonth) -> Unit) {
+    val now = YearMonth.now()
+    Text(label, color = Sys.Muted, fontSize = 12.sp)
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
+        SmallSquareButton("‹") { onChange(value.minusMonths(1)) }
+        Text(monthTitle(value), color = Sys.Text, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.weight(1f))
+        SmallSquareButton("›") { onChange(value.plusMonths(1)) }
+    }
+    FlowChips {
+        Chip("Este mês", value == now) { onChange(now) }
+        Chip("Próximo mês", value == now.plusMonths(1)) { onChange(now.plusMonths(1)) }
+    }
+}
+
+/** Resumo do que foi escolhido: 1ª e última parcela, total e qual parcela cai neste mês. */
+@Composable
+private fun BillSummary(kind: BillKind, start: YearMonth, dueDay: Int, installments: Int, amount: Double?) {
+    fun day(ym: YearMonth) = "%02d/%02d/%d".format(minOf(dueDay, ym.lengthOfMonth()), ym.monthValue, ym.year)
+    val now = YearMonth.now()
+    val index = java.time.temporal.ChronoUnit.MONTHS.between(start, now).toInt() + 1
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 6.dp).clip(RoundedCornerShape(6.dp)).background(Sys.Bg)
+            .border(1.dp, Sys.BlueDim, RoundedCornerShape(6.dp)).padding(10.dp)
+    ) {
+        when (kind) {
+            BillKind.PARCELADA -> {
+                Text("1ª parcela: ${day(start)} · última: ${day(start.plusMonths((installments - 1).toLong()))}", color = Sys.Text, fontSize = 13.sp)
+                if (amount != null) Text("${installments}x de ${Game.money(amount)} = ${Game.money(amount * installments)}", color = Sys.Muted, fontSize = 12.sp)
+                Text(
+                    when {
+                        index < 1 -> "Começa daqui a ${1 - index} mês(es): nada a pagar em ${monthTitle(now)}."
+                        index > installments -> "Todas as parcelas já venceram."
+                        else -> "Este mês: parcela $index de $installments."
+                    },
+                    color = Sys.Purple, fontSize = 12.sp
+                )
+            }
+            BillKind.UNICA -> Text("Vence em ${day(start)}.", color = Sys.Text, fontSize = 13.sp)
+            else -> Text("Primeiro vencimento: ${day(start)}, depois todo mês.", color = Sys.Text, fontSize = 13.sp)
+        }
+    }
+}
+
 @Composable
 private fun BillDialog(bill: Bill, onDismiss: () -> Unit) {
     val isNew = bill.id == 0L
@@ -777,11 +969,8 @@ private fun BillDialog(bill: Bill, onDismiss: () -> Unit) {
     var kind by remember { mutableStateOf(bill.kind) }
     var dueDay by remember { mutableStateOf(bill.dueDay) }
     var installments by remember { mutableStateOf(bill.installments.coerceAtLeast(2)) }
-    // Para parcelamentos já em andamento: qual parcela é a deste mês?
-    val currentIndex = runCatching {
-        java.time.temporal.ChronoUnit.MONTHS.between(YearMonth.parse(bill.startMonth), YearMonth.now()).toInt() + 1
-    }.getOrDefault(1).coerceAtLeast(1)
-    var thisMonthIndex by remember { mutableStateOf(currentIndex.coerceAtMost(installments)) }
+    // Mês da 1ª parcela (ou de início): pode ser este mês, um mês que já passou ou um mês que ainda vem.
+    var start by remember { mutableStateOf(runCatching { YearMonth.parse(bill.startMonth) }.getOrDefault(YearMonth.now())) }
     var category by remember { mutableStateOf(bill.category) }
     var walletId by remember { mutableStateOf(bill.walletId) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -805,17 +994,17 @@ private fun BillDialog(bill: Bill, onDismiss: () -> Unit) {
                 )
                 Spacer(Modifier.height(8.dp))
                 FlowChips { BillKind.entries.forEach { k -> Chip(k.label, kind == k) { kind = k } } }
-                Stepper("Vence todo dia", dueDay, "", min = 1, max = 31) { dueDay = it }
                 if (kind == BillKind.PARCELADA) {
                     Spacer(Modifier.height(6.dp))
-                    Stepper("Total de parcelas", installments, "x", min = 2, max = 72) {
-                        installments = it
-                        if (thisMonthIndex > it) thisMonthIndex = it
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Stepper("Parcela deste mês", thisMonthIndex, "", min = 1, max = installments) { thisMonthIndex = it }
-                    Text("Este mês: parcela $thisMonthIndex de $installments", color = Sys.Purple, fontSize = 12.sp)
+                    Stepper("Total de parcelas", installments, "x", min = 2, max = 72) { installments = it }
                 }
+                Spacer(Modifier.height(6.dp))
+                MonthPicker(
+                    when (kind) { BillKind.PARCELADA -> "Mês da 1ª parcela"; BillKind.UNICA -> "Mês do pagamento"; else -> "Começa em" },
+                    start
+                ) { start = it }
+                Stepper("Vence todo dia", dueDay, "", min = 1, max = 31) { dueDay = it }
+                BillSummary(kind, start, dueDay, installments, amount)
                 Spacer(Modifier.height(8.dp))
                 Text("Categoria", color = Sys.Muted, fontSize = 12.sp)
                 FlowChips { ExpenseCategory.entries.forEach { c -> Chip(c.label, category == c) { category = c } } }
@@ -834,10 +1023,6 @@ private fun BillDialog(bill: Bill, onDismiss: () -> Unit) {
         },
         confirmButton = {
             TextButton(enabled = name.isNotBlank() && amount != null, onClick = {
-                val start = when (kind) {
-                    BillKind.PARCELADA -> YearMonth.now().minusMonths((thisMonthIndex - 1).toLong())
-                    else -> if (isNew) YearMonth.now() else runCatching { YearMonth.parse(bill.startMonth) }.getOrDefault(YearMonth.now())
-                }
                 Game.saveBill(
                     bill.copy(
                         name = name.trim(), amount = amount ?: 0.0, kind = kind, dueDay = dueDay,

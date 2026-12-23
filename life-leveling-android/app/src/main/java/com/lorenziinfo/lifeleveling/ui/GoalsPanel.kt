@@ -273,7 +273,7 @@ private fun GoalDialog(goal: Goal?, preset: GoalLink?, onDismiss: () -> Unit) {
                     when (link) {
                         GoalLink.CONTA -> if (d.wallets.isEmpty()) SectionHint("Crie uma conta ou caixinha em Finanças primeiro.") else {
                             Text("Qual conta ou caixinha?", color = Sys.Muted, fontSize = 12.sp)
-                            FlowChips { d.wallets.forEach { w -> Chip(w.name, linkId == w.id, color = Sys.Gold) { linkId = w.id } } }
+                            FlowChips { d.wallets.filter { it.kind != com.lorenziinfo.lifeleveling.data.WalletKind.CREDITO }.forEach { w -> Chip(w.name, linkId == w.id, color = Sys.Gold) { linkId = w.id } } }
                         }
                         GoalLink.QUEST -> if (d.quests.isEmpty()) SectionHint("Crie a quest primeiro.") else {
                             Text("Qual quest?", color = Sys.Muted, fontSize = 12.sp)
@@ -295,7 +295,7 @@ private fun GoalDialog(goal: Goal?, preset: GoalLink?, onDismiss: () -> Unit) {
                     "Você está com ${kgText(weight)}: a meta é chegar a ${kgText(if (link == GoalLink.PESO_PERDER) weight - targetV else weight + targetV)}. " +
                         "Confira com um profissional de saúde se a meta é segura para você."
                 )
-                if (goal == null && link == GoalLink.SALDO) SectionHint("Conta o saldo de todas as contas e caixinhas em Finanças. Hoje: ${Game.maskMoney(Game.money(d.wallets.sumOf { it.balance }))}.")
+                if (goal == null && link == GoalLink.SALDO) SectionHint("Conta o saldo de todas as contas e caixinhas em Finanças. Hoje: ${Game.maskMoney(Game.money(d.wallets.filter { it.kind != com.lorenziinfo.lifeleveling.data.WalletKind.CREDITO }.sumOf { it.balance }))}. Cartão de crédito não conta.")
                 if (goal == null && (link == GoalLink.TREINOS || link == GoalLink.ESTUDO || link == GoalLink.MISSAO || link == GoalLink.QUEST)) SectionHint("Começa a contar de hoje.")
                 Spacer(Modifier.height(6.dp))
                 OutlinedTextField(

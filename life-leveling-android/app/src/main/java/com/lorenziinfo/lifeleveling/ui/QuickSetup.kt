@@ -93,9 +93,9 @@ private fun quickItems(s: QuickSection): List<QuickItem> {
             listOf(
                 Triple("Conta do banco", WalletKind.BANCO, true), Triple("Caixinha / poupança", WalletKind.CAIXINHA, false),
                 Triple("Vale-alimentação", WalletKind.VOUCHER, false), Triple("Vale-refeição", WalletKind.VOUCHER, false),
-                Triple("Dinheiro na carteira", WalletKind.DINHEIRO, true)
+                Triple("Dinheiro na carteira", WalletKind.DINHEIRO, true), Triple("Cartão de crédito", WalletKind.CREDITO, false)
             ).filter { it.first.lowercase() !in have }.map { (n, k, c) ->
-                QuickItem("Contas (saldo começa em zero; ajuste depois)", n, k.label, c) { Game.saveWallet(Wallet(0, n, k)) }
+                QuickItem("Contas (saldo e limite começam em zero; ajuste depois)", n, k.label, c) { Game.saveWallet(Wallet(0, n, k)) }
             } + listOf(
                 quest("Hábitos de dinheiro", "Anotar os gastos do dia", Stat.DISCIPLINA, Difficulty.E, true, checked = true),
                 quest("Hábitos de dinheiro", "Revisar o orçamento da semana", Stat.INTELIGENCIA, Difficulty.D, false, "SEMANAL"),

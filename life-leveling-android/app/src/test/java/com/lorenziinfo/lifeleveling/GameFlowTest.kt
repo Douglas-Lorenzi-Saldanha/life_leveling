@@ -90,6 +90,9 @@ import com.lorenziinfo.lifeleveling.data.dueFor
 import com.lorenziinfo.lifeleveling.data.editTransaction
 import com.lorenziinfo.lifeleveling.data.expiringItems
 import com.lorenziinfo.lifeleveling.data.gold
+import com.lorenziinfo.lifeleveling.data.creditSummary
+import com.lorenziinfo.lifeleveling.data.saveBill
+import com.lorenziinfo.lifeleveling.data.duesForMonth
 import com.lorenziinfo.lifeleveling.data.logWeight
 import com.lorenziinfo.lifeleveling.data.monthSpending
 import com.lorenziinfo.lifeleveling.data.payBill
@@ -1221,6 +1224,55 @@ class GameFlowTest {
         assertEquals(listOf("QUESTS", "FINANCAS"), Game.navBar())
         Game.togglePin("XYZ")
         assertEquals(listOf("QUESTS", "FINANCAS"), Game.navBar())
+    }
+
+    // ------------------------------------------------ crédito e parcelas que começam depois
+
+    private fun cartoes() = listOf(
+        com.lorenziinfo.lifeleveling.data.Wallet(1, "Nubank", com.lorenziinfo.lifeleveling.data.WalletKind.BANCO, 1000.0),
+        com.lorenziinfo.lifeleveling.data.Wallet(2, "Cartão", com.lorenziinfo.lifeleveling.data.WalletKind.CREDITO, 0.0, limit = 2000.0)
+    )
+
+    @Test
+    fun gastoNoCartaoUsaLimiteENaoMexeNoGold() {
+        start(base().copy(wallets = cartoes()))
+        assertEquals(1000.0, Game.gold(), 0.001)
+        Game.addExpense(300.0, com.lorenziinfo.lifeleveling.data.ExpenseCategory.MERCADO, "mercado", true, 2)
+        assertEquals(1000.0, Game.gold(), 0.001)
+        val s = Game.creditSummary()
+        assertEquals(300.0, s.used, 0.001)
+        assertEquals(1700.0, s.available, 0.001)
+    }
+
+    @Test
+    fun pagarFaturaTiraDaContaELiberaLimite() {
+        start(base().copy(wallets = cartoes()))
+        Game.addExpense(300.0, com.lorenziinfo.lifeleveling.data.ExpenseCategory.MERCADO, "", true, 2)
+        Game.transfer(1, 2, 300.0)
+        assertEquals(700.0, Game.gold(), 0.001)
+        assertEquals(0.0, Game.creditSummary().used, 0.001)
+    }
+
+    @Test
+    fun metaDeDinheiroIgnoraCartao() {
+        start(semConquistas(base().copy(wallets = cartoes())))
+        Game.addGoal("Juntar", Stat.DISCIPLINA, 5000.0, "", null, com.lorenziinfo.lifeleveling.data.GoalLink.SALDO)
+        Game.addExpense(500.0, com.lorenziinfo.lifeleveling.data.ExpenseCategory.MERCADO, "", true, 2)
+        assertEquals(1000.0, d.goals[0].current, 0.001)
+    }
+
+    @Test
+    fun parceladoQueComecaMesQueVemNaoApareceAgora() {
+        start(base())
+        val cur = java.time.YearMonth.now()
+        val next = cur.plusMonths(1)
+        Game.saveBill(com.lorenziinfo.lifeleveling.data.Bill(0, "Celular", 100.0, com.lorenziinfo.lifeleveling.data.BillKind.PARCELADA, 10, next.toString(), installments = 6))
+        assertTrue(Game.duesForMonth(cur).isEmpty())
+        val due = Game.duesForMonth(next).first()
+        assertEquals(1, due.index)
+        assertEquals(6, due.total)
+        assertEquals(6, Game.duesForMonth(next.plusMonths(5)).first().index)
+        assertTrue(Game.duesForMonth(next.plusMonths(6)).isEmpty())
     }
 }
 

@@ -70,7 +70,7 @@ val Stat.icon: String
 
 val WalletKind.icon: String
     get() = when (this) {
-        WalletKind.BANCO -> "banco"; WalletKind.CAIXINHA -> "caixinha"; WalletKind.VOUCHER -> "voucher"; WalletKind.DINHEIRO -> "dinheiro"
+        WalletKind.BANCO -> "banco"; WalletKind.CAIXINHA -> "caixinha"; WalletKind.VOUCHER -> "voucher"; WalletKind.DINHEIRO -> "dinheiro"; WalletKind.CREDITO -> "credito"
     }
 
 val TrainPlace.icon: String

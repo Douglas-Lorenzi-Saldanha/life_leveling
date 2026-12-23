@@ -527,7 +527,8 @@ enum class WalletKind(val label: String, val glyph: String) {
     BANCO("Conta bancária", "🏦"),
     CAIXINHA("Caixinha / investimento", "📦"),
     VOUCHER("Vale (Flash, VR...)", "💳"),
-    DINHEIRO("Dinheiro vivo", "💵")
+    DINHEIRO("Dinheiro vivo", "💵"),
+    CREDITO("Cartão de crédito", "💳")
 }
 
 @Serializable
@@ -537,7 +538,12 @@ data class Wallet(
     val kind: WalletKind,
     val balance: Double = 0.0,
     /** Caixinhas ficam dentro de uma conta bancária. */
-    val parentId: Long? = null
+    val parentId: Long? = null,
+    /**
+     * Limite do cartão de crédito. No cartão, o saldo fica negativo com o que já foi usado
+     * (gastar tira do saldo; pagar a fatura é transferir para ele). Cartão não entra no Gold.
+     */
+    val limit: Double = 0.0
 )
 
 @Serializable

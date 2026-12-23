@@ -794,7 +794,7 @@ object Game {
         val since = g.since.ifBlank { "0000-00-00" }
         val kg = lastWeight(d)
         return when (GoalLink.of(g.link)) {
-            GoalLink.SALDO -> r2(d.wallets.sumOf { it.balance })
+            GoalLink.SALDO -> r2(d.wallets.filter { it.kind != WalletKind.CREDITO }.sumOf { it.balance })
             GoalLink.CONTA -> d.wallets.find { it.id == g.linkId }?.let { w -> r2(w.balance + d.wallets.filter { it.parentId == w.id }.sumOf { it.balance }) }
             GoalLink.PESO_PERDER -> if (kg == null || g.base <= 0) null else maxOf(0.0, r1(g.base - kg))
             GoalLink.PESO_GANHAR -> if (kg == null || g.base <= 0) null else maxOf(0.0, r1(kg - g.base))

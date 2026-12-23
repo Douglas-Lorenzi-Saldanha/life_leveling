@@ -50,16 +50,39 @@ fun Game.parseMoney(text: String): Double? {
     return normalized.toDoubleOrNull()?.takeIf { it > 0 }
 }
 
-/** Gold: soma de todas as contas, caixinhas e carteiras. */
-fun Game.gold(): Double = data.wallets.sumOf { it.balance }
+/** Gold: soma de todas as contas, caixinhas, vales e dinheiro vivo. Cartão de crédito fica de fora. */
+fun Game.gold(): Double = data.wallets.filter { it.kind != WalletKind.CREDITO }.sumOf { it.balance }
+
+val Wallet.isCredit: Boolean get() = kind == WalletKind.CREDITO
+/** Quanto do limite já foi usado (o saldo do cartão fica negativo com o que você deve). */
+val Wallet.creditUsed: Double get() = maxOf(0.0, -balance)
+val Wallet.creditAvailable: Double get() = limit - creditUsed
+
+data class CreditSummary(val cards: List<Wallet>, val limit: Double, val used: Double) {
+    val available: Double get() = limit - used
+}
+
+/** Somatório de todos os cartões: limite, usado e disponível. Mesma regra da versão web. */
+fun Game.creditSummary(d: GameData = data): CreditSummary {
+    val cards = d.wallets.filter { it.isCredit }
+    return CreditSummary(cards, cards.sumOf { it.limit }, cards.sumOf { it.creditUsed })
+}
 
 fun Game.walletTotal(w: Wallet): Double = w.balance + data.wallets.filter { it.parentId == w.id }.sumOf { it.balance }
 
 fun Game.walletName(id: Long?): String = data.wallets.find { it.id == id }?.name ?: ""
 
-internal fun Game.applyToWallet(d: GameData, walletId: Long?, delta: Double): GameData =
-    if (walletId == null) d
-    else d.copy(wallets = d.wallets.map { if (it.id == walletId) it.copy(balance = it.balance + delta) else it })
+internal fun Game.applyToWallet(d: GameData, walletId: Long?, delta: Double): GameData {
+    if (walletId == null) return d
+    val w = d.wallets.find { it.id == walletId }
+    if (w != null && w.isCredit && delta < 0 && w.limit > 0) {
+        val before = w.creditUsed
+        val after = w.copy(balance = w.balance + delta).creditUsed
+        if (before <= w.limit && after > w.limit) notify("⚠ ${w.name}: passou do limite! Usado ${money(after)} de ${money(w.limit)}.")
+        else if (before < w.limit * 0.8 && after >= w.limit * 0.8) notify("⚠ ${w.name}: já usou 80% do limite (${money(after)} de ${money(w.limit)}).")
+    }
+    return d.copy(wallets = d.wallets.map { if (it.id == walletId) it.copy(balance = it.balance + delta) else it })
+}
 
 fun Game.saveWallet(w: Wallet) = update { d ->
     if (w.name.isBlank()) return@update d
@@ -78,7 +101,8 @@ fun Game.transfer(fromId: Long, toId: Long, amount: Double) = act("transferênci
     var d = applyToWallet(applyToWallet(d0, fromId, -amount), toId, amount)
     d = d.copy(transactions = listOf(t) + d.transactions)
     val to = d.wallets.find { it.id == toId }
-    if (to?.kind == WalletKind.CAIXINHA) gainXp(d, 15, Stat.DISCIPLINA, "Dinheiro guardado em ${to.name}: ${money(amount)}")
+    if (to?.kind == WalletKind.CREDITO) addLog(d, "Fatura paga: ${to.name} ${money(amount)}")
+    else if (to?.kind == WalletKind.CAIXINHA) gainXp(d, 15, Stat.DISCIPLINA, "Dinheiro guardado em ${to.name}: ${money(amount)}")
     else addLog(d, "Transferência de ${money(amount)}")
 }
 

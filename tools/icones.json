@@ -84,5 +84,7 @@
   "alvo": "flag",
   "ligado": "link",
   "fixar": "keep",
-  "barra": "bottom_navigation"
+  "barra": "bottom_navigation",
+  "credito": "credit_card",
+  "calendario_mes": "calendar_month"
 }
