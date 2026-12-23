@@ -786,3 +786,10 @@ describe('crédito e parcelas que começam depois', () => {
     expect(n.wallets[1].kind).toBe('BANCO')
   })
 })
+
+describe('feitas vão para baixo', () => {
+  it('doneLast mantém a ordem e joga os feitos para o fim', async () => {
+    const { doneLast } = await import('../src/ui/components')
+    expect(doneLast([1, 2, 3, 4, 5], x => x % 2 === 1)).toEqual([2, 4, 1, 3, 5])
+  })
+})

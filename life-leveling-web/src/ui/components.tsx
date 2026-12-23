@@ -295,3 +295,8 @@ const REWARD_EMOJI: Record<string, string> = {
 }
 export const REWARD_ICONS = ['presente', 'tv', 'jogo', 'filme', 'doce', 'lanche', 'pizza', 'cafe', 'cerveja', 'descanso', 'sono', 'musica', 'fone', 'compras', 'festa', 'viagem', 'parque', 'livro']
 export const rewardIcon = (glyph: string) => (SYS_ICONS[glyph] ? glyph : REWARD_EMOJI[glyph.replace('\uFE0F', '')] ?? 'presente')
+
+/** Itens já feitos vão para o fim da lista (sem mudar a ordem dentro de cada grupo): o que falta fica em cima. */
+export function doneLast<T>(list: T[], isDone: (x: T) => boolean): T[] {
+  return [...list.filter(x => !isDone(x)), ...list.filter(isDone)]
+}

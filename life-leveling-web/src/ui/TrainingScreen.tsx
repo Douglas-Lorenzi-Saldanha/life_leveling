@@ -8,7 +8,7 @@ import { BodyMap, MusclePicker } from './BodyMap'
 import { addDays, daysBetween, todayIso } from '../game/dates'
 import { EXERCISE_SUGGESTIONS } from '../game/defaults'
 import { dayLabel, parseIso } from '../game/dates'
-import { Btn, Chip, Chips, Confirm, Dialog, Field, Hint, LineChart, Panel, Stepper, TaskRow, SysIcon, useGame } from './components'
+import { Btn, Chip, Chips, Confirm, Dialog, Field, Hint, LineChart, Panel, Stepper, TaskRow, SysIcon, useGame, doneLast } from './components'
 import { play, vibrate } from './sfx'
 
 export function TrainingScreen() {
@@ -106,7 +106,7 @@ function LogPlanDialog(p: { plan: WorkoutPlan; onClose: () => void }) {
         const hurt = [...new Map(p.plan.exercises.flatMap(e => H.injuriesFor(e)).map(i => [i.id, i])).values()]
         return hurt.length > 0 && <div class="red small" style={{ marginBottom: '8px' }}>⚠ Este treino usa regiões com lesão: {hurt.map(H.injuryLabel).join(', ')}. Reduza carga ou amplitude, ou pule o exercício. Se doer, pare.</div>
       })()}
-      {p.plan.exercises.map(e => (
+      {doneLast(p.plan.exercises, e => done.includes(e.name)).map(e => (
         <TaskRow title={e.name} subtitle={`${e.sets} x ${e.reps}${e.weightKg ? ` · ${G.fmtKg(e.weightKg)}` : ''}`} done={done.includes(e.name)}
           onCheck={() => { setDone([...done, e.name]); setRestEnd(Date.now() + rest * 1000) }} />
       ))}

@@ -3,7 +3,7 @@ import * as G from '../game/game'
 import type { CleanTask, Stat } from '../game/models'
 import { ROOMS } from '../game/defaults'
 import { CLEAN_TEMPLATES } from '../game/templates'
-import { Bar, Btn, Chip, Chips, Confirm, Dialog, Field, Hint, Panel, Stepper, SwitchRow, TaskRow, useGame } from './components'
+import { Bar, Btn, Chip, Chips, Confirm, Dialog, Field, Hint, Panel, Stepper, SwitchRow, TaskRow, useGame, doneLast } from './components'
 
 export function CleaningScreen(p: { openTimer: () => void }) {
   const d = useGame()
@@ -41,7 +41,7 @@ export function CleaningScreen(p: { openTimer: () => void }) {
       </div>
 
       {rooms.map(room => {
-        const tasks = d.cleanTasks.filter(t => t.room === room).sort((a, b) => (G.dueIn(a) ?? -999) - (G.dueIn(b) ?? -999))
+        const tasks = doneLast(d.cleanTasks.filter(t => t.room === room).sort((a, b) => (G.dueIn(a) ?? -999) - (G.dueIn(b) ?? -999)), t => t.lastDone === G.today())
         const overdue = tasks.filter(G.isOverdue).length
         return (
           <Panel title={room.toUpperCase()} right={overdue ? <span class="orange">{overdue} pendente(s)</span> : <span class="green">em dia</span>}>
@@ -94,8 +94,7 @@ function QuickDialog(p: { onClose: () => void; openTimer: () => void }) {
       {picked.length === 0 ? <p>Tudo em dia! Nenhuma tarefa atrasada.</p> : (
         <>
           <p class="small">Missão relâmpago (~{picked.reduce((a, t) => a + G.estimateMinutes(t), 0)} min):</p>
-          {picked.map(t => {
-            const cur = d.cleanTasks.find(x => x.id === t.id) ?? t
+          {doneLast(picked.map(t => d.cleanTasks.find(x => x.id === t.id) ?? t), t => t.lastDone === G.today()).map(cur => {
             return <TaskRow title={`${cur.room}: ${cur.title}`} subtitle={`~${G.estimateMinutes(cur)} min`} done={cur.lastDone === G.today()} badge={`+${G.cleanXp(cur)} XP`} onCheck={() => G.completeClean(cur.id)} />
           })}
           <Hint>Começar é o mais difícil. São só 15 minutos.</Hint>

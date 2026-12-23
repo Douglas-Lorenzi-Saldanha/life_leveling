@@ -5,6 +5,7 @@ import { DIFFICULTIES, DIFF_XP, STATS, STAT_INFO } from '../game/models'
 import { GOAL_TEMPLATES, QUEST_TEMPLATES } from '../game/templates'
 import { daysBetween, shortDateBr, todayIso } from '../game/dates'
 import { GoalsPanel } from './Goals'
+import { doneLast } from './components'
 import { Bar, Btn, Chip, Chips, Confirm, DateField, Dialog, Field, Hint, Panel, Stepper, SwitchRow, TaskRow, SysIcon, useGame } from './components'
 
 export function QuestsScreen(p: { open?: (section: string) => void } = {}) {
@@ -20,7 +21,7 @@ export function QuestsScreen(p: { open?: (section: string) => void } = {}) {
   // diárias de outros dias da semana (ex.: lixo só terça e sexta)
   const otherDays = d.quests.filter(q => q.daily && !G.activeOn(q))
   const others = d.quests.filter(q => !q.daily && !q.penalty)
-  const pending = others.filter(q => !G.isDone(q) && !G.isScheduled(q)).sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999'))
+  const pending = doneLast(others.filter(q => !G.isDone(q) && !G.isScheduled(q)).sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999')), q => q.countDate === G.today() && q.doneCount > 0)
   const scheduled = others.filter(q => G.isScheduled(q)).sort((a, b) => a.dueDate!.localeCompare(b.dueDate!))
   const finished = d.quests.filter(q => !q.daily && G.isDone(q))
 
@@ -34,7 +35,7 @@ export function QuestsScreen(p: { open?: (section: string) => void } = {}) {
       )}
 
       <Panel title="MISSÃO DIÁRIA" right={<><SysIcon name="fogo" size={15} glow="var(--orange)" /> {d.player.streak}</>}>
-        {daily.map(q => <QuestRow q={q} short onMore={() => setOptions(q)} onUncheck={() => setUncheck(q)} />)}
+        {doneLast(daily, G.isDone).map(q => <QuestRow q={q} short onMore={() => setOptions(q)} onUncheck={() => setUncheck(q)} />)}
         {daily.length === 0 && <Hint>Nenhuma quest diária hoje. Crie uma marcando "Repetir todo dia".</Hint>}
         {otherDays.length > 0 && <>
           <div class="muted small" style={{ marginTop: '8px' }}>Em outros dias da semana:</div>
