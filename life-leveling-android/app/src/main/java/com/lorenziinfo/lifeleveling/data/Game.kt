@@ -185,6 +185,12 @@ object Game {
     fun xpToNext(level: Int): Int = 150 + (level - 1) * 60
 
     /**
+     * XP para um atributo subir do valor [value] para o próximo. Escalona como o nível, mas 4x mais devagar:
+     * 100 no começo, +15 a cada ponto (valor 10: 235; valor 30: 535). Mesma regra da versão web.
+     */
+    fun statXpToNext(value: Int): Int = 100 + (value.coerceAtLeast(1) - 1) * 15
+
+    /**
      * Cansaço do dia: XP cheio até 400 no dia; de 400 a 700, metade; acima de 700, um quarto.
      * Evita subir vários níveis marcando tudo de uma vez. Missão diária e conquistas não cansam.
      * (Mesma conta na versão web.)
@@ -287,8 +293,8 @@ object Game {
                 var sx = (statXp[stat] ?: 0) + amount * w / totalWeight
                 var sv = stats[stat] ?: 1
                 var ups = 0
-                while (sx >= 100) {
-                    sx -= 100
+                while (sx >= statXpToNext(sv)) {
+                    sx -= statXpToNext(sv)
                     sv++
                     ups++
                 }
@@ -428,7 +434,7 @@ object Game {
             var sx = (statXp[stat] ?: 0) - (days * DECAY_PER_DAY).toInt()
             var sv = stats[stat] ?: 1
             var lost = 0
-            while (sx < 0 && sv > 1) { sx += 100; sv--; lost++ }
+            while (sx < 0 && sv > 1) { sv--; sx += statXpToNext(sv); lost++ }
             if (sx < 0) sx = 0
             statXp = statXp + (stat to sx)
             stats = stats + (stat to sv)
@@ -728,7 +734,7 @@ object Game {
         if (stat != null) {
             var sx = (statXp[stat] ?: 0) - amount
             var sv = stats[stat] ?: 1
-            while (sx < 0 && sv > 1) { sv--; sx += 100 }
+            while (sx < 0 && sv > 1) { sv--; sx += statXpToNext(sv) }
             statXp = statXp + (stat to sx.coerceAtLeast(0))
             stats = stats + (stat to sv)
         }
@@ -1213,7 +1219,7 @@ object Game {
                 }
                 var disXp = (p.statXp[Stat.DISCIPLINA] ?: 0) - 50
                 var disLv = p.stats[Stat.DISCIPLINA] ?: 1
-                while (disXp < 0 && disLv > 1) { disXp += 100; disLv-- }
+                while (disXp < 0 && disLv > 1) { disLv--; disXp += statXpToNext(disLv) }
                 p = p.copy(
                     level = level, xp = xp, totalXp = total,
                     statXp = p.statXp + (Stat.DISCIPLINA to disXp.coerceAtLeast(0)),

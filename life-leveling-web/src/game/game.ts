@@ -160,6 +160,12 @@ export function fatigueXp(raw: number, earnedToday: number, reason: string, mult
 }
 
 export const xpToNext = (level: number) => 150 + (level - 1) * 60
+
+/**
+ * XP para um atributo subir do valor [value] para o próximo. Escalona como o nível, mas 4x mais devagar:
+ * 100 no começo, +15 a cada ponto (valor 10: 235; valor 30: 535). Mesma regra do Android.
+ */
+export const statXpToNext = (value: number) => 100 + (Math.max(1, value) - 1) * 15
 export const crystalsFor = (xp: number) => Math.max(1, Math.floor(xp / 5))
 export const prestigeMultiplier = (p: Player = S.data.player) => 1 + 0.1 * p.prestige
 export const canPrestige = () => S.data.player.level >= MAX_LEVEL
@@ -229,7 +235,7 @@ export function gainXpSplit(d: GameData, base: number, split: StatMap, reason: s
       let sx = (statXp[stat] ?? 0) + Math.floor(amount * w / totalWeight)
       let sv = stats[stat] ?? 1
       let ups = 0
-      while (sx >= 100) { sx -= 100; sv++; ups++ }
+      while (sx >= statXpToNext(sv)) { sx -= statXpToNext(sv); sv++; ups++ }
       statXp[stat] = sx
       stats[stat] = sv
       if (ups > 0) notify(`${STAT_INFO[stat].label} aumentou! +${ups}`)
@@ -353,7 +359,7 @@ export function applyStatDecay(d0: GameData, now: string): GameData {
     let sx = (statXp[stat] ?? 0) - days * DECAY_PER_DAY
     let sv = stats[stat] ?? 1
     let lost = 0
-    while (sx < 0 && sv > 1) { sx += 100; sv--; lost++ }
+    while (sx < 0 && sv > 1) { sv--; sx += statXpToNext(sv); lost++ }
     if (sx < 0) sx = 0
     statXp[stat] = sx
     stats[stat] = sv
@@ -655,7 +661,7 @@ export function removeXp(d: GameData, amount: number, stat: Stat | null): GameDa
   if (stat) {
     let sx = (statXp[stat] ?? 0) - amount
     let sv = stats[stat] ?? 1
-    while (sx < 0 && sv > 1) { sv--; sx += 100 }
+    while (sx < 0 && sv > 1) { sv--; sx += statXpToNext(sv) }
     statXp[stat] = Math.max(0, sx)
     stats[stat] = sv
   }
@@ -1049,7 +1055,7 @@ export function migrate(d0: GameData): GameData {
       while (level < MAX_LEVEL && xp >= xpToNext(level)) { xp -= xpToNext(level); level++ }
       let disXp = (p.statXp.DISCIPLINA ?? 0) - 50
       let disLv = p.stats.DISCIPLINA ?? 1
-      while (disXp < 0 && disLv > 1) { disXp += 100; disLv-- }
+      while (disXp < 0 && disLv > 1) { disLv--; disXp += statXpToNext(disLv) }
       p = { ...p, level, xp, totalXp: total, statXp: { ...p.statXp, DISCIPLINA: Math.max(0, disXp) }, stats: { ...p.stats, DISCIPLINA: disLv } }
       let left = giftXp
       const byDate: Record<string, number> = {}

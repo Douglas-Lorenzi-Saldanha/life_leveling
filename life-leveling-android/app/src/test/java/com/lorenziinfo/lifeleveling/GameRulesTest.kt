@@ -51,10 +51,22 @@ class GameRulesTest {
     }
 
     @Test
-    fun atributoSobeACada100Xp() {
+    fun atributoEscalonaOCusto() {
+        // 1→2 custa 100, 2→3 custa 115: 250 XP = valor 3 com 35 sobrando
         val r = Game.gainXp(GameData(), 250, Stat.INTELIGENCIA, "teste")
         assertEquals(3, r.player.stats[Stat.INTELIGENCIA])
-        assertEquals(50, r.player.statXp[Stat.INTELIGENCIA])
+        assertEquals(35, r.player.statXp[Stat.INTELIGENCIA])
+        assertEquals(100, Game.statXpToNext(1))
+        assertEquals(235, Game.statXpToNext(10))
+        assertEquals(535, Game.statXpToNext(30))
+    }
+
+    @Test
+    fun desmarcarDesceOAtributoComOCustoCerto() {
+        val subiu = Game.gainXp(GameData(), 250, Stat.INTELIGENCIA, "teste")
+        val voltou = Game.removeXp(subiu, 250, Stat.INTELIGENCIA)
+        assertEquals(1, voltou.player.stats[Stat.INTELIGENCIA])
+        assertEquals(0, voltou.player.statXp[Stat.INTELIGENCIA])
     }
 
     @Test

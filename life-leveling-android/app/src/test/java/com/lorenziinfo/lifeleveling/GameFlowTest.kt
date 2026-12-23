@@ -663,13 +663,13 @@ class GameFlowTest {
             statLastXp = Stat.entries.associateWith { "2026-12-20" } + (Stat.FORCA to "2026-12-01") // 19 dias sem treinar
         )
         val r = Game.rolloverDay(estado, hojeFixo)
-        // tolerância até 08/12; de 08/12 a 20/12 = 12 dias x 5 XP = 60 XP perdidos: 10 - 60 → perde 1 ponto, fica 50
+        // tolerância até 08/12; de 08/12 a 20/12 = 12 dias x 5 XP = 60 XP perdidos: 10 - 60 → perde 1 ponto; de 2 para 3 custa 115, fica 65
         assertEquals(2, r.player.stats[Stat.FORCA])
-        assertEquals(50, r.player.statXp[Stat.FORCA])
+        assertEquals(65, r.player.statXp[Stat.FORCA])
         assertEquals(3, r.player.stats[Stat.INTELIGENCIA]) // os outros não mudam
         // no dia seguinte só cobra 1 dia (não repete o que já cobrou)
         val r2 = Game.rolloverDay(r, hojeFixo.plusDays(1))
-        assertEquals(45, r2.player.statXp[Stat.FORCA])
+        assertEquals(60, r2.player.statXp[Stat.FORCA])
     }
 
     @Test

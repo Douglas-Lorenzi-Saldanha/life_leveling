@@ -341,9 +341,9 @@ describe('enfraquecimento, água, IMC e músculos', () => {
     const e = base({ player: { ...base().player, stats: stats(3), statXp: stats(10) }, lastDayChecked: '2026-12-19', statLastXp: { ...all('2026-12-20'), FORCA: '2026-12-01' } })
     const r = G.rolloverDay(e, '2026-12-20')
     expect(r.player.stats.FORCA).toBe(2)
-    expect(r.player.statXp.FORCA).toBe(50)
+    expect(r.player.statXp.FORCA).toBe(65)
     expect(r.player.stats.INTELIGENCIA).toBe(3)
-    expect(G.rolloverDay(r, '2026-12-21').player.statXp.FORCA).toBe(45)
+    expect(G.rolloverDay(r, '2026-12-21').player.statXp.FORCA).toBe(60)
   })
   it('nunca abaixo de 1; desligado não enfraquece; dados antigos começam hoje', () => {
     const r = G.rolloverDay(base({ player: { ...base().player, stats: stats(1), statXp: stats(0) }, lastDayChecked: '2026-12-19', statLastXp: all('2025-01-01') }), '2026-12-20')
@@ -791,5 +791,22 @@ describe('feitas vão para baixo', () => {
   it('doneLast mantém a ordem e joga os feitos para o fim', async () => {
     const { doneLast } = await import('../src/ui/components')
     expect(doneLast([1, 2, 3, 4, 5], x => x % 2 === 1)).toEqual([2, 4, 1, 3, 5])
+  })
+})
+
+describe('XP de atributo escalona', () => {
+  it('custo cresce 15 por ponto', () => {
+    expect(G.statXpToNext(1)).toBe(100)
+    expect(G.statXpToNext(2)).toBe(115)
+    expect(G.statXpToNext(10)).toBe(235)
+    expect(G.statXpToNext(30)).toBe(535)
+  })
+  it('subir e descer usam o custo do valor atual', () => {
+    const up = G.gainXp(base(), 250, 'INTELIGENCIA', 'teste')
+    expect(up.player.stats.INTELIGENCIA).toBe(3)
+    expect(up.player.statXp.INTELIGENCIA).toBe(35)
+    const back = G.removeXp(up, 250, 'INTELIGENCIA')
+    expect(back.player.stats.INTELIGENCIA).toBe(1)
+    expect(back.player.statXp.INTELIGENCIA).toBe(0)
   })
 })

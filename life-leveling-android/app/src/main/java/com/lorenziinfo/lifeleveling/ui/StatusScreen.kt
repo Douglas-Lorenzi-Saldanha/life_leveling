@@ -214,7 +214,7 @@ fun StatusScreen() {
                             Text(s.label, color = Sys.Text, modifier = Modifier.weight(1f))
                             Text("${p.stats[s] ?: 1}", color = Sys.Text, fontWeight = FontWeight.Bold)
                         }
-                        ProgressBar((p.statXp[s] ?: 0) / 100f, height = 5, color = Sys.Purple)
+                        ProgressBar((p.statXp[s] ?: 0).toFloat() / Game.statXpToNext(p.stats[s] ?: 1), height = 5, color = Sys.Purple)
                         val idle = Game.daysWithoutXp(s)
                         when {
                             !d.settings.statDecay || idle == null || idle < 4 -> Text(s.description, color = Sys.Muted, fontSize = 11.sp)
@@ -223,7 +223,7 @@ fun StatusScreen() {
                         }
                     }
                     Spacer(Modifier.width(10.dp))
-                    Text("${p.statXp[s] ?: 0}/100", color = Sys.Muted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                    Text("${p.statXp[s] ?: 0}/${Game.statXpToNext(p.stats[s] ?: 1)}", color = Sys.Muted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
                 }
             }
         }

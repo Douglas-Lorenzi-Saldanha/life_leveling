@@ -141,14 +141,14 @@ export function StatusScreen(p: { goTo: (tab: string) => void; open: (m: string)
               <span class="bold mono row" style={{ width: '70px', flex: 'none', gap: '6px' }}><SysIcon name={STAT_ICON[s]} size={20} /><span class="blue">{STAT_INFO[s].short}</span></span>
               <div class="grow">
                 <div class="row"><span class="grow">{STAT_INFO[s].label}</span><b>{pl.stats[s] ?? 1}</b></div>
-                <Bar value={(pl.statXp[s] ?? 0) / 100} height={5} color="var(--purple)" />
+                <Bar value={(pl.statXp[s] ?? 0) / G.statXpToNext(pl.stats[s] ?? 1)} height={5} color="var(--purple)" />
                 {!d.settings.statDecay || idle === null || idle < 4
                   ? <div class="muted" style={{ fontSize: '11px' }}>{STAT_INFO[s].description}</div>
                   : idle < G.DECAY_GRACE_DAYS
                     ? <div class="orange" style={{ fontSize: '11px' }}>⚠ {idle} dias sem uso: começa a enfraquecer em {G.DECAY_GRACE_DAYS - idle} dia(s)</div>
                     : <div class="red" style={{ fontSize: '11px' }}>▼ Enfraquecendo: {idle} dias sem uso (-{G.DECAY_PER_DAY} XP por dia)</div>}
               </div>
-              <span class="muted mono" style={{ fontSize: '11px', marginLeft: '10px' }}>{pl.statXp[s] ?? 0}/100</span>
+              <span class="muted mono" style={{ fontSize: '11px', marginLeft: '10px' }}>{pl.statXp[s] ?? 0}/{G.statXpToNext(pl.stats[s] ?? 1)}</span>
             </div>
           )
         })}
