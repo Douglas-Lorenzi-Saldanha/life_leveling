@@ -308,7 +308,7 @@ private fun LogPlanDialog(plan: WorkoutPlan, onDismiss: () -> Unit) {
                 if (plan.exercises.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
                     Text("Marque o que fez:", color = Sys.Muted, fontSize = 12.sp)
-                    plan.exercises.forEach { e ->
+                    plan.exercises.sortedBy { it.name in done }.forEach { e ->
                         val isDone = e.name in done
                         Row(
                             verticalAlignment = Alignment.CenterVertically,

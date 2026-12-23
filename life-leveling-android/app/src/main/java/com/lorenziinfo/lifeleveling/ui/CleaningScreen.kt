@@ -113,7 +113,8 @@ fun CleaningScreen(onOpenTimer: () -> Unit) {
                     Text("Estado: $stateText", color = stateColor, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     Text("$overdue pendente(s)", color = Sys.Muted, fontSize = 12.sp)
                 }
-                tasks.sortedBy { Game.dueIn(it) ?: Int.MIN_VALUE }.forEach { t ->
+                // feitas hoje vão para baixo: o que falta fica em cima
+                tasks.sortedBy { Game.dueIn(it) ?: Int.MIN_VALUE }.sortedBy { it.lastDone == Game.today() }.forEach { t ->
                     val (sub, color) = taskStatus(t)
                     TaskRow(
                         title = t.title,
@@ -147,8 +148,7 @@ fun CleaningScreen(onOpenTimer: () -> Unit) {
                     } else {
                         Text("Missão relâmpago (~${picked.sumOf { Game.estimateMinutes(it) }} min):", color = Sys.Text)
                         Spacer(Modifier.height(6.dp))
-                        picked.forEach { t ->
-                            val cur = Game.data.cleanTasks.find { it.id == t.id } ?: t
+                        picked.map { t -> Game.data.cleanTasks.find { it.id == t.id } ?: t }.sortedBy { it.lastDone == Game.today() }.forEach { cur ->
                             TaskRow(
                                 title = cur.title,
                                 subtitle = "${cur.room} · ~${Game.estimateMinutes(cur)} min",

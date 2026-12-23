@@ -51,6 +51,7 @@ fun QuestsScreen(onOpenTimer: () -> Unit) {
     val otherDays = d.quests.filter { it.daily && !Game.activeOn(it) }
     val penalties = d.quests.filter { it.penalty && !Game.isDone(it) }
     val pending = d.quests.filter { !it.daily && !it.penalty && !Game.isDone(it) && !Game.isScheduled(it) }.sortedBy { it.dueDate ?: "9999" }
+        .sortedBy { it.countDate == Game.today() && it.doneCount > 0 }
     val scheduled = d.quests.filter { Game.isScheduled(it) }.sortedBy { it.dueDate }
     val finished = d.quests.filter { !it.daily && Game.isDone(it) }
     val dailyDone = daily.count { Game.isDone(it) }
@@ -86,7 +87,8 @@ fun QuestsScreen(onOpenTimer: () -> Unit) {
             Text("$dailyDone / ${daily.size}", color = Sys.Blue)
             ProgressBar(if (daily.isEmpty()) 0f else dailyDone.toFloat() / daily.size, color = Sys.Green)
             Spacer(Modifier.height(6.dp))
-            daily.forEach { q ->
+            // feitas vão para baixo: o que falta fica em cima
+            daily.sortedBy { Game.isDone(it) }.forEach { q ->
                 QuestRow(q, short = true, onUncheck = { uncheck = q }) { options = q }
             }
             if (otherDays.isNotEmpty()) {
