@@ -3,7 +3,7 @@ import * as G from '../game/game'
 import { S, clearLevelUp, dismissNotice, effectiveTheme } from '../game/game'
 import { applyTheme } from './theme'
 import { maskMoney } from '../game/finance'
-import { Btn, Hint, Panel, SysIcon, useGame } from './components'
+import { Btn, Dialog, Hint, Panel, SysIcon, useGame } from './components'
 import { PetsScreen } from './PetsScreen'
 import { QuickSetupButton } from './QuickSetup'
 import { GoalsPanel } from './Goals'
@@ -122,6 +122,7 @@ export function App() {
           )
         })}
       </nav>
+      <StrictCheck />
       <UndoBar />
       <LevelUp />
       <Notices />
@@ -170,6 +171,25 @@ function MoreScreen(p: { open: (d: string) => void }) {
         )
       })}
     </div>
+  )
+}
+
+/** Modo foco rígido na web: pergunta, ao voltar, se a pessoa saiu do app ou só bloqueou a tela. */
+function StrictCheck() {
+  const [away, setAway] = useState<number | null>(null)
+  useEffect(() => {
+    const on = (e: Event) => setAway((e as CustomEvent<number>).detail)
+    window.addEventListener('ll-strict-check', on)
+    return () => window.removeEventListener('ll-strict-check', on)
+  }, [])
+  if (away === null) return null
+  const min = Math.max(1, Math.round(away / 60000))
+  return (
+    <Dialog title="Modo foco rígido" color="var(--orange)" onClose={() => setAway(null)}
+      actions={<><Btn color="var(--red)" onClick={() => { G.failFocus(); setAway(null) }}>Saí para outro app</Btn><Btn solid color="var(--green)" onClick={() => setAway(null)}>Só bloqueei a tela</Btn></>}>
+      <div>Você ficou uns {min} min fora da tela do app.</div>
+      <Hint>Bloquear ou apagar a tela pode. Abrir outro app durante o foco faz o bloco falhar. Seja honesto com o Sistema: o bloco continua contando se você só bloqueou.</Hint>
+    </Dialog>
   )
 }
 

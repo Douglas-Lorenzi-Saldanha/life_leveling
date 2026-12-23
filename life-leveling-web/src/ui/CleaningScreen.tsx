@@ -174,7 +174,7 @@ export function TimerScreen() {
           <Chips>{TIMER_LABELS.map(([l, s]) => <Chip label={l} on={t.label === l} onClick={() => G.setTimerLabel(l, s)} />)}</Chips>
           <Stepper label="Foco" value={t.focusMin} unit="min" min={5} max={120} step={5} onChange={v => G.setTimerDurations(v, t.breakMin)} />
           <Stepper label="Pausa" value={t.breakMin} unit="min" min={1} max={60} onChange={v => G.setTimerDurations(t.focusMin, v)} />
-          <SwitchRow title="Modo foco rígido" subtitle="Sair do app por mais de 10 segundos durante o foco faz o bloco falhar. No iPhone, bloquear a tela também conta." on={t.strict} onChange={G.setStrict} />
+          <SwitchRow title="Modo foco rígido" subtitle="Abrir outro app durante o foco faz o bloco falhar. Bloquear a tela pode: ao voltar, o app pergunta o que aconteceu." on={t.strict} onChange={G.setStrict} />
         </Panel>
       )}
 

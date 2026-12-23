@@ -240,6 +240,14 @@ try {
   await scrollAll()
   check()
 
+  log('modo foco rígido: pergunta ao voltar')
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('ll-strict-check', { detail: 180000 })))
+  await page.waitForTimeout(400)
+  if (!(await page.getByText('Só bloqueei a tela').first().isVisible())) throw new Error('modo rígido não perguntou')
+  await shot('foco-rigido')
+  await tap('Só bloqueei a tela')
+  check()
+
   log('toques aleatórios')
   for (let i = 0; i < 200; i++) {
     const buttons = page.locator('button:visible, .task:visible, .slot:visible, .chip:visible')
