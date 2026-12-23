@@ -158,7 +158,7 @@ function GoalDialog(p: { goal: Goal | null; preset?: GoalLink; onClose: () => vo
       ) : g.link && <div class="small gold"><SysIcon name="ligado" size={14} glow="var(--gold)" /> Automático · {linkDetail(g)}</div>}
       {!g && link === 'CONTA' && (d.wallets.length === 0
         ? <Hint>Crie uma conta ou caixinha em Finanças primeiro.</Hint>
-        : <><div class="muted small">Qual conta ou caixinha?</div><Chips>{d.wallets.map(w => <Chip label={w.name} on={linkId === w.id} color="var(--gold)" onClick={() => setLinkId(w.id)} />)}</Chips></>)}
+        : <><div class="muted small">Qual conta ou caixinha?</div><Chips>{d.wallets.filter(w => w.kind !== 'CREDITO').map(w => <Chip label={w.name} on={linkId === w.id} color="var(--gold)" onClick={() => setLinkId(w.id)} />)}</Chips></>)}
       {!g && link === 'QUEST' && (d.quests.length === 0
         ? <Hint>Crie a quest primeiro.</Hint>
         : <Select label="Qual quest?" value={linkId === null ? '' : String(linkId)} options={[['', 'Escolha...'] as [string, string], ...d.quests.map(q => [String(q.id), q.title] as [string, string])]}
@@ -167,7 +167,7 @@ function GoalDialog(p: { goal: Goal | null; preset?: GoalLink; onClose: () => vo
       <Field label={TARGET_LABEL[link]} value={target} inputMode="decimal" onInput={v => setTarget(v.replace(/[^\d,.]/g, ''))} />
       {!g && weight !== null && t !== null && (link === 'PESO_PERDER' || link === 'PESO_GANHAR') &&
         <Hint>Você está com {kg(weight)}: a meta é chegar a {kg(link === 'PESO_PERDER' ? weight - t : weight + t)}. Confira com um profissional de saúde se a meta é segura para você.</Hint>}
-      {!g && link === 'SALDO' && <Hint>Conta o saldo de todas as contas e caixinhas em Finanças. Hoje: {showMoney(d.wallets.reduce((a, w) => a + w.balance, 0))}.</Hint>}
+      {!g && link === 'SALDO' && <Hint>Conta o saldo de todas as contas e caixinhas em Finanças. Hoje: {showMoney(d.wallets.filter(w => w.kind !== 'CREDITO').reduce((a, w) => a + w.balance, 0))}. Cartão de crédito não conta.</Hint>}
       {!g && (link === 'TREINOS' || link === 'ESTUDO' || link === 'MISSAO' || link === 'QUEST') && <Hint>Começa a contar de hoje.</Hint>}
       <Field label={link ? `Nome (opcional) — ${finalTitle || 'sugestão automática'}` : 'Objetivo'} value={title} onInput={setTitle} />
       {!link && <Field label="Unidade" value={unit} maxLength={12} onInput={setUnit} />}

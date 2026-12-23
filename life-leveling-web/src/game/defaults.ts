@@ -6,7 +6,7 @@ import type {
   Exercise, BadHabit, Bill, CleanTask, DietProfile, DungeonStep, Exam, Fast, GameData, Goal, Item, LiftRecord, Meal,
   Player, Quest, Reward, SavedFood, Settings, StudySession, TimerState, Transaction, Wallet, Workout, WorkoutPlan
 } from './models'
-import { STATS, HEALTH_CONDITIONS, DIET_STYLES, BODY_AREAS, PET_SPECIES, GOAL_LINKS, defaultA11y } from './models'
+import { STATS, HEALTH_CONDITIONS, DIET_STYLES, BODY_AREAS, PET_SPECIES, GOAL_LINKS, WALLET_KINDS, defaultA11y } from './models'
 
 // Conteúdo inicial: o mesmo do app Android.
 
@@ -227,7 +227,7 @@ const goalD: Goal = { id: 0, title: '', stat: 'DISCIPLINA', target: 1, unit: '',
 const cleanD: CleanTask = { id: 0, room: '', title: '', everyDays: 1, lastDone: null, weekdays: [] }
 const workoutD: Workout = { id: 0, date: '', type: 'OUTRO', minutes: 0, notes: '', planName: '', place: null, statSplit: {}, exercisesDone: [], muscles: [] }
 const liftD: LiftRecord = { id: 0, date: '', exercise: '', weightKg: 0, reps: 0 }
-const walletD: Wallet = { id: 0, name: '', kind: 'BANCO', balance: 0, parentId: null }
+const walletD: Wallet = { id: 0, name: '', kind: 'BANCO', balance: 0, parentId: null, limit: 0 }
 export const txD: Transaction = {
   id: 0, date: '', amount: 0, income: false, walletId: null, category: null, description: '', essential: true,
   billId: null, billMonth: null, transferTo: null
@@ -280,7 +280,7 @@ export function normalize(raw: unknown): GameData {
   d.goals = list(raw.goals, r => fill(goalD, r)).map(g => ({ ...g, link: GOAL_LINKS.includes(g.link) ? g.link : '', linkId: typeof g.linkId === 'number' ? g.linkId : null }))
   d.workouts = list(raw.workouts, r => fill(workoutD, r))
   d.lifts = list(raw.lifts, r => fill(liftD, r))
-  d.wallets = list(raw.wallets, r => fill(walletD, r))
+  d.wallets = list(raw.wallets, r => fill(walletD, r)).map(w => ({ ...w, kind: WALLET_KINDS.includes(w.kind) ? w.kind : 'BANCO', limit: Math.max(0, w.limit), parentId: w.kind === 'CREDITO' ? null : w.parentId }))
   d.transactions = list(raw.transactions, r => fill(txD, r))
   d.bills = list(raw.bills, r => fill(billD, r))
   d.meals = list(raw.meals, r => fill(mealD, r))

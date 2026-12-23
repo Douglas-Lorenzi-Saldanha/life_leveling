@@ -28,13 +28,32 @@ export function parseMoney(text: string): number | null {
   return normalized !== '' && isFinite(v) && v > 0 ? v : null
 }
 
-export const gold = (d: GameData = S.data) => d.wallets.reduce((a, w) => a + w.balance, 0)
+/** Gold = dinheiro de verdade: contas, caixinhas, vales e dinheiro vivo. Cartão de crédito fica de fora. */
+export const gold = (d: GameData = S.data) => d.wallets.filter(w => w.kind !== 'CREDITO').reduce((a, w) => a + w.balance, 0)
+
+export const isCredit = (w: Wallet) => w.kind === 'CREDITO'
+/** Quanto do limite já foi usado (o saldo do cartão fica negativo com o que você deve). */
+export const creditUsed = (w: Wallet) => Math.max(0, -w.balance)
+export const creditAvailable = (w: Wallet) => w.limit - creditUsed(w)
+/** Somatório de todos os cartões: limite, usado e disponível. */
+export function creditSummary(d: GameData = S.data) {
+  const cards = d.wallets.filter(isCredit)
+  const limit = cards.reduce((a, w) => a + w.limit, 0)
+  const used = cards.reduce((a, w) => a + creditUsed(w), 0)
+  return { cards, limit, used, available: limit - used }
+}
 export const walletTotal = (w: Wallet) => w.balance + S.data.wallets.filter(x => x.parentId === w.id).reduce((a, x) => a + x.balance, 0)
 export const walletName = (id: number | null) => S.data.wallets.find(w => w.id === id)?.name ?? ''
 
 function applyToWallet(d: GameData, walletId: number | null, delta: number): GameData {
   if (walletId === null) return d
-  return { ...d, wallets: d.wallets.map(w => (w.id === walletId ? { ...w, balance: w.balance + delta } : w)) }
+  const w = d.wallets.find(x => x.id === walletId)
+  if (w && isCredit(w) && delta < 0 && w.limit > 0) {
+    const before = creditUsed(w), after = creditUsed({ ...w, balance: w.balance + delta })
+    if (before <= w.limit && after > w.limit) notify(`⚠ ${w.name}: passou do limite! Usado ${money(after)} de ${money(w.limit)}.`)
+    else if (before < w.limit * 0.8 && after >= w.limit * 0.8) notify(`⚠ ${w.name}: já usou 80% do limite (${money(after)} de ${money(w.limit)}).`)
+  }
+  return { ...d, wallets: d.wallets.map(x => (x.id === walletId ? { ...x, balance: x.balance + delta } : x)) }
 }
 
 export function saveWallet(w: Wallet) {
@@ -57,6 +76,7 @@ export function transfer(fromId: number, toId: number, amount: number) {
     let d = applyToWallet(applyToWallet(d0, fromId, -amount), toId, amount)
     d = { ...d, transactions: [t, ...d.transactions] }
     const to = d.wallets.find(w => w.id === toId)
+    if (to?.kind === 'CREDITO') return addLog(d, `Fatura paga: ${to.name} ${money(amount)}`)
     return to?.kind === 'CAIXINHA'
       ? gainXp(d, 15, 'DISCIPLINA', `Dinheiro guardado em ${to.name}: ${money(amount)}`)
       : addLog(d, `Transferência de ${money(amount)}`)

@@ -3,9 +3,9 @@ import * as G from '../game/game'
 import * as F from '../game/finance'
 import type { Bill, BillDue, BillKind, ExpenseCategory, Transaction, Wallet, WalletKind } from '../game/models'
 import { BILL_LABEL, CATEGORY_INFO, EXPENSE_CATEGORIES, WALLET_INFO, WALLET_KINDS } from '../game/models'
-import { addMonths, dayLabel, monthLabel, shortDateBr, thisMonth } from '../game/dates'
+import { addMonths, dayLabel, lengthOfMonth, monthLabel, monthsBetween, shortDateBr, thisMonth } from '../game/dates'
 import { archivedTransactions } from '../game/storage'
-import { Bar, Btn, Chip, Chips, Confirm, Dialog, Field, Hint, MoneyEye, Panel, Select, Stepper, SwitchRow, SysIcon, useGame } from './components'
+import { Bar, Btn, Chip, Chips, Confirm, Dialog, Field, Hint, MoneyEye, Panel, Stepper, SwitchRow, SysIcon, useGame } from './components'
 
 const money = F.showMoney
 
@@ -35,6 +35,8 @@ export function FinanceScreen() {
   const [month, setMonth] = useState(thisMonth())
   const [shown, setShown] = useState(40)
   const [archived, setArchived] = useState<Transaction[] | null>(null)
+  const [payMonth, setPayMonth] = useState(thisMonth())
+  const [invoice, setInvoice] = useState<Wallet | null>(null)
   const tx = d.transactions
   const cur = thisMonth()
 
@@ -53,9 +55,11 @@ export function FinanceScreen() {
     }
   }, [tx, month])
 
-  const dues = F.duesForMonth(cur, d)
-  const overdue = F.overdueDues()
-  const roots = d.wallets.filter(w => w.parentId === null || !d.wallets.some(x => x.id === w.parentId))
+  const dues = F.duesForMonth(payMonth, d)
+  const overdue = payMonth === cur ? F.overdueDues() : []
+  const later = d.bills.filter(b => b.active && b.startMonth > payMonth).sort((a, b) => a.startMonth.localeCompare(b.startMonth))
+  const roots = d.wallets.filter(w => !F.isCredit(w) && (w.parentId === null || !d.wallets.some(x => x.id === w.parentId)))
+  const credit = F.creditSummary(d)
   const spentToday = F.spentNonEssentialToday(d)
   const limit = d.settings.monthlyNonEssentialLimit
 
@@ -63,7 +67,7 @@ export function FinanceScreen() {
     <div>
       <Panel title="GOLD" accent="var(--gold)">
         <div class="row"><div class="big gold grow">{money(F.gold(d))}</div><MoneyEye /></div>
-        <div class="hint">Soma de todas as contas, caixinhas e carteiras.</div>
+        <div class="hint">Soma de todas as contas, caixinhas e carteiras. Cartão de crédito fica de fora.</div>
         {roots.map(w => (
           <div>
             <div class="task" onClick={() => setWallet(w)}>
@@ -78,11 +82,39 @@ export function FinanceScreen() {
             ))}
           </div>
         ))}
-        {d.wallets.length === 0 && <Hint>Cadastre suas contas (ex.: Nubank, Caixa), caixinhas e o dinheiro vivo. O Gold é a soma de tudo.</Hint>}
+        {roots.length === 0 && <Hint>Cadastre suas contas (ex.: Nubank, Caixa), caixinhas e o dinheiro vivo. O Gold é a soma de tudo.</Hint>}
         <div class="row" style={{ marginTop: '8px' }}>
-          <div class="grow"><Btn full color="var(--gold)" onClick={() => setWallet({ id: 0, name: '', kind: 'BANCO', balance: 0, parentId: null })}>+ Conta</Btn></div>
+          <div class="grow"><Btn full color="var(--gold)" onClick={() => setWallet({ id: 0, name: '', kind: 'BANCO', balance: 0, parentId: null, limit: 0 })}>+ Conta</Btn></div>
           {d.wallets.length >= 2 && <div class="grow"><Btn full onClick={() => setTransfer(true)}>⇄ Transferir</Btn></div>}
         </div>
+      </Panel>
+
+      <Panel title="CRÉDITO" accent="var(--purple)">
+        {credit.cards.length === 0 ? <Hint>Cadastre seus cartões com o limite para ver quanto já usou e quanto ainda tem. Crédito não é dinheiro seu: não entra no Gold.</Hint> : <>
+          <div class="cells">
+            <div class="cell"><div class="k">LIMITE</div><div class="v small">{money(credit.limit)}</div></div>
+            <div class="cell"><div class="k">USADO</div><div class="v red small">{money(credit.used)}</div></div>
+            <div class="cell"><div class="k">DISPONÍVEL</div><div class={`v small ${credit.available < 0 ? 'red' : 'green'}`}>{money(credit.available)}</div></div>
+          </div>
+          {credit.limit > 0 && <Bar value={credit.used / credit.limit} color={credit.used > credit.limit ? 'var(--red)' : credit.used >= credit.limit * 0.8 ? 'var(--orange)' : 'var(--purple)'} />}
+          {credit.cards.map(w => {
+            const used = F.creditUsed(w)
+            const col = w.limit > 0 && used > w.limit ? 'var(--red)' : w.limit > 0 && used >= w.limit * 0.8 ? 'var(--orange)' : 'var(--purple)'
+            return (
+              <div style={{ margin: '10px 0 4px' }}>
+                <div class="task" onClick={() => setWallet(w)}>
+                  <SysIcon name="credito" size={22} glow="var(--purple)" />
+                  <div class="grow"><b>{w.name}</b><div class="muted tiny">usado {money(used)}{w.limit > 0 ? ` de ${money(w.limit)} · disponível ${money(F.creditAvailable(w))}` : ' · sem limite cadastrado'}</div></div>
+                  {used > 0 && <span onClick={e => e.stopPropagation()}><Btn sm color="var(--green)" onClick={() => setInvoice(w)}>Pagar fatura</Btn></span>}
+                </div>
+                {w.limit > 0 && <Bar value={used / w.limit} height={5} color={col} />}
+              </div>
+            )
+          })}
+        </>}
+        <div class="gap" />
+        <Btn full color="var(--purple)" onClick={() => setWallet({ id: 0, name: '', kind: 'CREDITO', balance: 0, parentId: null, limit: 0 })}>+ Cartão de crédito</Btn>
+        <Hint>Gasto no cartão: escolha o cartão em "Saiu de". Ele aumenta o usado, não mexe no Gold. Pagar a fatura tira da conta e libera o limite.</Hint>
       </Panel>
 
       <div class="row" style={{ marginBottom: '12px' }}>
@@ -90,16 +122,31 @@ export function FinanceScreen() {
         <div class="grow"><Btn full solid color="var(--green)" onClick={() => setRegister('entrada')}>+ Entrada</Btn></div>
       </div>
 
-      <Panel title="PAGAMENTOS" right={monthLabel(cur)}>
+      <Panel title="PAGAMENTOS" right={
+        <span class="row" style={{ gap: '4px' }}>
+          <button class="icon-btn" onClick={() => setPayMonth(addMonths(payMonth, -1))} aria-label="Voltar um mês">‹</button>
+          <span class="small">{monthLabel(payMonth)}</span>
+          <button class="icon-btn" onClick={() => setPayMonth(addMonths(payMonth, 1))} aria-label="Avançar um mês">›</button>
+        </span>}>
         {overdue.length > 0 && <>
           <div class="red small bold">Atrasados</div>
           {overdue.map(due => <DueRow due={due} onPay={() => setPay(due)} />)}
           <hr class="sep" />
         </>}
         {dues.map(due => <DueRow due={due} onPay={() => setPay(due)} onEdit={() => setBill(due.bill)} />)}
-        {dues.length === 0 && <Hint>Nenhuma conta neste mês. Cadastre contas fixas (luz, internet), parcelas e pagamentos únicos.</Hint>}
+        {dues.length === 0 && <Hint>{payMonth === cur ? 'Nenhuma conta neste mês. Cadastre contas fixas (luz, internet), parcelas e pagamentos únicos.' : `Nenhuma conta em ${monthLabel(payMonth)}.`}</Hint>}
+        {later.length > 0 && <>
+          <div class="muted small bold" style={{ marginTop: '8px' }}>Começam depois</div>
+          {later.map(b => (
+            <div class="task" onClick={() => setBill(b)}>
+              <SysIcon name="calendario_mes" size={18} />
+              <div class="grow"><div>{b.name}</div><div class="muted tiny">{b.kind === 'PARCELADA' ? `1ª parcela em ${monthLabel(b.startMonth)} · ${b.installments}x` : `a partir de ${monthLabel(b.startMonth)}`}</div></div>
+              <b>{money(b.amount)}</b>
+            </div>
+          ))}
+        </>}
         <div class="gap" />
-        <Btn full onClick={() => setBill({ id: 0, name: '', amount: 0, kind: 'FIXA', dueDay: 10, startMonth: cur, installments: 2, paidMonths: [], category: 'CONTAS', walletId: null, active: true })}>+ Conta a pagar</Btn>
+        <Btn full onClick={() => setBill({ id: 0, name: '', amount: 0, kind: 'FIXA', dueDay: 10, startMonth: payMonth, installments: 2, paidMonths: [], category: 'CONTAS', walletId: null, active: true })}>+ Conta a pagar</Btn>
         <Hint>Pagar em dia: +20 XP. Quitar um parcelamento: +100 XP.</Hint>
       </Panel>
 
@@ -162,6 +209,7 @@ export function FinanceScreen() {
       {register && <RegisterDialog kind={register} onClose={() => setRegister(null)} />}
       {bill && <BillDialog bill={bill} onClose={() => setBill(null)} />}
       {pay && <PayDialog due={pay} onClose={() => setPay(null)} />}
+      {invoice && <InvoiceDialog card={invoice} onClose={() => setInvoice(null)} />}
       {budgets && <BudgetDialog onClose={() => setBudgets(false)} />}
       {edit && <EditTxDialog tx={edit} onClose={() => setEdit(null)} />}
     </div>
@@ -216,26 +264,57 @@ function WalletDialog(p: { wallet: Wallet; onClose: () => void }) {
   const isNew = w.id === 0
   const [name, setName] = useState(w.name)
   const [kind, setKind] = useState<WalletKind>(w.kind)
-  const [balance, setBalance] = useState(isNew ? '' : String(w.balance.toFixed(2)).replace('.', ','))
+  const credit = kind === 'CREDITO'
+  const startBalance = w.kind === 'CREDITO' ? F.creditUsed(w) : w.balance
+  const [balance, setBalance] = useState(isNew ? '' : String(startBalance.toFixed(2)).replace('.', ','))
+  const [limit, setLimit] = useState(w.limit > 0 ? w.limit.toFixed(2).replace('.', ',') : '')
   const [parent, setParent] = useState<number | null>(w.parentId)
   const [del, setDel] = useState(false)
   const v = balance.trim() === '' ? 0 : F.parseMoney(balance) ?? (/^0+([,.]0*)?$/.test(balance.trim()) ? 0 : null)
+  const lim = limit.trim() === '' ? 0 : F.parseMoney(limit)
   const banks = d.wallets.filter(x => x.kind === 'BANCO' && x.id !== w.id)
+  const ok = !!name.trim() && v !== null && (!credit || (lim !== null && lim > 0))
   return (
-    <Dialog title={isNew ? 'Nova conta' : w.name} color="var(--gold)" onClose={p.onClose}
-      actions={<><Btn color="var(--muted)" onClick={p.onClose}>Cancelar</Btn><Btn solid disabled={!name.trim() || v === null} onClick={() => {
-        F.saveWallet({ ...w, name: name.trim(), kind, balance: v ?? 0, parentId: kind === 'CAIXINHA' ? parent : null }); p.onClose()
+    <Dialog title={isNew ? (credit ? 'Novo cartão de crédito' : 'Nova conta') : w.name} color={credit ? 'var(--purple)' : 'var(--gold)'} onClose={p.onClose}
+      actions={<><Btn color="var(--muted)" onClick={p.onClose}>Cancelar</Btn><Btn solid disabled={!ok} onClick={() => {
+        F.saveWallet({ ...w, name: name.trim(), kind, balance: credit ? -(v ?? 0) : v ?? 0, limit: credit ? lim ?? 0 : 0, parentId: kind === 'CAIXINHA' ? parent : null }); p.onClose()
       }}>Salvar</Btn></>}>
-      <Field label="Nome (ex.: Nubank, Caixa, Reserva)" value={name} onInput={setName} />
+      <Field label={credit ? 'Nome (ex.: Nubank crédito, Inter)' : 'Nome (ex.: Nubank, Caixa, Reserva)'} value={name} onInput={setName} />
       <Chips>{WALLET_KINDS.map(k => <Chip label={<><SysIcon name={WALLET_INFO[k].icon} size={15} /> {WALLET_INFO[k].label}</>} on={kind === k} onClick={() => setKind(k)} />)}</Chips>
       {kind === 'CAIXINHA' && banks.length > 0 && <>
         <div class="muted small">Dentro de qual conta?</div>
         <Chips><Chip label="Nenhuma" on={parent === null} onClick={() => setParent(null)} />{banks.map(b => <Chip label={b.name} on={parent === b.id} onClick={() => setParent(b.id)} />)}</Chips>
       </>}
-      <MoneyField label="Saldo atual" value={balance} onInput={setBalance} />
-      <Hint>Para corrigir o saldo, edite aqui. Gastos e entradas mudam o saldo sozinhos.</Hint>
-      {!isNew && <Btn full color="var(--red)" onClick={() => setDel(true)}>Apagar conta</Btn>}
-      {del && <Confirm title="Apagar conta?" text="As caixinhas dentro dela também saem. O extrato continua." danger okLabel="Apagar" onOk={() => { F.deleteWallet(w.id); p.onClose() }} onClose={() => setDel(false)} />}
+      {credit ? <>
+        <MoneyField label="Limite do cartão" value={limit} onInput={setLimit} />
+        <MoneyField label="Quanto já está usado (fatura em aberto + parcelas)" value={balance} onInput={setBalance} />
+        {lim !== null && lim > 0 && v !== null && <Hint>Disponível: {money(lim - v)}. O cartão não entra no Gold: é limite, não dinheiro seu.</Hint>}
+      </> : <>
+        <MoneyField label="Saldo atual" value={balance} onInput={setBalance} />
+        <Hint>Para corrigir o saldo, edite aqui. Gastos e entradas mudam o saldo sozinhos.</Hint>
+      </>}
+      {!isNew && <Btn full color="var(--red)" onClick={() => setDel(true)}>{credit ? 'Apagar cartão' : 'Apagar conta'}</Btn>}
+      {del && <Confirm title={credit ? 'Apagar cartão?' : 'Apagar conta?'} text="As caixinhas dentro dela também saem. O extrato continua." danger okLabel="Apagar" onOk={() => { F.deleteWallet(w.id); p.onClose() }} onClose={() => setDel(false)} />}
+    </Dialog>
+  )
+}
+
+/** Pagar a fatura = transferir de uma conta para o cartão (libera o limite; não é gasto novo). */
+function InvoiceDialog(p: { card: Wallet; onClose: () => void }) {
+  const d = useGame()
+  const accounts = d.wallets.filter(w => !F.isCredit(w))
+  const [from, setFrom] = useState<number | null>(accounts[0]?.id ?? null)
+  const [amount, setAmount] = useState(F.creditUsed(p.card).toFixed(2).replace('.', ','))
+  const v = F.parseMoney(amount)
+  return (
+    <Dialog title={`Pagar fatura · ${p.card.name}`} color="var(--green)" onClose={p.onClose}
+      actions={<><Btn color="var(--muted)" onClick={p.onClose}>Cancelar</Btn><Btn solid color="var(--green)" disabled={!v || from === null} onClick={() => { F.transfer(from!, p.card.id, v!); p.onClose() }}>Pagar</Btn></>}>
+      <MoneyField label="Valor pago" value={amount} onInput={setAmount} />
+      {accounts.length === 0 ? <Hint>Cadastre a conta de onde sai o pagamento.</Hint> : <>
+        <div class="muted small">Pago com</div>
+        <Chips>{accounts.map(w => <Chip label={<><SysIcon name={WALLET_INFO[w.kind].icon} size={15} /> {w.name}</>} on={from === w.id} onClick={() => setFrom(w.id)} />)}</Chips>
+      </>}
+      <Hint>Os gastos do cartão já foram contados quando você registrou cada um. Pagar a fatura só tira o dinheiro da conta e libera o limite.</Hint>
     </Dialog>
   )
 }
@@ -312,6 +391,25 @@ function EditTxDialog(p: { tx: Transaction; onClose: () => void }) {
   )
 }
 
+/** Escolha de mês: atalhos "Este mês" / "Próximo mês" e setas para qualquer outro. */
+function MonthPicker(p: { label: string; value: string; onChange: (m: string) => void }) {
+  const cur = thisMonth(), next = addMonths(cur, 1)
+  return (
+    <div style={{ margin: '8px 0' }}>
+      <div class="muted small">{p.label}</div>
+      <div class="row" style={{ gap: '6px', margin: '4px 0' }}>
+        <button class="icon-btn" aria-label="Voltar um mês" onClick={() => p.onChange(addMonths(p.value, -1))}>‹</button>
+        <b class="grow" style={{ textAlign: 'center' }}>{monthLabel(p.value).replace(/^./, c => c.toUpperCase())}</b>
+        <button class="icon-btn" aria-label="Avançar um mês" onClick={() => p.onChange(addMonths(p.value, 1))}>›</button>
+      </div>
+      <Chips>
+        <Chip label="Este mês" on={p.value === cur} onClick={() => p.onChange(cur)} />
+        <Chip label="Próximo mês" on={p.value === next} onClick={() => p.onChange(next)} />
+      </Chips>
+    </div>
+  )
+}
+
 function BillDialog(p: { bill: Bill; onClose: () => void }) {
   const b = p.bill
   const isNew = b.id === 0
@@ -319,24 +417,39 @@ function BillDialog(p: { bill: Bill; onClose: () => void }) {
   const [amount, setAmount] = useState(isNew ? '' : b.amount.toFixed(2).replace('.', ','))
   const [kind, setKind] = useState<BillKind>(b.kind)
   const [dueDay, setDueDay] = useState(b.dueDay)
-  const [installments, setInstallments] = useState(b.installments)
+  const [installments, setInstallments] = useState(Math.max(2, b.installments))
   const [cat, setCat] = useState<ExpenseCategory>(b.category)
-  const [startMonth, setStartMonth] = useState(b.startMonth)
+  const [startMonth, setStartMonth] = useState(b.startMonth || thisMonth())
+  const [walletId, setWalletId] = useState<number | null>(b.walletId)
   const [del, setDel] = useState(false)
   const v = F.parseMoney(amount)
-  const months = Array.from({ length: 15 }, (_, i) => addMonths(thisMonth(), i - 3))
+  const cur = thisMonth()
+  const day = (ym: string) => `${String(Math.min(dueDay, lengthOfMonth(ym))).padStart(2, '0')}/${ym.substring(5, 7)}/${ym.substring(0, 4)}`
+  const last = addMonths(startMonth, installments - 1)
+  const index = monthsBetween(startMonth, cur) + 1
   return (
     <Dialog title={isNew ? 'Nova conta a pagar' : b.name} onClose={p.onClose}
       actions={<><Btn color="var(--muted)" onClick={p.onClose}>Cancelar</Btn><Btn solid disabled={!name.trim() || !v} onClick={() => {
-        F.saveBill({ ...b, name: name.trim(), amount: v!, kind, dueDay, installments: kind === 'PARCELADA' ? installments : 1, category: cat, startMonth }); p.onClose()
+        F.saveBill({ ...b, name: name.trim(), amount: v!, kind, dueDay, installments: kind === 'PARCELADA' ? installments : 1, category: cat, startMonth, walletId }); p.onClose()
       }}>Salvar</Btn></>}>
       <Field label="Nome (ex.: Internet, Celular parcelado)" value={name} onInput={setName} />
-      <MoneyField label={kind === 'PARCELADA' ? 'Valor da parcela' : 'Valor'} value={amount} onInput={setAmount} />
       <Chips>{(['FIXA', 'PARCELADA', 'UNICA'] as BillKind[]).map(k => <Chip label={BILL_LABEL[k]} on={kind === k} onClick={() => setKind(k)} />)}</Chips>
+      <MoneyField label={kind === 'PARCELADA' ? 'Valor de cada parcela' : 'Valor'} value={amount} onInput={setAmount} />
+      {kind === 'PARCELADA' && <Stepper label="Total de parcelas" value={installments} unit="x" min={2} max={72} onChange={setInstallments} />}
+      <MonthPicker label={kind === 'PARCELADA' ? 'Mês da 1ª parcela' : kind === 'UNICA' ? 'Mês do pagamento' : 'Começa em'} value={startMonth} onChange={setStartMonth} />
       <Stepper label="Dia do vencimento" value={dueDay} min={1} max={31} onChange={setDueDay} />
-      {kind === 'PARCELADA' && <Stepper label="Parcelas" value={installments} unit="x" min={2} max={72} onChange={setInstallments} />}
-      <Select label={kind === 'PARCELADA' ? 'Mês da 1ª parcela' : 'A partir de'} value={startMonth} options={months.map(m => [m, monthLabel(m)])} onChange={setStartMonth} />
+      <div class="panel-note small">
+        {kind === 'PARCELADA' ? <>
+          <div>1ª parcela: <b>{day(startMonth)}</b> · última: <b>{day(last)}</b></div>
+          {v && <div class="muted">{installments}x de {money(v)} = {money(v * installments)}</div>}
+          <div class="purple">{index < 1 ? `Começa daqui a ${1 - index} mês(es): nada a pagar em ${monthLabel(cur)}.` : index > installments ? 'Todas as parcelas já venceram.' : `Este mês: parcela ${index} de ${installments}.`}</div>
+        </> : kind === 'UNICA' ? <div>Vence em <b>{day(startMonth)}</b>.</div>
+          : <div>Primeiro vencimento: <b>{day(startMonth)}</b>, depois todo mês.</div>}
+      </div>
+      <div class="muted small">Categoria</div>
       <Chips>{EXPENSE_CATEGORIES.map(c => <Chip label={CATEGORY_INFO[c].label} on={cat === c} onClick={() => setCat(c)} />)}</Chips>
+      <div class="muted small">Pagar normalmente com</div>
+      <WalletChips value={walletId} onChange={setWalletId} />
       {!isNew && <><div class="gap" /><Btn full color="var(--red)" onClick={() => setDel(true)}>Apagar conta</Btn></>}
       {del && <Confirm title="Apagar conta a pagar?" text="Os pagamentos já feitos continuam no extrato." danger okLabel="Apagar" onOk={() => { F.deleteBill(b.id); p.onClose() }} onClose={() => setDel(false)} />}
     </Dialog>

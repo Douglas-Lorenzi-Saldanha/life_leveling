@@ -372,3 +372,4 @@ div.photo-frame { cursor: default; }
 .more-open { background: none; border: 0; color: var(--text); font: inherit; padding: 0; cursor: pointer; gap: 12px; }
 .pin-round { flex: none; width: 44px; height: 44px; border-radius: 22px; border: 1px solid var(--blue-dim); background: var(--panel-dark); display: grid; place-items: center; cursor: pointer; }
 .pin-round.on { border-color: var(--gold); box-shadow: 0 0 10px -4px var(--gold); }
+.panel-note { border: 1px solid var(--blue-dim); border-radius: 6px; background: var(--panel-dark); padding: 8px 10px; margin: 8px 0; line-height: 1.5; }

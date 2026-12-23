@@ -46,11 +46,11 @@ function quickItems(s: QuickSection): QuickItem[] {
     case 'FINANCAS': {
       const have = new Set(d.wallets.map(w => w.name.toLowerCase()))
       const wallets: [string, WalletKind, boolean][] = [['Conta do banco', 'BANCO', true], ['Caixinha / poupança', 'CAIXINHA', false],
-        ['Vale-alimentação', 'VOUCHER', false], ['Vale-refeição', 'VOUCHER', false], ['Dinheiro na carteira', 'DINHEIRO', true]]
+        ['Vale-alimentação', 'VOUCHER', false], ['Vale-refeição', 'VOUCHER', false], ['Dinheiro na carteira', 'DINHEIRO', true], ['Cartão de crédito', 'CREDITO', false]]
       return [
         ...wallets.filter(w => !have.has(w[0].toLowerCase())).map<QuickItem>(([n, k, c]) => ({
-          key: `w:${n}`, group: 'Contas (saldo começa em zero; ajuste depois)', label: n, detail: WALLET_INFO[k].label, checked: c,
-          apply: () => saveWallet({ id: 0, name: n, kind: k, balance: 0, parentId: null })
+          key: `w:${n}`, group: 'Contas (saldo e limite começam em zero; ajuste depois)', label: n, detail: WALLET_INFO[k].label, checked: c,
+          apply: () => saveWallet({ id: 0, name: n, kind: k, balance: 0, parentId: null, limit: 0 })
         })),
         ...[
           quest('Hábitos de dinheiro', 'Anotar os gastos do dia', 'DISCIPLINA', 'E', true, '', true),

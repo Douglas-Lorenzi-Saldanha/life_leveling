@@ -4,7 +4,7 @@ import * as G from '../src/game/game'
 import * as F from '../src/game/finance'
 import * as D from '../src/game/diet'
 import { newGameData, normalize } from '../src/game/defaults'
-import { addDays, isoWeekday, todayIso, weekId, dayOfYear, daysBetween, monthsBetween, lengthOfMonth, dateDigitsToIso, maskDate } from '../src/game/dates'
+import { addDays, addMonths, isoWeekday, todayIso, weekId, dayOfYear, daysBetween, monthsBetween, lengthOfMonth, dateDigitsToIso, maskDate } from '../src/game/dates'
 import { ACHIEVEMENTS } from '../src/game/achievements'
 import { QUEST_TEMPLATES, GOAL_TEMPLATES, ACTIVITY_TEMPLATES } from '../src/game/templates'
 import * as H from '../src/game/health'
@@ -210,9 +210,9 @@ describe('limpeza e treino', () => {
 describe('finanças', () => {
   const wallets = () => base({
     wallets: [
-      { id: 1, name: 'Nubank', kind: 'BANCO', balance: 1000, parentId: null },
-      { id: 2, name: 'Reserva', kind: 'CAIXINHA', balance: 0, parentId: 1 },
-      { id: 3, name: 'Caixa', kind: 'BANCO', balance: 500, parentId: null }
+      { id: 1, name: 'Nubank', kind: 'BANCO', balance: 1000, parentId: null, limit: 0 },
+      { id: 2, name: 'Reserva', kind: 'CAIXINHA', balance: 0, parentId: 1, limit: 0 },
+      { id: 3, name: 'Caixa', kind: 'BANCO', balance: 500, parentId: null, limit: 0 }
     ]
   })
   const bal = (id: number) => d().wallets.find(w => w.id === id)!.balance
@@ -446,7 +446,7 @@ describe('arquivo histórico, backup e dados do Android', () => {
     expect(await decrypt(enc, 'errada')).toBeNull()
   })
   it('desfazer volta o estado', () => {
-    G.setDataForTest(base({ wallets: [{ id: 1, name: 'N', kind: 'BANCO', balance: 100, parentId: null }] }))
+    G.setDataForTest(base({ wallets: [{ id: 1, name: 'N', kind: 'BANCO', balance: 100, parentId: null, limit: 0 }] }))
     F.addExpense(50, 'MERCADO', 'x', true, 1)
     G.undo()
     expect(d().wallets[0].balance).toBe(100)
@@ -675,7 +675,7 @@ describe('desmarcar, repetir e pets', () => {
 
 describe('objetivos ligados a outras telas', () => {
   it('dinheiro: segue o saldo das contas e conclui sozinho', () => {
-    G.setDataForTest(base({ wallets: [{ id: 1, name: 'Nubank', kind: 'BANCO', balance: 100, parentId: null }, { id: 2, name: 'Reserva', kind: 'CAIXINHA', balance: 400, parentId: 1 }] }))
+    G.setDataForTest(base({ wallets: [{ id: 1, name: 'Nubank', kind: 'BANCO', balance: 100, parentId: null, limit: 0 }, { id: 2, name: 'Reserva', kind: 'CAIXINHA', balance: 400, parentId: 1, limit: 0 }] }))
     G.addGoal('Juntar R$ 1.000', 'DISCIPLINA', 1000, '', null, 'SALDO')
     expect(d().goals[0].current).toBe(500)
     expect(d().goals[0].milestones).toBe(2)
@@ -736,5 +736,53 @@ describe('barra de atalhos', () => {
     const n = normalize({ settings: { navBar: ['DIETA', 'XYZ', 'DIETA', 'PETS', 'LOJA', 'CONFIG'] } })
     expect(n.settings.navBar).toEqual(['DIETA', 'PETS', 'LOJA'])
     expect(normalize({}).settings.navBar).toEqual(['QUESTS', 'LIMPEZA', 'TREINO'])
+  })
+})
+
+describe('crédito e parcelas que começam depois', () => {
+  const cards = () => [
+    { id: 1, name: 'Nubank', kind: 'BANCO' as const, balance: 1000, parentId: null, limit: 0 },
+    { id: 2, name: 'Cartão', kind: 'CREDITO' as const, balance: 0, parentId: null, limit: 2000 }
+  ]
+  it('gasto no cartão usa o limite e não mexe no Gold', () => {
+    G.setDataForTest(base({ wallets: cards() }))
+    expect(F.gold()).toBe(1000)
+    F.addExpense(300, 'MERCADO', 'mercado', true, 2)
+    expect(F.gold()).toBe(1000)
+    const s = F.creditSummary()
+    expect(s.used).toBe(300)
+    expect(s.available).toBe(1700)
+    expect(F.monthSpending(G.today().substring(0, 7)).reduce((a, t) => a + t.amount, 0)).toBe(300)
+  })
+  it('pagar a fatura tira da conta e libera o limite', () => {
+    G.setDataForTest(base({ wallets: cards() }))
+    F.addExpense(300, 'MERCADO', '', true, 2)
+    F.transfer(1, 2, 300)
+    expect(F.gold()).toBe(700)
+    expect(F.creditSummary().used).toBe(0)
+  })
+  it('meta de dinheiro ignora o cartão', () => {
+    G.setDataForTest(base({ wallets: cards() }))
+    G.addGoal('Juntar', 'DISCIPLINA', 5000, '', null, 'SALDO')
+    F.addExpense(500, 'MERCADO', '', true, 2)
+    expect(d().goals[0].current).toBe(1000)
+  })
+  it('parcelado que começa no mês que vem não aparece neste mês', () => {
+    G.setDataForTest(base())
+    const cur = G.today().substring(0, 7)
+    const next = addMonths(cur, 1)
+    F.saveBill({ id: 0, name: 'Celular', amount: 100, kind: 'PARCELADA', dueDay: 10, startMonth: next, installments: 6, paidMonths: [], category: 'CONTAS', walletId: null, active: true })
+    expect(F.duesForMonth(cur)).toHaveLength(0)
+    const due = F.duesForMonth(next)[0]
+    expect(due.index).toBe(1)
+    expect(due.total).toBe(6)
+    expect(F.duesForMonth(addMonths(next, 5))[0].index).toBe(6)
+    expect(F.duesForMonth(addMonths(next, 6))).toHaveLength(0)
+  })
+  it('cartão antigo sem limite no backup vira limite 0', () => {
+    const n = normalize({ wallets: [{ id: 3, name: 'X', kind: 'CREDITO', balance: -50, parentId: 9 }, { id: 4, name: 'Y', kind: 'ZZZ', balance: 1 }] })
+    expect(n.wallets[0].limit).toBe(0)
+    expect(n.wallets[0].parentId).toBe(null)
+    expect(n.wallets[1].kind).toBe('BANCO')
   })
 })

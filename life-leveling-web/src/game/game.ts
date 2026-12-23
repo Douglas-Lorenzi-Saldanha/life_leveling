@@ -721,7 +721,7 @@ export function linkedValue(d: GameData, g: Goal): number | null {
   const since = g.since || '0000-00-00'
   const lastKg = d.weights[d.weights.length - 1]?.kg
   switch (g.link) {
-    case 'SALDO': return round2(d.wallets.reduce((a, w) => a + w.balance, 0))
+    case 'SALDO': return round2(d.wallets.filter(w => w.kind !== 'CREDITO').reduce((a, w) => a + w.balance, 0))
     case 'CONTA': {
       const w = d.wallets.find(x => x.id === g.linkId)
       return w ? round2(w.balance + d.wallets.filter(x => x.parentId === w.id).reduce((a, x) => a + x.balance, 0)) : null

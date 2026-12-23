@@ -294,15 +294,21 @@ export interface Item {
   location: string; notes: string; addedAt: string; expiry: string | null
 }
 
-export type WalletKind = 'BANCO' | 'CAIXINHA' | 'VOUCHER' | 'DINHEIRO'
-export const WALLET_KINDS: WalletKind[] = ['BANCO', 'CAIXINHA', 'VOUCHER', 'DINHEIRO']
+export type WalletKind = 'BANCO' | 'CAIXINHA' | 'VOUCHER' | 'DINHEIRO' | 'CREDITO'
+export const WALLET_KINDS: WalletKind[] = ['BANCO', 'CAIXINHA', 'VOUCHER', 'DINHEIRO', 'CREDITO']
 export const WALLET_INFO: Record<WalletKind, { label: string; glyph: string; icon: string }> = {
   BANCO: { label: 'Conta bancária', glyph: '🏦', icon: 'banco' },
   CAIXINHA: { label: 'Caixinha / investimento', glyph: '📦', icon: 'caixinha' },
   VOUCHER: { label: 'Vale (Flash, VR...)', glyph: '💳', icon: 'voucher' },
-  DINHEIRO: { label: 'Dinheiro vivo', glyph: '💵', icon: 'dinheiro' }
+  DINHEIRO: { label: 'Dinheiro vivo', glyph: '💵', icon: 'dinheiro' },
+  CREDITO: { label: 'Cartão de crédito', glyph: '💳', icon: 'credito' }
 }
-export interface Wallet { id: number; name: string; kind: WalletKind; balance: number; parentId: number | null }
+/**
+ * Conta, caixinha, vale, dinheiro ou cartão de crédito. No cartão, o saldo fica negativo com o que já foi usado
+ * (gastar no cartão tira do saldo; pagar a fatura é uma transferência para ele) e [limit] é o limite.
+ * Cartão de crédito não entra no Gold.
+ */
+export interface Wallet { id: number; name: string; kind: WalletKind; balance: number; parentId: number | null; limit: number }
 export interface Transaction {
   id: number; date: string; amount: number; income: boolean; walletId: number | null
   category: ExpenseCategory | null; description: string; essential: boolean
