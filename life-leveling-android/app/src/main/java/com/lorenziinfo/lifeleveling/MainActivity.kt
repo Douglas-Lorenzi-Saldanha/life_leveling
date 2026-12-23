@@ -12,14 +12,23 @@ import com.lorenziinfo.lifeleveling.ui.LifeLevelingTheme
 class MainActivity : ComponentActivity() {
     private val failHandler = android.os.Handler(android.os.Looper.getMainLooper())
 
-    /** Modo foco rígido: se ainda estiver fora do app (com a tela ligada), o bloco falha. */
+    /**
+     * Celular bloqueado ou com a tela apagada: não conta como sair do app.
+     * A tela liga antes do desbloqueio (tela de bloqueio, digital, PIN), por isso confere os dois.
+     */
+    private fun phoneLocked(): Boolean {
+        val pm = getSystemService(android.os.PowerManager::class.java)
+        val km = getSystemService(android.app.KeyguardManager::class.java)
+        return !pm.isInteractive || km.isKeyguardLocked
+    }
+
+    /** Modo foco rígido: se ainda estiver em outro app (celular desbloqueado), o bloco falha. */
     private val failCheck = object : Runnable {
         override fun run() {
             val t = Game.data.timer
             if (!(t.strict && t.phase == com.lorenziinfo.lifeleveling.data.TimerPhase.FOCO && !t.paused)) return
-            val pm = getSystemService(android.os.PowerManager::class.java)
-            if (!pm.isInteractive) {
-                // Tela desligada (celular guardado) não conta: confere de novo depois.
+            if (phoneLocked()) {
+                // Celular guardado/bloqueado não conta: confere de novo depois.
                 failHandler.postDelayed(this, 5000)
                 return
             }
@@ -58,13 +67,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         val t = Game.data.timer
-        if (t.strict && t.phase == com.lorenziinfo.lifeleveling.data.TimerPhase.FOCO && !t.paused) {
-            val pm = getSystemService(android.os.PowerManager::class.java)
-            if (pm.isInteractive) {
-                com.lorenziinfo.lifeleveling.timer.Daily.notify(
-                    this, 404, "[SISTEMA] Volte em 10 segundos!", "Modo foco rígido: sair do app faz o bloco falhar."
-                )
-            }
+        // Saiu com o celular desbloqueado = foi para outro app. Bloquear a tela não conta:
+        // ao desbloquear, o app volta para a frente e o onStart cancela a conferência.
+        if (t.strict && t.phase == com.lorenziinfo.lifeleveling.data.TimerPhase.FOCO && !t.paused && !phoneLocked()) {
+            com.lorenziinfo.lifeleveling.timer.Daily.notify(
+                this, 404, "[SISTEMA] Volte em 10 segundos!", "Modo foco rígido: sair do app faz o bloco falhar. Bloquear a tela pode."
+            )
             failHandler.postDelayed(failCheck, 10_000)
         }
         Game.flush()

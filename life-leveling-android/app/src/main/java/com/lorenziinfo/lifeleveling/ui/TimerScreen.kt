@@ -151,7 +151,7 @@ fun TimerScreen(onBack: () -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("Modo foco rígido", color = Sys.Text, fontWeight = FontWeight.Bold)
-                            Text("Sair do app durante o foco faz o bloco falhar (tela desligada não conta)", color = Sys.Muted, fontSize = 12.sp)
+                            Text("Abrir outro app durante o foco faz o bloco falhar. Bloquear ou apagar a tela pode, à vontade.", color = Sys.Muted, fontSize = 12.sp)
                         }
                         SysSwitch(checked = t.strict, onCheckedChange = { Game.setStrict(it) })
                     }
