@@ -19,22 +19,28 @@ export function TrainingScreen() {
   const [chart, setChart] = useState<string | null>(null)
   const [showAll, setShowAll] = useState(false)
   const [activities, setActivities] = useState(false)
+  const [questFor, setQuestFor] = useState<WorkoutPlan | null>(null)
   const exercises = [...new Set(d.lifts.map(l => l.exercise))]
 
   return (
     <div>
       <Panel title="MEUS TREINOS">
-        {d.plans.map(p => (
-          <div class="task">
-            <SysIcon name={PLACE_INFO[p.place].icon} size={28} label={PLACE_INFO[p.place].label} />
-            <div class="grow" onClick={() => setLogging(p)}>
-              <div class="bold">{p.name}</div>
-              <div class="muted small">{p.exercises.length} exercício(s) · {G.splitLabel(p.statSplit)}</div>
+        {d.plans.map(p => {
+          const linked = d.quests.filter(q => q.planId === p.id || (q.exercise && p.exercises.some(e => e.name.toLowerCase() === q.exercise.toLowerCase())))
+          return (
+            <div class="task">
+              <SysIcon name={PLACE_INFO[p.place].icon} size={28} label={PLACE_INFO[p.place].label} />
+              <div class="grow" onClick={() => setLogging(p)}>
+                <div class="bold">{p.name}</div>
+                <div class="muted small">{p.exercises.length} exercício(s) · {G.splitLabel(p.statSplit)}</div>
+                {linked.length > 0 && <div class="blue tiny"><SysIcon name="quests" size={12} frame={false} /> {linked.map(q => q.title + (q.daily ? (q.weekdays.length ? ` (${G.weekdaysLabel(q.weekdays)})` : ' (todo dia)') : q.recur ? ` (${G.recurLabel(q.recur).toLowerCase()})` : '')).join(' · ')}</div>}
+              </div>
+              <Btn sm solid onClick={() => setLogging(p)}>Treinar</Btn>
+              <Btn sm color="var(--blue)" onClick={() => setQuestFor(p)}>+ Quest</Btn>
+              <button class="icon-btn" onClick={() => setEditing(p)} aria-label="Editar">✎</button>
             </div>
-            <Btn sm solid onClick={() => setLogging(p)}>Treinar</Btn>
-            <button class="icon-btn" onClick={() => setEditing(p)} aria-label="Editar">✎</button>
-          </div>
-        ))}
+          )
+        })}
         <div class="gap" />
         <div class="row">
           <div class="grow"><Btn full onClick={() => setEditing({ id: 0, name: '', place: 'ACADEMIA', exercises: [], statSplit: { FORCA: 100 }, notes: '' })}>+ Montar treino</Btn></div>
@@ -42,6 +48,8 @@ export function TrainingScreen() {
         </div>
         <Hint>Academia, luta, corrida, natação, esporte, yoga, dança... escolha as suas atividades. XP do treino: metade dos minutos (10 a 60), dividido entre os atributos do plano.</Hint>
       </Panel>
+
+      {questFor && <PlanQuestDialog plan={questFor} onClose={() => setQuestFor(null)} />}
 
       <MuscleMapPanel />
 
@@ -321,6 +329,29 @@ function InjuryDialog(p: { onClose: () => void }) {
       <Chips>{['', 'Esquerdo', 'Direito', 'Ambos'].map(s => <Chip label={s || 'Não se aplica'} on={side === s} onClick={() => setSide(s)} />)}</Chips>
       <Field label="Observação (ex.: tendinite, evitar agachamento fundo)" value={note} onInput={v => setNote(v.substring(0, 120))} />
       <Hint>Se ainda não foi avaliado, procure um ortopedista ou fisioterapeuta antes de voltar a treinar essa região.</Hint>
+    </Dialog>
+  )
+}
+
+/** Cria a quest do treino: em quais dias ele entra na Missão Diária (ou uma vez por semana). */
+function PlanQuestDialog(p: { plan: WorkoutPlan; onClose: () => void }) {
+  const [weekly, setWeekly] = useState(false)
+  const [days, setDays] = useState<number[]>([])
+  return (
+    <Dialog title={`Quest: ${p.plan.name}`} onClose={p.onClose}
+      actions={<><Btn color="var(--muted)" onClick={p.onClose}>Cancelar</Btn><Btn solid onClick={() => {
+        G.addPlanQuest(p.plan, [...days].sort(), weekly); G.notify(`Quest criada: Treino: ${p.plan.name}`); p.onClose()
+      }}>Criar quest</Btn></>}>
+      <div class="muted small">Quando você faz esse treino?</div>
+      <Chips>
+        <Chip label="Em dias da semana" on={!weekly} onClick={() => setWeekly(false)} />
+        <Chip label="1 vez por semana (qualquer dia)" on={weekly} onClick={() => setWeekly(true)} />
+      </Chips>
+      {!weekly && <>
+        <Chips>{G.WEEKDAY_SHORT.map((w, i) => <Chip label={w} on={days.includes(i + 1)} onClick={() => setDays(days.includes(i + 1) ? days.filter(x => x !== i + 1) : [...days, i + 1])} />)}</Chips>
+        <Hint>{days.length === 0 ? 'Nenhum dia marcado = todo dia.' : 'Nesses dias, o treino entra na Missão Diária.'}</Hint>
+      </>}
+      <Hint>Ao registrar este treino, a quest se conclui sozinha.</Hint>
     </Dialog>
   )
 }

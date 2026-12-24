@@ -105,24 +105,24 @@ export const CLEAN_TEMPLATES: Category<CleanTemplate>[] = [
 /** Atividades prontas (cada um escolhe a sua): viram treinos com os atributos e músculos já definidos. */
 export interface ActivityTemplate { name: string; place: TrainPlace; split: StatMap; exercises: Exercise[] }
 const ex = (name: string, sets: number, reps: string, ...muscles: Muscle[]): Exercise => ({ name, sets, reps, weightKg: 0, muscles })
-const LEGS: Muscle[] = ['QUADRICEPS', 'POSTERIORES', 'GLUTEOS', 'PANTURRILHAS']
+const LEGS: Muscle[] = ['QUADRICEPS', 'POSTERIORES', 'GLUTEOS', 'PANTURRILHAS', 'ADUTORES']
 const CORE: Muscle[] = ['ABDOMEN', 'OBLIQUOS', 'LOMBAR']
 
 export const ACTIVITY_TEMPLATES: Category<ActivityTemplate>[] = [
   { name: "Cardio", icon: "🏃", items: [
-    { name: "Corrida", place: 'RUA', split: { VITALIDADE: 60, AGILIDADE: 40 }, exercises: [ex("Corrida", 1, "30 min", ...LEGS)] },
-    { name: "Caminhada", place: 'RUA', split: { VITALIDADE: 80, DISCIPLINA: 20 }, exercises: [ex("Caminhada", 1, "40 min", ...LEGS)] },
-    { name: "Ciclismo", place: 'RUA', split: { VITALIDADE: 60, FORCA: 40 }, exercises: [ex("Pedal", 1, "45 min", 'QUADRICEPS', 'GLUTEOS', 'PANTURRILHAS')] },
-    { name: "Natação", place: 'PISCINA', split: { VITALIDADE: 50, FORCA: 30, AGILIDADE: 20 }, exercises: [ex("Nado", 1, "30 min", 'COSTAS', 'OMBROS', 'PEITO', 'TRICEPS', ...CORE)] },
+    { name: "Corrida", place: 'RUA', split: { VITALIDADE: 60, AGILIDADE: 40 }, exercises: [ex("Corrida", 1, "30 min", ...LEGS, 'TIBIAL', 'FLEXORES_QUADRIL')] },
+    { name: "Caminhada", place: 'RUA', split: { VITALIDADE: 80, DISCIPLINA: 20 }, exercises: [ex("Caminhada", 1, "40 min", ...LEGS, 'TIBIAL')] },
+    { name: "Ciclismo", place: 'RUA', split: { VITALIDADE: 60, FORCA: 40 }, exercises: [ex("Pedal", 1, "45 min", 'QUADRICEPS', 'GLUTEOS', 'PANTURRILHAS', 'FLEXORES_QUADRIL')] },
+    { name: "Natação", place: 'PISCINA', split: { VITALIDADE: 50, FORCA: 30, AGILIDADE: 20 }, exercises: [ex("Nado", 1, "30 min", 'COSTAS', 'OMBROS', 'PEITO', 'TRICEPS', ...CORE, 'MEIO_COSTAS')] },
     { name: "Pular corda", place: 'CASA', split: { VITALIDADE: 50, AGILIDADE: 50 }, exercises: [ex("Corda", 5, "2 min", 'PANTURRILHAS', 'QUADRICEPS', 'OMBROS')] },
-    { name: "Trilha", place: 'RUA', split: { VITALIDADE: 70, FORCA: 30 }, exercises: [ex("Trilha", 1, "1 h", ...LEGS)] }
+    { name: "Trilha", place: 'RUA', split: { VITALIDADE: 70, FORCA: 30 }, exercises: [ex("Trilha", 1, "1 h", ...LEGS, 'TIBIAL', 'FLEXORES_QUADRIL')] }
   ] },
   { name: "Lutas", icon: "🥊", items: [
-    { name: "Muay thai", place: 'LUTA', split: { AGILIDADE: 60, VITALIDADE: 30, FORCA: 10 }, exercises: [ex("Corda", 3, "3 min", 'PANTURRILHAS'), ex("Sombra", 3, "3 min", 'OMBROS', ...CORE), ex("Saco / manopla", 5, "3 min", 'OMBROS', 'PEITO', 'TRICEPS', 'QUADRICEPS', ...CORE)] },
-    { name: "Boxe", place: 'LUTA', split: { AGILIDADE: 50, VITALIDADE: 30, FORCA: 20 }, exercises: [ex("Sombra", 3, "3 min", 'OMBROS'), ex("Saco", 5, "3 min", 'OMBROS', 'PEITO', 'TRICEPS', ...CORE)] },
-    { name: "Jiu-jitsu", place: 'LUTA', split: { FORCA: 40, AGILIDADE: 40, VITALIDADE: 20 }, exercises: [ex("Técnica", 1, "30 min", 'COSTAS', 'ANTEBRACO', ...CORE), ex("Rola", 5, "5 min", 'COSTAS', 'BICEPS', 'ANTEBRACO', ...LEGS, ...CORE)] },
-    { name: "Judô", place: 'LUTA', split: { FORCA: 50, AGILIDADE: 50 }, exercises: [ex("Quedas e técnica", 1, "40 min", 'COSTAS', 'ANTEBRACO', 'QUADRICEPS', ...CORE)] },
-    { name: "Karatê / taekwondo", place: 'LUTA', split: { AGILIDADE: 70, VITALIDADE: 30 }, exercises: [ex("Kihon / chutes", 1, "40 min", 'QUADRICEPS', 'GLUTEOS', 'OBLIQUOS', 'OMBROS')] }
+    { name: "Muay thai", place: 'LUTA', split: { AGILIDADE: 60, VITALIDADE: 30, FORCA: 10 }, exercises: [ex("Corda", 3, "3 min", 'PANTURRILHAS'), ex("Sombra", 3, "3 min", 'OMBROS', ...CORE), ex("Saco / manopla", 5, "3 min", 'OMBROS', 'PEITO', 'TRICEPS', 'QUADRICEPS', ...CORE, 'SERRATIL')] },
+    { name: "Boxe", place: 'LUTA', split: { AGILIDADE: 50, VITALIDADE: 30, FORCA: 20 }, exercises: [ex("Sombra", 3, "3 min", 'OMBROS'), ex("Saco", 5, "3 min", 'OMBROS', 'PEITO', 'TRICEPS', ...CORE, 'SERRATIL')] },
+    { name: "Jiu-jitsu", place: 'LUTA', split: { FORCA: 40, AGILIDADE: 40, VITALIDADE: 20 }, exercises: [ex("Técnica", 1, "30 min", 'COSTAS', 'ANTEBRACO', ...CORE), ex("Rola", 5, "5 min", 'COSTAS', 'BICEPS', 'ANTEBRACO', ...LEGS, ...CORE, 'PESCOCO')] },
+    { name: "Judô", place: 'LUTA', split: { FORCA: 50, AGILIDADE: 50 }, exercises: [ex("Quedas e técnica", 1, "40 min", 'COSTAS', 'ANTEBRACO', 'QUADRICEPS', ...CORE, 'PESCOCO')] },
+    { name: "Karatê / taekwondo", place: 'LUTA', split: { AGILIDADE: 70, VITALIDADE: 30 }, exercises: [ex("Kihon / chutes", 1, "40 min", 'QUADRICEPS', 'GLUTEOS', 'OBLIQUOS', 'OMBROS', 'FLEXORES_QUADRIL', 'ADUTORES')] }
   ] },
   { name: "Esportes", icon: "⚽", items: [
     { name: "Futebol", place: 'QUADRA', split: { AGILIDADE: 50, VITALIDADE: 50 }, exercises: [ex("Partida", 1, "60 min", ...LEGS)] },
@@ -133,14 +133,14 @@ export const ACTIVITY_TEMPLATES: Category<ActivityTemplate>[] = [
     { name: "Escalada", place: 'ACADEMIA', split: { FORCA: 60, AGILIDADE: 40 }, exercises: [ex("Vias", 6, "1 via", 'COSTAS', 'ANTEBRACO', 'BICEPS', 'OMBROS', ...CORE)] }
   ] },
   { name: "Corpo e mente", icon: "🧘", items: [
-    { name: "Yoga", place: 'ESTUDIO', split: { AGILIDADE: 50, VITALIDADE: 30, DISCIPLINA: 20 }, exercises: [ex("Sequência", 1, "45 min", ...CORE, 'POSTERIORES', 'OMBROS')] },
-    { name: "Pilates", place: 'ESTUDIO', split: { FORCA: 40, AGILIDADE: 40, VITALIDADE: 20 }, exercises: [ex("Aula", 1, "50 min", ...CORE, 'GLUTEOS')] },
+    { name: "Yoga", place: 'ESTUDIO', split: { AGILIDADE: 50, VITALIDADE: 30, DISCIPLINA: 20 }, exercises: [ex("Sequência", 1, "45 min", ...CORE, 'POSTERIORES', 'OMBROS', 'FLEXORES_QUADRIL', 'ADUTORES')] },
+    { name: "Pilates", place: 'ESTUDIO', split: { FORCA: 40, AGILIDADE: 40, VITALIDADE: 20 }, exercises: [ex("Aula", 1, "50 min", ...CORE, 'GLUTEOS', 'ABDUTORES')] },
     { name: "Dança", place: 'ESTUDIO', split: { AGILIDADE: 70, VITALIDADE: 30 }, exercises: [ex("Aula", 1, "60 min", ...LEGS, ...CORE)] },
-    { name: "Alongamento", place: 'CASA', split: { AGILIDADE: 70, VITALIDADE: 30 }, exercises: [ex("Alongamento", 1, "15 min", 'POSTERIORES', 'LOMBAR', 'OMBROS')] }
+    { name: "Alongamento", place: 'CASA', split: { AGILIDADE: 70, VITALIDADE: 30 }, exercises: [ex("Alongamento", 1, "15 min", 'POSTERIORES', 'LOMBAR', 'OMBROS', 'FLEXORES_QUADRIL', 'ADUTORES', 'PESCOCO')] }
   ] },
   { name: "Força", icon: "🏋", items: [
     { name: "Funcional / crossfit", place: 'ACADEMIA', split: { FORCA: 50, VITALIDADE: 30, AGILIDADE: 20 }, exercises: [ex("Circuito", 4, "10 min", ...LEGS, ...CORE, 'OMBROS', 'PEITO')] },
-    { name: "Calistenia", place: 'CASA', split: { FORCA: 60, AGILIDADE: 20, VITALIDADE: 20 }, exercises: [ex("Flexão", 4, "até a falha", 'PEITO', 'TRICEPS', 'OMBROS'), ex("Barra fixa", 4, "até a falha", 'COSTAS', 'BICEPS'), ex("Agachamento", 4, "20", ...LEGS)] },
-    { name: "Academia: corpo todo", place: 'ACADEMIA', split: { FORCA: 80, VITALIDADE: 20 }, exercises: [ex("Agachamento", 4, "10", ...LEGS), ex("Supino", 4, "10", 'PEITO', 'TRICEPS', 'OMBROS'), ex("Remada", 4, "10", 'COSTAS', 'BICEPS'), ex("Desenvolvimento", 3, "10", 'OMBROS', 'TRICEPS')] }
+    { name: "Calistenia", place: 'CASA', split: { FORCA: 60, AGILIDADE: 20, VITALIDADE: 20 }, exercises: [ex("Flexão", 4, "até a falha", 'PEITO', 'TRICEPS', 'OMBROS'), ex("Barra fixa", 4, "até a falha", 'COSTAS', 'BICEPS', 'MEIO_COSTAS'), ex("Agachamento", 4, "20", ...LEGS)] },
+    { name: "Academia: corpo todo", place: 'ACADEMIA', split: { FORCA: 80, VITALIDADE: 20 }, exercises: [ex("Agachamento", 4, "10", ...LEGS), ex("Supino", 4, "10", 'PEITO', 'TRICEPS', 'OMBROS'), ex("Remada", 4, "10", 'COSTAS', 'BICEPS', 'MEIO_COSTAS'), ex("Desenvolvimento", 3, "10", 'OMBROS', 'TRICEPS')] }
   ] }
 ]

@@ -18,7 +18,7 @@ const base = (over: Partial<GameData> = {}): GameData =>
   newGameData({ quests: [], achievements: Object.fromEntries(ACHIEVEMENTS.map(a => [a.id, '2026-01-01'])), ...over })
 
 const quest = (id: number, title: string, daily: boolean, over: Partial<Quest> = {}): Quest => ({
-  id, title, stat: 'FORCA', difficulty: 'E', daily, lastDone: null, penalty: false, times: 1, doneCount: 0, countDate: null, weekdays: [], dueDate: null, recur: '', earned: 0, prevDueDate: null, petId: null, timesDone: 0, ...over
+  id, title, stat: 'FORCA', difficulty: 'E', daily, lastDone: null, penalty: false, times: 1, doneCount: 0, countDate: null, weekdays: [], dueDate: null, recur: '', earned: 0, prevDueDate: null, petId: null, timesDone: 0, planId: null, exercise: '', ...over
 })
 
 beforeEach(() => G.setDataForTest(base()))
@@ -808,5 +808,41 @@ describe('XP de atributo escalona', () => {
     const back = G.removeXp(up, 250, 'INTELIGENCIA')
     expect(back.player.stats.INTELIGENCIA).toBe(1)
     expect(back.player.statXp.INTELIGENCIA).toBe(0)
+  })
+})
+
+describe('treino ligado a quest', () => {
+  const plano = () => ({ id: 77, name: 'Peito', place: 'ACADEMIA' as const, exercises: [{ name: 'Supino', sets: 3, reps: '10', weightKg: 0, muscles: [] }, { name: 'Flexão', sets: 3, reps: '10', weightKg: 0, muscles: [] }], statSplit: { FORCA: 100 }, notes: '' })
+  it('registrar o treino conclui a quest ligada', () => {
+    G.setDataForTest(base({ plans: [plano()] }))
+    G.addPlanQuest(plano(), [], false)
+    expect(d().quests[d().quests.length - 1].planId).toBe(77)
+    G.logPlan(plano(), 40, ['Supino'], '')
+    expect(G.isDone(d().quests[d().quests.length - 1])).toBe(true)
+  })
+  it('exercício ligado só conclui quando feito; série também conta', () => {
+    G.setDataForTest(base({ plans: [plano()] }))
+    G.addQuest('50 flexões', 'FORCA', 'D', true, 1, [], null, '', null, 77, 'Flexão')
+    G.logPlan(plano(), 30, ['Supino'], '')
+    expect(G.isDone(d().quests[d().quests.length - 1])).toBe(false)
+    G.logPlan(plano(), 30, ['Supino', 'Flexão'], '')
+    expect(G.isDone(d().quests[d().quests.length - 1])).toBe(true)
+    G.addQuest('Supino do dia', 'FORCA', 'D', true, 1, [], null, '', null, null, 'Supino')
+    G.logLift('supino', 60, 8)
+    expect(G.isDone(d().quests[d().quests.length - 1])).toBe(true)
+  })
+  it('apagar o treino mantém a quest sem a ligação', () => {
+    G.setDataForTest(base({ plans: [plano()] }))
+    G.addPlanQuest(plano(), [1, 3, 5], false)
+    G.deletePlan(77)
+    const q = d().quests[d().quests.length - 1]
+    expect(q.planId).toBe(null)
+    expect(q.weekdays).toEqual([1, 3, 5])
+  })
+  it('novos grupos musculares existem e entram nas lesões', async () => {
+    const M = await import('../src/game/models')
+    expect(M.MUSCLES.length).toBe(21)
+    expect(M.AREA_INFO.QUADRIL.muscles).toContain('ADUTORES')
+    expect(normalize({ quests: [{ id: 1, title: 'x', planId: 5, exercise: 'Supino' }] }).quests[0].planId).toBe(5)
   })
 })

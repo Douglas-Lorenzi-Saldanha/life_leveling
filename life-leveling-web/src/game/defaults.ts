@@ -17,7 +17,7 @@ export const defaultQuests = (): Quest[] => [
 ]
 
 function q(id: number, title: string, stat: Quest['stat'], difficulty: Quest['difficulty'], daily: boolean): Quest {
-  return { id, title, stat, difficulty, daily, lastDone: null, penalty: false, times: 1, doneCount: 0, countDate: null, weekdays: [], dueDate: null, recur: '', earned: 0, prevDueDate: null, petId: null, timesDone: 0 }
+  return { id, title, stat, difficulty, daily, lastDone: null, penalty: false, times: 1, doneCount: 0, countDate: null, weekdays: [], dueDate: null, recur: '', earned: 0, prevDueDate: null, petId: null, timesDone: 0, planId: null, exercise: '' }
 }
 
 export const PENALTIES = [
@@ -273,7 +273,7 @@ export function normalize(raw: unknown): GameData {
   d.injuries = list(raw.injuries, r => fill<Injury>({ id: 0, area: 'JOELHO', muscle: null, side: '', note: '', since: '', healedOn: null }, r))
     .filter(i => (BODY_AREAS as string[]).includes(i.area))
   if ('quests' in raw) d.quests = list(raw.quests, r => ({ ...fill(questD, r), weekdays: days(isObj(r) ? r.weekdays : null), dueDate: isObj(r) && typeof r.dueDate === 'string' ? r.dueDate : null,
-    prevDueDate: isObj(r) && typeof r.prevDueDate === 'string' ? r.prevDueDate : null, petId: isObj(r) && typeof r.petId === 'number' ? r.petId : null,
+    prevDueDate: isObj(r) && typeof r.prevDueDate === 'string' ? r.prevDueDate : null, petId: isObj(r) && typeof r.petId === 'number' ? r.petId : null, planId: isObj(r) && typeof r.planId === 'number' ? r.planId : null,
     recur: isObj(r) && ['SEMANAL', 'MENSAL', 'ANUAL'].includes(r.recur as string) ? r.recur as string : '' }))
   if ('cleanTasks' in raw) d.cleanTasks = list(raw.cleanTasks, r => ({ ...fill(cleanD, r), weekdays: days(isObj(r) ? r.weekdays : null) }))
   if ('dungeon' in raw) d.dungeon = list(raw.dungeon, r => fill({ id: 0, title: '', tip: '', blocks: 1, done: false }, r))

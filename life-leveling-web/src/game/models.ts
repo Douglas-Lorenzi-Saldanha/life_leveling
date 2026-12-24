@@ -55,6 +55,10 @@ export interface Quest {
   petId: number | null
   /** Quantas vezes a quest foi concluída no total (para objetivos ligados a ela). */
   timesDone: number
+  /** Treino ligado: registrar esse treino conclui a quest sozinha. */
+  planId: number | null
+  /** Exercício ligado: fazer esse exercício (no treino ou numa série) conclui a quest sozinha. */
+  exercise: string
 }
 
 export type PetSpecies = 'GATO' | 'CACHORRO' | 'AVE' | 'PEIXE' | 'ROEDOR' | 'REPTIL' | 'OUTRO'
@@ -186,12 +190,30 @@ export const PLACE_INFO: Record<TrainPlace, { label: string; glyph: string; icon
   ESTUDIO: { label: 'Estúdio (yoga, dança)', glyph: '🧘', icon: 'estudio' }
 }
 
-export type Muscle = 'PEITO' | 'OMBROS' | 'BICEPS' | 'TRICEPS' | 'ANTEBRACO' | 'ABDOMEN' | 'OBLIQUOS' | 'COSTAS' | 'TRAPEZIO' | 'LOMBAR' | 'GLUTEOS' | 'QUADRICEPS' | 'POSTERIORES' | 'PANTURRILHAS'
-export const MUSCLES: Muscle[] = ['PEITO', 'OMBROS', 'BICEPS', 'TRICEPS', 'ANTEBRACO', 'ABDOMEN', 'OBLIQUOS', 'COSTAS', 'TRAPEZIO', 'LOMBAR', 'GLUTEOS', 'QUADRICEPS', 'POSTERIORES', 'PANTURRILHAS']
+export type Muscle = 'PESCOCO' | 'TRAPEZIO' | 'OMBROS' | 'PEITO' | 'SERRATIL' | 'BICEPS' | 'TRICEPS' | 'ANTEBRACO' | 'ABDOMEN' | 'OBLIQUOS' | 'COSTAS' | 'MEIO_COSTAS' | 'LOMBAR' | 'GLUTEOS' | 'ABDUTORES' | 'FLEXORES_QUADRIL' | 'QUADRICEPS' | 'ADUTORES' | 'POSTERIORES' | 'PANTURRILHAS' | 'TIBIAL'
+export const MUSCLES: Muscle[] = ['PESCOCO', 'TRAPEZIO', 'OMBROS', 'PEITO', 'SERRATIL', 'BICEPS', 'TRICEPS', 'ANTEBRACO', 'ABDOMEN', 'OBLIQUOS', 'COSTAS', 'MEIO_COSTAS', 'LOMBAR', 'GLUTEOS', 'ABDUTORES', 'FLEXORES_QUADRIL', 'QUADRICEPS', 'ADUTORES', 'POSTERIORES', 'PANTURRILHAS', 'TIBIAL']
 export const MUSCLE_LABEL: Record<Muscle, string> = {
-  PEITO: 'Peito', OMBROS: 'Ombros', BICEPS: 'Bíceps', TRICEPS: 'Tríceps', ANTEBRACO: 'Antebraço', ABDOMEN: 'Abdômen',
-  OBLIQUOS: 'Oblíquos', COSTAS: 'Costas', TRAPEZIO: 'Trapézio', LOMBAR: 'Lombar', GLUTEOS: 'Glúteos',
-  QUADRICEPS: 'Quadríceps', POSTERIORES: 'Posteriores da coxa', PANTURRILHAS: 'Panturrilhas'
+  PESCOCO: 'Pescoço',
+  TRAPEZIO: 'Trapézio',
+  OMBROS: 'Ombros',
+  PEITO: 'Peito',
+  SERRATIL: 'Serrátil',
+  BICEPS: 'Bíceps',
+  TRICEPS: 'Tríceps',
+  ANTEBRACO: 'Antebraço',
+  ABDOMEN: 'Abdômen',
+  OBLIQUOS: 'Oblíquos',
+  COSTAS: 'Dorsais (costas)',
+  MEIO_COSTAS: 'Meio das costas (romboides)',
+  LOMBAR: 'Lombar',
+  GLUTEOS: 'Glúteos',
+  ABDUTORES: 'Abdutores (glúteo médio)',
+  FLEXORES_QUADRIL: 'Flexores do quadril',
+  QUADRICEPS: 'Quadríceps',
+  ADUTORES: 'Adutores (parte interna da coxa)',
+  POSTERIORES: 'Posteriores da coxa',
+  PANTURRILHAS: 'Panturrilhas',
+  TIBIAL: 'Tibial (canela)'
 }
 
 export interface Exercise { name: string; sets: number; reps: string; weightKg: number; muscles: Muscle[] }
@@ -258,14 +280,14 @@ export const STYLE_LABEL: Record<DietStyle, string> = {
 export type BodyArea = 'PESCOCO' | 'OMBRO' | 'COTOVELO' | 'PUNHO' | 'COLUNA' | 'QUADRIL' | 'JOELHO' | 'TORNOZELO' | 'MUSCULO'
 export const BODY_AREAS: BodyArea[] = ['PESCOCO', 'OMBRO', 'COTOVELO', 'PUNHO', 'COLUNA', 'QUADRIL', 'JOELHO', 'TORNOZELO', 'MUSCULO']
 export const AREA_INFO: Record<BodyArea, { label: string; muscles: Muscle[] }> = {
-  PESCOCO: { label: 'Pescoço', muscles: ['TRAPEZIO'] },
+  PESCOCO: { label: 'Pescoço', muscles: ['PESCOCO', 'TRAPEZIO'] },
   OMBRO: { label: 'Ombro', muscles: ['OMBROS'] },
   COTOVELO: { label: 'Cotovelo', muscles: ['BICEPS', 'TRICEPS', 'ANTEBRACO'] },
   PUNHO: { label: 'Punho / mão', muscles: ['ANTEBRACO'] },
-  COLUNA: { label: 'Coluna / lombar', muscles: ['LOMBAR', 'COSTAS'] },
-  QUADRIL: { label: 'Quadril', muscles: ['GLUTEOS'] },
+  COLUNA: { label: 'Coluna / lombar', muscles: ['LOMBAR', 'COSTAS', 'MEIO_COSTAS'] },
+  QUADRIL: { label: 'Quadril', muscles: ['GLUTEOS', 'ABDUTORES', 'ADUTORES', 'FLEXORES_QUADRIL'] },
   JOELHO: { label: 'Joelho', muscles: ['QUADRICEPS', 'POSTERIORES'] },
-  TORNOZELO: { label: 'Tornozelo / pé', muscles: ['PANTURRILHAS'] },
+  TORNOZELO: { label: 'Tornozelo / pé', muscles: ['PANTURRILHAS', 'TIBIAL'] },
   MUSCULO: { label: 'Músculo específico', muscles: [] }
 }
 /** Lesão ou limitação registrada (mesmo formato do Android). */

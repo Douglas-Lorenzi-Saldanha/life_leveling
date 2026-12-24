@@ -91,6 +91,9 @@ function QuestRow(p: { q: Quest; short?: boolean; onMore: () => void; onUncheck?
   if (q.daily && q.weekdays.length > 0) base += ` · ${G.weekdaysLabel(q.weekdays)}`
   if (q.recur) base += ` · ${G.recurLabel(q.recur)}`
   if (!q.daily && q.dueDate) base += G.isLate(q) ? ` · ATRASADA (${dayBr(q.dueDate)})` : ` · para ${dayBr(q.dueDate)}`
+  const plan = G.S.data.plans.find(x => x.id === q.planId)
+  if (q.exercise) base += ` · 🏋 ${q.exercise}`
+  else if (plan) base += ` · 🏋 ${plan.name}`
   return (
     <div>
       <TaskRow
@@ -115,6 +118,10 @@ function QuestDialog(p: { quest: Quest | null; onClose: () => void }) {
   const [due, setDue] = useState<string | null>(q?.dueDate ?? null)
   const [dueOk, setDueOk] = useState(true)
   const [recur, setRecur] = useState(q?.recur ?? '')
+  const [planId, setPlanId] = useState<number | null>(q?.planId ?? null)
+  const [exercise, setExercise] = useState(q?.exercise ?? '')
+  const plans = G.S.data.plans
+  const plan = plans.find(x => x.id === planId)
   if (templates) return <QuestTemplates onClose={p.onClose} />
   return (
     <Dialog title={q ? 'Editar quest' : 'Nova quest'} onClose={p.onClose}
@@ -123,8 +130,8 @@ function QuestDialog(p: { quest: Quest | null; onClose: () => void }) {
         <Btn solid disabled={!title.trim() || !dueOk || (!daily && recur !== '' && !due)} onClick={() => {
           const dueIso = daily ? null : due
           const r = daily ? '' : recur
-          if (q) G.editQuest({ ...q, title, stat, difficulty: diff, daily, times, weekdays, dueDate: dueIso, recur: r })
-          else G.addQuest(title, stat, diff, daily, times, weekdays, dueIso, r)
+          if (q) G.editQuest({ ...q, title, stat, difficulty: diff, daily, times, weekdays, dueDate: dueIso, recur: r, planId, exercise })
+          else G.addQuest(title, stat, diff, daily, times, weekdays, dueIso, r, null, planId, exercise)
           p.onClose()
         }}>{q ? 'Salvar' : 'Criar'}</Btn>
       </>}>
@@ -136,6 +143,21 @@ function QuestDialog(p: { quest: Quest | null; onClose: () => void }) {
       <Chips>{DIFFICULTIES.map(df => <Chip label={`${df} · ${DIFF_XP[df]}`} on={diff === df} color="var(--gold)" onClick={() => setDiff(df)} />)}</Chips>
       <Stepper label="Quantas vezes" value={times} unit="x" min={1} max={20} onChange={setTimes} />
       <Hint>{times > 1 ? `Cada vez vale +${DIFF_XP[diff]} XP (total ${DIFF_XP[diff] * times} XP). Conclui na ${times}ª.` : 'Para tarefas que se repetem no dia, como encher a garrafa de água.'}</Hint>
+      {!q?.penalty && plans.length > 0 && <>
+        <div class="muted small">Ligar a um treino (opcional)</div>
+        <Chips>
+          <Chip label="Nenhum" on={planId === null && !exercise} onClick={() => { setPlanId(null); setExercise('') }} />
+          {plans.map(x => <Chip label={x.name} on={planId === x.id} color="var(--purple)" onClick={() => { setPlanId(x.id); setExercise('') }} />)}
+        </Chips>
+        {plan && plan.exercises.length > 0 && <>
+          <div class="muted small">Conclui quando eu fizer</div>
+          <Chips>
+            <Chip label="O treino inteiro" on={!exercise} color="var(--purple)" onClick={() => setExercise('')} />
+            {plan.exercises.map(e => <Chip label={e.name} on={exercise.toLowerCase() === e.name.toLowerCase()} color="var(--purple)" onClick={() => setExercise(e.name)} />)}
+          </Chips>
+        </>}
+        {plan && <Hint>{exercise ? `Marcar "${exercise}" no treino (ou registrar uma série dele) conclui esta quest sozinha.` : `Registrar "${plan.name}" conclui esta quest sozinha.`}</Hint>}
+      </>}
       {!q?.penalty && <>
         <div class="muted small">Frequência</div>
         <Chips>{([['', 'Uma vez'], ['DIARIA', 'Todo dia'], ['SEMANAL', 'Semanal'], ['MENSAL', 'Mensal'], ['ANUAL', 'Anual']] as [string, string][]).map(([k, l]) =>

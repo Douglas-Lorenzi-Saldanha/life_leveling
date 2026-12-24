@@ -413,8 +413,8 @@ export function splitForMuscles(muscles: Muscle[]): StatMap {
   const acc: Partial<Record<Stat, number>> = {}
   const add = (s: Stat, w: number) => { acc[s] = (acc[s] ?? 0) + w }
   for (const m of muscles) {
-    if (['QUADRICEPS', 'POSTERIORES', 'GLUTEOS', 'PANTURRILHAS'].includes(m)) { add('FORCA', 0.6); add('AGILIDADE', 0.4) }
-    else if (['ABDOMEN', 'OBLIQUOS', 'LOMBAR'].includes(m)) { add('VITALIDADE', 0.6); add('AGILIDADE', 0.4) }
+    if (['QUADRICEPS', 'POSTERIORES', 'GLUTEOS', 'PANTURRILHAS', 'ADUTORES', 'ABDUTORES', 'FLEXORES_QUADRIL', 'TIBIAL'].includes(m)) { add('FORCA', 0.6); add('AGILIDADE', 0.4) }
+    else if (['ABDOMEN', 'OBLIQUOS', 'LOMBAR', 'SERRATIL'].includes(m)) { add('VITALIDADE', 0.6); add('AGILIDADE', 0.4) }
     else add('FORCA', 1)
   }
   const total = Object.values(acc).reduce((a, b) => a + (b ?? 0), 0)
@@ -502,7 +502,7 @@ export const deleteBadHabit = (id: number) => update(d => ({ ...d, badHabits: d.
 // ----------------------------------------------------------------- quests
 
 function newQuest(title: string, stat: Stat, difficulty: Difficulty, daily: boolean, times = 1, penalty = false): Quest {
-  return { id: nextId(), title, stat, difficulty, daily, lastDone: null, penalty, times, doneCount: 0, countDate: null, weekdays: [], dueDate: null, recur: '', earned: 0, prevDueDate: null, petId: null, timesDone: 0 }
+  return { id: nextId(), title, stat, difficulty, daily, lastDone: null, penalty, times, doneCount: 0, countDate: null, weekdays: [], dueDate: null, recur: '', earned: 0, prevDueDate: null, petId: null, timesDone: 0, planId: null, exercise: '' }
 }
 
 export const isDone = (q: Quest) =>
@@ -559,7 +559,12 @@ export function questCount(q: Quest): number {
 }
 
 export function completeQuest(id: number) {
-  act('quest', d0 => {
+  act('quest', d0 => completeQuestIn(d0, id))
+}
+
+/** Conclui a quest dentro de outra ação (ex.: registrar um treino ligado a ela). */
+export function completeQuestIn(d0: GameData, id: number): GameData {
+  {
     const q = d0.quests.find(x => x.id === id)
     if (!q || isDone(q)) return d0
     const t = today()
@@ -604,16 +609,16 @@ export function completeQuest(id: number) {
       }
     }
     return d
-  })
+  }
 }
 
-export function addQuest(title: string, stat: Stat, difficulty: Difficulty, daily: boolean, times = 1, weekdays: number[] = [], dueDate: string | null = null, recur = '', petId: number | null = null) {
+export function addQuest(title: string, stat: Stat, difficulty: Difficulty, daily: boolean, times = 1, weekdays: number[] = [], dueDate: string | null = null, recur = '', petId: number | null = null, planId: number | null = null, exercise = '') {
   const r = daily || !RECURS.includes(recur) ? '' : recur
   update(d => (!title.trim() ? d : {
     ...d,
     quests: [...d.quests, {
       ...newQuest(title.trim(), stat, difficulty, daily, clamp(times, 1, 20)), weekdays: questDays(daily, weekdays),
-      dueDate: daily ? null : dueDate ?? (r ? today() : null), recur: r, petId
+      dueDate: daily ? null : dueDate ?? (r ? today() : null), recur: r, petId, planId, exercise: exercise.trim()
     }]
   }))
 }
@@ -1004,8 +1009,37 @@ export function logPlan(plan: WorkoutPlan, minutes: number, done: string[], note
       planName: plan.name, place: plan.place, statSplit: plan.statSplit, exercisesDone: done,
       muscles: [...new Set(plan.exercises.filter(e => done.length === 0 || done.includes(e.name)).flatMap(e => e.muscles))]
     }
-    return gainXpSplit({ ...d0, workouts: [w, ...d0.workouts] }, workoutXp(minutes), plan.statSplit, `Treino: ${plan.name} (${minutes} min)`)
+    const d = gainXpSplit({ ...d0, workouts: [w, ...d0.workouts] }, workoutXp(minutes), plan.statSplit, `Treino: ${plan.name} (${minutes} min)`)
+    return completeLinkedQuests(d, plan.id, done.length ? done : plan.exercises.map(e => e.name))
   })
+}
+
+/** A quest está valendo agora (não feita, é dia dela e não está só agendada para depois)? */
+const availableNow = (q: Quest) => !q.penalty && !isDone(q) && (!q.daily || activeOn(q)) && !isScheduled(q)
+
+/**
+ * Quests ligadas ao treino: registrar o treino [planId] (ou fazer um dos [exercises]) conclui sozinho.
+ * Mesma regra do Android (Game.completeLinkedQuests).
+ */
+export function completeLinkedQuests(d0: GameData, planId: number | null, exercises: string[]): GameData {
+  const names = new Set(exercises.map(e => e.trim().toLowerCase()))
+  let d = d0
+  for (const q of d0.quests) {
+    if (!availableNow(q) || (q.planId === null && !q.exercise)) continue
+    const hit = q.exercise
+      ? names.has(q.exercise.toLowerCase()) && (q.planId === null || planId === null || q.planId === planId)
+      : q.planId === planId
+    if (!hit) continue
+    d = completeQuestIn(d, q.id)
+    notify(`✔ Quest concluída pelo treino: ${q.title}`)
+  }
+  return d
+}
+
+/** Cria uma quest ligada a um treino (botão "Virar quest" do treino). */
+export function addPlanQuest(plan: WorkoutPlan, weekdays: number[], weekly: boolean) {
+  const stat = (Object.entries(plan.statSplit) as [Stat, number][]).sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'FORCA'
+  addQuest(`Treino: ${plan.name}`, stat, 'C', !weekly, 1, weekly ? [] : weekdays, null, weekly ? 'SEMANAL' : '', null, plan.id)
 }
 
 export function savePlan(plan: WorkoutPlan) {
@@ -1017,7 +1051,8 @@ export function savePlan(plan: WorkoutPlan) {
   })
 }
 
-export const deletePlan = (id: number) => update(d => ({ ...d, plans: d.plans.filter(p => p.id !== id) }))
+/** Apaga o treino; as quests ligadas a ele continuam, só perdem a ligação. */
+export const deletePlan = (id: number) => update(d => ({ ...d, plans: d.plans.filter(p => p.id !== id), quests: d.quests.map(q => (q.planId === id ? { ...q, planId: null } : q)) }))
 export const deleteWorkout = (id: number) => update(d => ({ ...d, workouts: d.workouts.filter(w => w.id !== id) }))
 
 export function bestLift(exercise: string) {
@@ -1034,7 +1069,7 @@ export function logLift(exercise: string, weightKg: number, reps: number) {
     let d: GameData = { ...d0, lifts: [rec, ...d0.lifts] }
     d = gainXp(d, 10, 'FORCA', `Série: ${exercise} ${fmtKg(weightKg)} x ${reps}`)
     if (previous !== null && oneRepMax(rec) > previous) d = gainXp(d, 40, 'FORCA', `NOVO RECORDE em ${exercise}`)
-    return d
+    return completeLinkedQuests(d, null, [exercise])
   })
 }
 
