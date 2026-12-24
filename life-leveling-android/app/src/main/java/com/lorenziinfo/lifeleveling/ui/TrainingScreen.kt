@@ -246,11 +246,65 @@ private fun PlanCard(plan: WorkoutPlan, onLog: () -> Unit, onEdit: () -> Unit) {
         }
         Text(Game.splitLabel(plan.statSplit), color = Sys.Purple, fontSize = 12.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(top = 4.dp))
         Spacer(Modifier.height(8.dp))
+        val linked = Game.data.quests.filter { it.planId == plan.id || (it.exercise.isNotBlank() && plan.exercises.any { e -> e.name.equals(it.exercise, true) }) }
+        if (linked.isNotEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            IconText("quests", "Quests: " + linked.joinToString(" · ") { q ->
+                q.title + when {
+                    q.daily && q.weekdays.isNotEmpty() -> " (${Game.weekdaysLabel(q.weekdays)})"
+                    q.daily -> " (todo dia)"
+                    q.recur.isNotEmpty() -> " (${Game.recurLabel(q.recur).lowercase()})"
+                    else -> ""
+                }
+            }, Sys.Blue, size = 14.dp, fontSize = 12.sp, bold = false)
+        }
+        Spacer(Modifier.height(8.dp))
+        var makeQuest by remember { mutableStateOf(false) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SysButton("Registrar", Modifier.weight(1f), filled = true) { onLog() }
+            SysButton("Virar quest", Modifier.weight(1f), color = Sys.Blue) { makeQuest = true }
             SysButton("Editar", Modifier.weight(1f), color = Sys.Muted) { onEdit() }
         }
+        if (makeQuest) PlanQuestDialog(plan, onDismiss = { makeQuest = false })
     }
+}
+
+/** Cria a quest do treino: em quais dias ele entra na Missão Diária (ou uma vez por semana). */
+@Composable
+private fun PlanQuestDialog(plan: WorkoutPlan, onDismiss: () -> Unit) {
+    var weekly by remember { mutableStateOf(false) }
+    var days by remember { mutableStateOf(setOf<Int>()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Sys.PanelDark,
+        title = { Text("Quest: ${plan.name}", color = Sys.Blue) },
+        text = {
+            Column {
+                Text("Quando você faz esse treino?", color = Sys.Muted, fontSize = 12.sp)
+                FlowChips {
+                    Chip("Em dias da semana", !weekly) { weekly = false }
+                    Chip("1 vez por semana (qualquer dia)", weekly) { weekly = true }
+                }
+                if (!weekly) {
+                    FlowChips {
+                        Game.WEEKDAY_SHORT.forEachIndexed { i, w ->
+                            Chip(w, (i + 1) in days) { days = if ((i + 1) in days) days - (i + 1) else days + (i + 1) }
+                        }
+                    }
+                    SectionHint(if (days.isEmpty()) "Nenhum dia marcado = todo dia." else "Nesses dias, o treino entra na Missão Diária.")
+                }
+                SectionHint("Ao registrar este treino, a quest se conclui sozinha.")
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                Game.addPlanQuest(plan, days.sorted(), weekly)
+                Game.notify("Quest criada: Treino: ${plan.name}")
+                onDismiss()
+            }) { Text("Criar quest", color = Sys.Blue) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar", color = Sys.Muted) } }
+    )
 }
 
 @Composable

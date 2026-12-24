@@ -1274,5 +1274,51 @@ class GameFlowTest {
         assertEquals(6, Game.duesForMonth(next.plusMonths(5)).first().index)
         assertTrue(Game.duesForMonth(next.plusMonths(6)).isEmpty())
     }
+
+    // ------------------------------------------------ treino ligado a quest
+
+    private fun planoPeito() = com.lorenziinfo.lifeleveling.data.WorkoutPlan(
+        77, "Peito", com.lorenziinfo.lifeleveling.data.TrainPlace.ACADEMIA,
+        exercises = listOf(com.lorenziinfo.lifeleveling.data.Exercise("Supino"), com.lorenziinfo.lifeleveling.data.Exercise("Flexão")),
+        statSplit = mapOf(Stat.FORCA to 100)
+    )
+
+    @Test
+    fun registrarTreinoConcluiAQuestLigada() {
+        start(base().copy(plans = listOf(planoPeito())))
+        Game.addPlanQuest(planoPeito(), emptyList(), weekly = false)
+        val q = d.quests.last()
+        assertEquals(77L, q.planId)
+        assertTrue(q.daily)
+        Game.logPlan(planoPeito(), 40, listOf("Supino"), "")
+        assertTrue(Game.isDone(d.quests.last()))
+    }
+
+    @Test
+    fun exercicioLigadoSoConcluiQuandoFeito() {
+        start(base().copy(plans = listOf(planoPeito())))
+        Game.addQuest("50 flexões", Stat.FORCA, Difficulty.D, true, planId = 77, exercise = "Flexão")
+        Game.logPlan(planoPeito(), 30, listOf("Supino"), "")
+        assertTrue(!Game.isDone(d.quests.last()))
+        Game.logPlan(planoPeito(), 30, listOf("Supino", "Flexão"), "")
+        assertTrue(Game.isDone(d.quests.last()))
+    }
+
+    @Test
+    fun serieDoExercicioConcluiAQuest() {
+        start(base())
+        Game.addQuest("Supino do dia", Stat.FORCA, Difficulty.D, true, exercise = "Supino")
+        Game.logLift("supino", 60.0, 8)
+        assertTrue(Game.isDone(d.quests.last()))
+    }
+
+    @Test
+    fun apagarTreinoMantemAQuest() {
+        start(base().copy(plans = listOf(planoPeito())))
+        Game.addPlanQuest(planoPeito(), listOf(1, 3, 5), weekly = false)
+        Game.deletePlan(77)
+        assertEquals(null, d.quests.last().planId)
+        assertEquals(listOf(1, 3, 5), d.quests.last().weekdays)
+    }
 }
 

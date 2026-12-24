@@ -242,6 +242,7 @@ private fun QuestRow(q: Quest, short: Boolean, onUncheck: (() -> Unit)? = null, 
     if (q.daily && q.weekdays.isNotEmpty()) base += " · " + Game.weekdaysLabel(q.weekdays)
     if (q.recur.isNotEmpty()) base += " · " + Game.recurLabel(q.recur)
     if (!q.daily && q.dueDate != null) base += if (Game.isLate(q)) " · ATRASADA (${fmtDayBr(q.dueDate)})" else " · para ${fmtDayBr(q.dueDate)}"
+    linkLabel(q)?.let { base += " · $it" }
     TaskRow(
         title = if (q.times > 1) "${q.title}  ($count/${q.times})" else q.title,
         subtitle = if (q.times > 1) "$base · toque a cada vez" else base,
@@ -257,6 +258,16 @@ private fun QuestRow(q: Quest, short: Boolean, onUncheck: (() -> Unit)? = null, 
     }
 }
 
+/** "treino Peito e tríceps", "exercício Flexão": de onde a quest se conclui sozinha. */
+private fun linkLabel(q: Quest): String? {
+    val plan = Game.data.plans.find { it.id == q.planId }
+    return when {
+        q.exercise.isNotBlank() -> "🏋 ${q.exercise}"
+        plan != null -> "🏋 ${plan.name}"
+        else -> null
+    }
+}
+
 /** Criar (quest = null) ou editar uma quest. */
 @Composable
 private fun QuestDialog(quest: Quest?, onDismiss: () -> Unit) {
@@ -269,6 +280,8 @@ private fun QuestDialog(quest: Quest?, onDismiss: () -> Unit) {
     var weekdays by remember { mutableStateOf(quest?.weekdays?.toSet() ?: emptySet()) }
     var recur by remember { mutableStateOf(quest?.recur ?: "") }
     var due by remember { mutableStateOf(quest?.dueDate?.let { isoToDateDigits(it) } ?: "") }
+    var planId by remember { mutableStateOf(quest?.planId) }
+    var exercise by remember { mutableStateOf(quest?.exercise ?: "") }
     val dueDate = dateDigitsToDate(due)
     val dueOk = due.isEmpty() || dueDate != null
 
@@ -308,6 +321,28 @@ private fun QuestDialog(quest: Quest?, onDismiss: () -> Unit) {
                     else "Para tarefas que se repetem no dia, como encher a garrafa de água.",
                     color = Sys.Muted, fontSize = 12.sp
                 )
+                val plans = Game.data.plans
+                if (plans.isNotEmpty() && quest?.penalty != true) {
+                    Spacer(Modifier.height(6.dp))
+                    Text("Ligar a um treino (opcional)", color = Sys.Muted, fontSize = 12.sp)
+                    FlowChips {
+                        Chip("Nenhum", planId == null && exercise.isBlank()) { planId = null; exercise = "" }
+                        plans.forEach { p -> Chip(p.name, planId == p.id, color = Sys.Purple) { planId = p.id; exercise = "" } }
+                    }
+                    val plan = plans.find { it.id == planId }
+                    if (plan != null && plan.exercises.isNotEmpty()) {
+                        Text("Conclui quando eu fizer", color = Sys.Muted, fontSize = 12.sp)
+                        FlowChips {
+                            Chip("O treino inteiro", exercise.isBlank(), color = Sys.Purple) { exercise = "" }
+                            plan.exercises.forEach { e -> Chip(e.name, exercise.equals(e.name, true), color = Sys.Purple) { exercise = e.name } }
+                        }
+                    }
+                    if (plan != null) Text(
+                        if (exercise.isBlank()) "Registrar \"${plan.name}\" conclui esta quest sozinha."
+                        else "Marcar \"$exercise\" no treino (ou registrar uma série dele) conclui esta quest sozinha.",
+                        color = Sys.Muted, fontSize = 12.sp
+                    )
+                }
                 if (quest?.penalty != true) {
                     Spacer(Modifier.height(6.dp))
                     Text("Frequência", color = Sys.Muted, fontSize = 12.sp)
@@ -359,8 +394,8 @@ private fun QuestDialog(quest: Quest?, onDismiss: () -> Unit) {
                     val days = weekdays.toList()
                     val dueIso = if (daily) null else dueDate?.toString()
                     val r = if (daily) "" else recur
-                    if (quest == null) Game.addQuest(title, stat, difficulty, daily, times, days, dueIso, r)
-                    else Game.editQuest(quest.copy(title = title, stat = stat, difficulty = difficulty, daily = daily, times = times, weekdays = days, dueDate = dueIso, recur = r))
+                    if (quest == null) Game.addQuest(title, stat, difficulty, daily, times, days, dueIso, r, planId = planId, exercise = exercise)
+                    else Game.editQuest(quest.copy(title = title, stat = stat, difficulty = difficulty, daily = daily, times = times, weekdays = days, dueDate = dueIso, recur = r, planId = planId, exercise = exercise))
                     onDismiss()
                 }
             ) { Text(if (quest == null) "Criar" else "Salvar", color = Sys.Blue) }

@@ -491,8 +491,9 @@ object Game {
         fun add(s: Stat, w: Double) { acc[s] = (acc[s] ?: 0.0) + w }
         muscles.forEach { m ->
             when (m) {
-                Muscle.QUADRICEPS, Muscle.POSTERIORES, Muscle.GLUTEOS, Muscle.PANTURRILHAS -> { add(Stat.FORCA, 0.6); add(Stat.AGILIDADE, 0.4) }
-                Muscle.ABDOMEN, Muscle.OBLIQUOS, Muscle.LOMBAR -> { add(Stat.VITALIDADE, 0.6); add(Stat.AGILIDADE, 0.4) }
+                Muscle.QUADRICEPS, Muscle.POSTERIORES, Muscle.GLUTEOS, Muscle.PANTURRILHAS,
+                Muscle.ADUTORES, Muscle.ABDUTORES, Muscle.FLEXORES_QUADRIL, Muscle.TIBIAL -> { add(Stat.FORCA, 0.6); add(Stat.AGILIDADE, 0.4) }
+                Muscle.ABDOMEN, Muscle.OBLIQUOS, Muscle.LOMBAR, Muscle.SERRATIL -> { add(Stat.VITALIDADE, 0.6); add(Stat.AGILIDADE, 0.4) }
                 else -> add(Stat.FORCA, 1.0)
             }
         }
@@ -624,9 +625,12 @@ object Game {
         else -> q.doneCount
     }
 
-    fun completeQuest(id: Long) = act("quest") { d0 ->
-        val q = d0.quests.find { it.id == id } ?: return@act d0
-        if (isDone(q)) return@act d0
+    fun completeQuest(id: Long) = act("quest") { d0 -> completeQuestIn(d0, id) }
+
+    /** Conclui a quest dentro de outra ação (ex.: registrar um treino ligado a ela). */
+    internal fun completeQuestIn(d0: GameData, id: Long): GameData {
+        val q = d0.quests.find { it.id == id } ?: return d0
+        if (isDone(q)) return d0
         val t = today()
         val count = questCount(q) + 1
         val finished = count >= q.times
@@ -649,7 +653,7 @@ object Game {
             })
             notify("Próxima vez: ${next.substring(8, 10)}/${next.substring(5, 7)}/${next.substring(0, 4)}")
         }
-        if (!finished) return@act d
+        if (!finished) return d
 
         val daily = dailyToday(d)
         if (q.daily && daily.isNotEmpty() && daily.all { it.lastDone == t } && d.lastDailyClear != t) {
@@ -668,12 +672,13 @@ object Game {
                 notify("🛡 $streak dias seguidos! Você ganhou um Escudo de sequência (${d.streakShields}/$MAX_SHIELDS).")
             }
         }
-        d
+        return d
     }
 
     fun addQuest(
         title: String, stat: Stat, difficulty: Difficulty, daily: Boolean, times: Int = 1,
-        weekdays: List<Int> = emptyList(), dueDate: String? = null, recur: String = "", petId: Long? = null
+        weekdays: List<Int> = emptyList(), dueDate: String? = null, recur: String = "", petId: Long? = null,
+        planId: Long? = null, exercise: String = ""
     ) = update { d ->
         if (title.isBlank()) return@update d
         val r = if (daily) "" else recur.takeIf { it in RECURS } ?: ""
@@ -681,7 +686,7 @@ object Game {
             nextId(), title.trim(), stat, difficulty, daily, times = times.coerceIn(1, 20),
             weekdays = if (daily) weekdays.filter { it in 1..7 }.distinct().sorted().takeIf { it.size < 7 } ?: emptyList() else emptyList(),
             dueDate = if (daily) null else dueDate ?: if (r.isNotEmpty()) today() else null,
-            recur = r, petId = petId
+            recur = r, petId = petId, planId = planId, exercise = exercise.trim()
         ))
     }
 
@@ -1153,8 +1158,41 @@ object Game {
             planName = plan.name, place = plan.place, statSplit = plan.statSplit, exercisesDone = done,
             muscles = plan.exercises.filter { done.isEmpty() || it.name in done }.flatMap { it.muscles }.distinct()
         )
-        val d = d0.copy(workouts = listOf(w) + d0.workouts)
-        gainXpSplit(d, workoutXp(minutes), plan.statSplit, "Treino: ${plan.name} ($minutes min)")
+        var d = d0.copy(workouts = listOf(w) + d0.workouts)
+        d = gainXpSplit(d, workoutXp(minutes), plan.statSplit, "Treino: ${plan.name} ($minutes min)")
+        val doneNames = if (done.isEmpty()) plan.exercises.map { it.name } else done
+        completeLinkedQuests(d, plan.id, doneNames)
+    }
+
+    /** A quest está valendo agora (não feita, é dia dela e não está só agendada para depois)? */
+    private fun availableNow(q: Quest): Boolean =
+        !q.penalty && !isDone(q) && (!q.daily || activeOn(q)) && !isScheduled(q)
+
+    /**
+     * Quests ligadas ao treino: registrar o treino [planId] (ou fazer um dos [exercises]) conclui sozinho.
+     * Quest só com treino: conclui ao registrar esse treino. Quest com exercício: conclui quando ele é feito.
+     */
+    internal fun completeLinkedQuests(d0: GameData, planId: Long?, exercises: List<String>): GameData {
+        val names = exercises.map { it.trim().lowercase() }.toSet()
+        var d = d0
+        d0.quests.filter { q ->
+            availableNow(q) && (q.planId != null || q.exercise.isNotBlank()) &&
+                (if (q.exercise.isNotBlank()) q.exercise.lowercase() in names && (q.planId == null || planId == null || q.planId == planId)
+                else q.planId == planId)
+        }.forEach { q ->
+            d = completeQuestIn(d, q.id)
+            notify("✔ Quest concluída pelo treino: ${q.title}")
+        }
+        return d
+    }
+
+    /** Cria uma quest ligada a um treino (botão "Virar quest" do treino). */
+    fun addPlanQuest(plan: WorkoutPlan, weekdays: List<Int>, weekly: Boolean) {
+        val stat = plan.statSplit.maxByOrNull { it.value }?.key ?: Stat.FORCA
+        addQuest(
+            "Treino: ${plan.name}", stat, Difficulty.C, daily = !weekly, weekdays = if (weekly) emptyList() else weekdays,
+            recur = if (weekly) "SEMANAL" else "", planId = plan.id
+        )
     }
 
     fun savePlan(plan: WorkoutPlan) = update { d ->
@@ -1163,7 +1201,10 @@ object Game {
         else d.copy(plans = d.plans + plan.copy(id = nextId()))
     }
 
-    fun deletePlan(id: Long) = update { d -> d.copy(plans = d.plans.filterNot { it.id == id }) }
+    /** Apaga o treino; as quests ligadas a ele continuam, só perdem a ligação. */
+    fun deletePlan(id: Long) = update { d ->
+        d.copy(plans = d.plans.filterNot { it.id == id }, quests = d.quests.map { if (it.planId == id) it.copy(planId = null) else it })
+    }
 
     fun logWorkout(type: WorkoutType, minutes: Int, notes: String) = act("treino") { d0 ->
         val w = Workout(nextId(), today(), type, minutes, notes.trim())
@@ -1185,7 +1226,7 @@ object Game {
         if (previous != null && rec.oneRepMax > previous) {
             d = gainXp(d, 40, Stat.FORCA, "NOVO RECORDE em $exercise")
         }
-        d
+        completeLinkedQuests(d, null, listOf(exercise))
     }
 
     fun deleteLift(id: Long) = update { d -> d.copy(lifts = d.lifts.filterNot { it.id == id }) }

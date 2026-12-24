@@ -66,7 +66,11 @@ data class Quest(
     /** Pet ligado à quest (cuidados do companheiro). */
     val petId: Long? = null,
     /** Quantas vezes a quest foi concluída no total (para objetivos ligados a ela). */
-    val timesDone: Int = 0
+    val timesDone: Int = 0,
+    /** Treino ligado: registrar esse treino conclui a quest sozinha. */
+    val planId: Long? = null,
+    /** Exercício ligado: fazer esse exercício (no treino ou numa série) conclui a quest sozinha. */
+    val exercise: String = ""
 )
 
 /** Objetivo de longo prazo: uma meta com número (ex.: ler 12 livros, guardar R$ 5.000). */
@@ -241,9 +245,27 @@ data class Exercise(
 /** Grupos musculares do mapa do corpo (frente e costas). */
 @Serializable
 enum class Muscle(val label: String) {
-    PEITO("Peito"), OMBROS("Ombros"), BICEPS("Bíceps"), TRICEPS("Tríceps"), ANTEBRACO("Antebraço"),
-    ABDOMEN("Abdômen"), OBLIQUOS("Oblíquos"), COSTAS("Costas"), TRAPEZIO("Trapézio"), LOMBAR("Lombar"),
-    GLUTEOS("Glúteos"), QUADRICEPS("Quadríceps"), POSTERIORES("Posteriores da coxa"), PANTURRILHAS("Panturrilhas")
+    PESCOCO("Pescoço"),
+    TRAPEZIO("Trapézio"),
+    OMBROS("Ombros"),
+    PEITO("Peito"),
+    SERRATIL("Serrátil"),
+    BICEPS("Bíceps"),
+    TRICEPS("Tríceps"),
+    ANTEBRACO("Antebraço"),
+    ABDOMEN("Abdômen"),
+    OBLIQUOS("Oblíquos"),
+    COSTAS("Dorsais (costas)"),
+    MEIO_COSTAS("Meio das costas (romboides)"),
+    LOMBAR("Lombar"),
+    GLUTEOS("Glúteos"),
+    ABDUTORES("Abdutores (glúteo médio)"),
+    FLEXORES_QUADRIL("Flexores do quadril"),
+    QUADRICEPS("Quadríceps"),
+    ADUTORES("Adutores (parte interna da coxa)"),
+    POSTERIORES("Posteriores da coxa"),
+    PANTURRILHAS("Panturrilhas"),
+    TIBIAL("Tibial (canela)")
 }
 
 /** Um treino montado pelo jogador, com a divisão de XP entre atributos. */
@@ -403,14 +425,14 @@ enum class DietStyle(val label: String) {
 /** Regiões do corpo para registrar lesões e limitações. */
 @Serializable
 enum class BodyArea(val label: String, val muscles: List<Muscle>) {
-    PESCOCO("Pescoço", listOf(Muscle.TRAPEZIO)),
+    PESCOCO("Pescoço", listOf(Muscle.PESCOCO, Muscle.TRAPEZIO)),
     OMBRO("Ombro", listOf(Muscle.OMBROS)),
     COTOVELO("Cotovelo", listOf(Muscle.BICEPS, Muscle.TRICEPS, Muscle.ANTEBRACO)),
     PUNHO("Punho / mão", listOf(Muscle.ANTEBRACO)),
-    COLUNA("Coluna / lombar", listOf(Muscle.LOMBAR, Muscle.COSTAS)),
-    QUADRIL("Quadril", listOf(Muscle.GLUTEOS)),
+    COLUNA("Coluna / lombar", listOf(Muscle.LOMBAR, Muscle.COSTAS, Muscle.MEIO_COSTAS)),
+    QUADRIL("Quadril", listOf(Muscle.GLUTEOS, Muscle.ABDUTORES, Muscle.ADUTORES, Muscle.FLEXORES_QUADRIL)),
     JOELHO("Joelho", listOf(Muscle.QUADRICEPS, Muscle.POSTERIORES)),
-    TORNOZELO("Tornozelo / pé", listOf(Muscle.PANTURRILHAS)),
+    TORNOZELO("Tornozelo / pé", listOf(Muscle.PANTURRILHAS, Muscle.TIBIAL)),
     MUSCULO("Músculo específico", emptyList())
 }
 
