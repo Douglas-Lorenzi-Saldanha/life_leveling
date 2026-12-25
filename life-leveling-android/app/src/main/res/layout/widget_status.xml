@@ -6,7 +6,7 @@
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg"
     android:orientation="vertical"
-    android:padding="12dp">
+    android:padding="10dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -16,8 +16,8 @@
 
         <ImageView
             android:id="@+id/ws_avatar"
-            android:layout_width="56dp"
-            android:layout_height="56dp"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
             android:contentDescription="Foto do Jogador"
             android:scaleType="centerCrop"
             android:src="@drawable/ic_launcher_foreground" />
@@ -82,7 +82,7 @@
                 android:layout_height="wrap_content"
                 android:text="1"
                 android:textColor="#3DA9FC"
-                android:textSize="26sp"
+                android:textSize="22sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -99,7 +99,7 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
+        android:layout_marginTop="3dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -136,7 +136,7 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
+        android:layout_marginTop="3dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -180,193 +180,200 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="3dp"
-        android:gravity="center_vertical"
+        android:layout_marginTop="2dp"
         android:orientation="horizontal">
 
-        <TextView
-            android:id="@+id/ws_forca_label"
-            android:layout_width="34dp"
-            android:layout_height="wrap_content"
-            android:fontFamily="monospace"
-            android:text="FOR"
-            android:textColor="#8FA3BF"
-            android:textSize="11sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/ws_forca_value"
-            android:layout_width="30dp"
-            android:layout_height="wrap_content"
-            android:text="1"
-            android:textColor="#E6F1FF"
-            android:textSize="13sp"
-            android:textStyle="bold" />
-
-        <ProgressBar
-            android:id="@+id/ws_forca_bar"
-            style="?android:attr/progressBarStyleHorizontal"
+        <LinearLayout
             android:layout_width="0dp"
-            android:layout_height="5dp"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="3dp"
             android:layout_weight="1"
-            android:max="100"
-            android:progress="0"
-            android:progressDrawable="@drawable/widget_bar_stat" />
-    </LinearLayout>
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="3dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+            <TextView
+                android:id="@+id/ws_forca_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="monospace"
+                android:text="FOR"
+                android:textColor="#8FA3BF"
+                android:textSize="9sp"
+                android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/ws_agilidade_label"
-            android:layout_width="34dp"
-            android:layout_height="wrap_content"
-            android:fontFamily="monospace"
-            android:text="AGI"
-            android:textColor="#8FA3BF"
-            android:textSize="11sp"
-            android:textStyle="bold" />
+            <TextView
+                android:id="@+id/ws_forca_value"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="1"
+                android:textColor="#E6F1FF"
+                android:textSize="15sp"
+                android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/ws_agilidade_value"
-            android:layout_width="30dp"
-            android:layout_height="wrap_content"
-            android:text="1"
-            android:textColor="#E6F1FF"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            <ProgressBar
+                android:id="@+id/ws_forca_bar"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="4dp"
+                android:max="100"
+                android:progress="0"
+                android:progressDrawable="@drawable/widget_bar_stat" />
+        </LinearLayout>
 
-        <ProgressBar
-            android:id="@+id/ws_agilidade_bar"
-            style="?android:attr/progressBarStyleHorizontal"
+        <LinearLayout
             android:layout_width="0dp"
-            android:layout_height="5dp"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="3dp"
             android:layout_weight="1"
-            android:max="100"
-            android:progress="0"
-            android:progressDrawable="@drawable/widget_bar_stat" />
-    </LinearLayout>
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="3dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+            <TextView
+                android:id="@+id/ws_agilidade_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="monospace"
+                android:text="AGI"
+                android:textColor="#8FA3BF"
+                android:textSize="9sp"
+                android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/ws_vitalidade_label"
-            android:layout_width="34dp"
-            android:layout_height="wrap_content"
-            android:fontFamily="monospace"
-            android:text="VIT"
-            android:textColor="#8FA3BF"
-            android:textSize="11sp"
-            android:textStyle="bold" />
+            <TextView
+                android:id="@+id/ws_agilidade_value"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="1"
+                android:textColor="#E6F1FF"
+                android:textSize="15sp"
+                android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/ws_vitalidade_value"
-            android:layout_width="30dp"
-            android:layout_height="wrap_content"
-            android:text="1"
-            android:textColor="#E6F1FF"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            <ProgressBar
+                android:id="@+id/ws_agilidade_bar"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="4dp"
+                android:max="100"
+                android:progress="0"
+                android:progressDrawable="@drawable/widget_bar_stat" />
+        </LinearLayout>
 
-        <ProgressBar
-            android:id="@+id/ws_vitalidade_bar"
-            style="?android:attr/progressBarStyleHorizontal"
+        <LinearLayout
             android:layout_width="0dp"
-            android:layout_height="5dp"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="3dp"
             android:layout_weight="1"
-            android:max="100"
-            android:progress="0"
-            android:progressDrawable="@drawable/widget_bar_stat" />
-    </LinearLayout>
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="3dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+            <TextView
+                android:id="@+id/ws_vitalidade_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="monospace"
+                android:text="VIT"
+                android:textColor="#8FA3BF"
+                android:textSize="9sp"
+                android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/ws_inteligencia_label"
-            android:layout_width="34dp"
-            android:layout_height="wrap_content"
-            android:fontFamily="monospace"
-            android:text="INT"
-            android:textColor="#8FA3BF"
-            android:textSize="11sp"
-            android:textStyle="bold" />
+            <TextView
+                android:id="@+id/ws_vitalidade_value"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="1"
+                android:textColor="#E6F1FF"
+                android:textSize="15sp"
+                android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/ws_inteligencia_value"
-            android:layout_width="30dp"
-            android:layout_height="wrap_content"
-            android:text="1"
-            android:textColor="#E6F1FF"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            <ProgressBar
+                android:id="@+id/ws_vitalidade_bar"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="4dp"
+                android:max="100"
+                android:progress="0"
+                android:progressDrawable="@drawable/widget_bar_stat" />
+        </LinearLayout>
 
-        <ProgressBar
-            android:id="@+id/ws_inteligencia_bar"
-            style="?android:attr/progressBarStyleHorizontal"
+        <LinearLayout
             android:layout_width="0dp"
-            android:layout_height="5dp"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="3dp"
             android:layout_weight="1"
-            android:max="100"
-            android:progress="0"
-            android:progressDrawable="@drawable/widget_bar_stat" />
-    </LinearLayout>
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="3dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+            <TextView
+                android:id="@+id/ws_inteligencia_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="monospace"
+                android:text="INT"
+                android:textColor="#8FA3BF"
+                android:textSize="9sp"
+                android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/ws_disciplina_label"
-            android:layout_width="34dp"
-            android:layout_height="wrap_content"
-            android:fontFamily="monospace"
-            android:text="DIS"
-            android:textColor="#8FA3BF"
-            android:textSize="11sp"
-            android:textStyle="bold" />
+            <TextView
+                android:id="@+id/ws_inteligencia_value"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="1"
+                android:textColor="#E6F1FF"
+                android:textSize="15sp"
+                android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/ws_disciplina_value"
-            android:layout_width="30dp"
-            android:layout_height="wrap_content"
-            android:text="1"
-            android:textColor="#E6F1FF"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            <ProgressBar
+                android:id="@+id/ws_inteligencia_bar"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="4dp"
+                android:max="100"
+                android:progress="0"
+                android:progressDrawable="@drawable/widget_bar_stat" />
+        </LinearLayout>
 
-        <ProgressBar
-            android:id="@+id/ws_disciplina_bar"
-            style="?android:attr/progressBarStyleHorizontal"
+        <LinearLayout
             android:layout_width="0dp"
-            android:layout_height="5dp"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="3dp"
             android:layout_weight="1"
-            android:max="100"
-            android:progress="0"
-            android:progressDrawable="@drawable/widget_bar_stat" />
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/ws_disciplina_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="monospace"
+                android:text="DIS"
+                android:textColor="#8FA3BF"
+                android:textSize="9sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/ws_disciplina_value"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="1"
+                android:textColor="#E6F1FF"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <ProgressBar
+                android:id="@+id/ws_disciplina_bar"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="4dp"
+                android:max="100"
+                android:progress="0"
+                android:progressDrawable="@drawable/widget_bar_stat" />
+        </LinearLayout>
     </LinearLayout>
 
     <TextView
         android:id="@+id/ws_footer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="5dp"
+        android:layout_marginTop="4dp"
         android:ellipsize="end"
         android:maxLines="1"
         android:text="Missão Diária 0/0 · 🔥 0"
