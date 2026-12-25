@@ -80,9 +80,11 @@ internal object WidgetArt {
             if (glow != null && glowOn) setShadowLayer(radius, 0f, 0f, glow.copy(alpha = 0.8f).toArgb())
         }
 
-    /** Escreve na linha de base [y]; corta com reticências se passar de [max]. */
+    /** Escreve na linha de base [y]; se passar de [max], diminui um pouco a letra e, em último caso, corta com reticências. */
     private fun Canvas.write(s: String, x: Float, y: Float, p: TextPaint, max: Float = Float.MAX_VALUE) {
-        val t = if (max == Float.MAX_VALUE) s else TextUtils.ellipsize(s, p, max.coerceAtLeast(0f), TextUtils.TruncateAt.END).toString()
+        val min = p.textSize * 0.8f
+        while (p.measureText(s) > max && p.textSize > min) p.textSize -= 0.5f
+        val t = if (p.measureText(s) <= max) s else TextUtils.ellipsize(s, p, max.coerceAtLeast(0f), TextUtils.TruncateAt.END).toString()
         drawText(t, x, y, p)
     }
 
@@ -183,7 +185,7 @@ internal object WidgetArt {
     fun showBars(h: Int) = h >= 200
     /** Widget alto (4x4): foto e nome maiores e barrinha de progresso em cada atributo. */
     fun tall(h: Int) = h >= 320
-    fun hudHeight(h: Int) = 92 + (if (showBars(h)) 19 else 0) + (if (showStats(h)) 20 else 0) + (if (tall(h)) 29 else 0)
+    fun hudHeight(h: Int) = 92 + (if (showBars(h)) 19 else 0) + (if (showStats(h)) 20 else 0) + (if (tall(h)) 26 else 0)
 
     /** Título, foto, nível, HP, XP, atributos e a divisória da lista. */
     fun statusHud(context: Context, widgetW: Int, widgetH: Int, list: WidgetQuests): Bitmap {
@@ -198,15 +200,15 @@ internal object WidgetArt {
             val z = if (big) 62f / 44f else 1f // proporção do cabeçalho
             val tx = 44f * z + 10f
             avatar(27f, 44f * z)
-            val level = text(Sys.Blue, 28f * z, 900, glow = Sys.Blue)
+            val level = text(Sys.Blue, if (big) 35f else 28f, 900, glow = Sys.Blue)
             val lw = maxOf(level.measureText("${p.level}"), 32f)
             write("NÍVEL", w, if (big) 38f else 36f, text(Sys.Muted, if (big) 10f else 9f, spacing = 0.15f).apply { textAlign = Paint.Align.RIGHT })
-            write("${p.level}", w - 1f, if (big) 74f else 62f, level.apply { textAlign = Paint.Align.RIGHT })
+            write("${p.level}", w - 1f, if (big) 72f else 62f, level.apply { textAlign = Paint.Align.RIGHT })
             val max = w - tx - lw - 8f
             write("${p.name} ${Game.prestigeStars(p)}".trim(), tx, if (big) 44f else 40f, text(Sys.Text, if (big) 19f else 15f, 700), max)
             write("Título: ${Game.displayTitle()}", tx, if (big) 63f else 54f, text(Sys.Purple, if (big) 13f else 11f), max)
             write("Rank ${Game.rank(p.level)} · Poder ${Game.totalPower(p)}", tx, if (big) 81f else 68f, text(Sys.Gold, if (big) 13f else 11f, 700), max)
-            var y = if (big) 97f else 77f
+            var y = if (big) 95f else 77f
             if (showBars(widgetH)) {
                 val half = (w - 10f) / 2
                 val need = Game.xpToNext(p.level)
@@ -240,7 +242,7 @@ internal object WidgetArt {
                         drawRoundRect(r, 2f, 2f, stroke(Sys.BlueDim, 0.8f))
                     }
                 }
-                y += if (big) 29f else 20f
+                y += if (big) 28f else 20f
             }
             divider(list.title, y - 1f, w, if (list.dailyCleared) Sys.Green else Sys.Blue, p.streak)
         }
