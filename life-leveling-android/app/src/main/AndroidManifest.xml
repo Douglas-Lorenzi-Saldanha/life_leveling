@@ -81,13 +81,25 @@
         <receiver
             android:name=".widget.StatusWidget"
             android:exported="true"
-            android:label="Life Leveling · Status">
+            android:label="Life Leveling · Status 4x3">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_status_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.StatusWidgetLarge"
+            android:exported="true"
+            android:label="Life Leveling · Status 4x4">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_status_large_info" />
         </receiver>
 
         <receiver

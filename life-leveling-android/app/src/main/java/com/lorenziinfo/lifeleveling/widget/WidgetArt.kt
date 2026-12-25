@@ -181,7 +181,9 @@ internal object WidgetArt {
     /** Altura da parte de cima do Status; em widgets baixos, some primeiro a linha de atributos e depois as barras. */
     fun showStats(h: Int) = h >= 235
     fun showBars(h: Int) = h >= 200
-    fun hudHeight(h: Int) = 92 + (if (showBars(h)) 19 else 0) + (if (showStats(h)) 20 else 0)
+    /** Widget alto (4x4): foto e nome maiores e barrinha de progresso em cada atributo. */
+    fun tall(h: Int) = h >= 320
+    fun hudHeight(h: Int) = 92 + (if (showBars(h)) 19 else 0) + (if (showStats(h)) 20 else 0) + (if (tall(h)) 29 else 0)
 
     /** Título, foto, nível, HP, XP, atributos e a divisória da lista. */
     fun statusHud(context: Context, widgetW: Int, widgetH: Int, list: WidgetQuests): Bitmap {
@@ -192,16 +194,19 @@ internal object WidgetArt {
             val p = d.player
             title("STATUS", w, Sys.Blue)
             // foto, nome, título, rank e nível
-            avatar(27f, 44f)
-            val level = text(Sys.Blue, 28f, 900, glow = Sys.Blue)
+            val big = tall(widgetH)
+            val z = if (big) 62f / 44f else 1f // proporção do cabeçalho
+            val tx = 44f * z + 10f
+            avatar(27f, 44f * z)
+            val level = text(Sys.Blue, 28f * z, 900, glow = Sys.Blue)
             val lw = maxOf(level.measureText("${p.level}"), 32f)
-            write("NÍVEL", w, 36f, text(Sys.Muted, 9f, spacing = 0.15f).apply { textAlign = Paint.Align.RIGHT })
-            write("${p.level}", w - 1f, 62f, level.apply { textAlign = Paint.Align.RIGHT })
-            val max = w - 54f - lw - 8f
-            write("${p.name} ${Game.prestigeStars(p)}".trim(), 54f, 40f, text(Sys.Text, 15f, 700), max)
-            write("Título: ${Game.displayTitle()}", 54f, 54f, text(Sys.Purple, 11f), max)
-            write("Rank ${Game.rank(p.level)} · Poder ${Game.totalPower(p)}", 54f, 68f, text(Sys.Gold, 11f, 700), max)
-            var y = 77f
+            write("NÍVEL", w, if (big) 38f else 36f, text(Sys.Muted, if (big) 10f else 9f, spacing = 0.15f).apply { textAlign = Paint.Align.RIGHT })
+            write("${p.level}", w - 1f, if (big) 74f else 62f, level.apply { textAlign = Paint.Align.RIGHT })
+            val max = w - tx - lw - 8f
+            write("${p.name} ${Game.prestigeStars(p)}".trim(), tx, if (big) 44f else 40f, text(Sys.Text, if (big) 19f else 15f, 700), max)
+            write("Título: ${Game.displayTitle()}", tx, if (big) 63f else 54f, text(Sys.Purple, if (big) 13f else 11f), max)
+            write("Rank ${Game.rank(p.level)} · Poder ${Game.totalPower(p)}", tx, if (big) 81f else 68f, text(Sys.Gold, if (big) 13f else 11f, 700), max)
+            var y = if (big) 97f else 77f
             if (showBars(widgetH)) {
                 val half = (w - 10f) / 2
                 val need = Game.xpToNext(p.level)
@@ -227,8 +232,15 @@ internal object WidgetArt {
                     icon(s.icon, x, y, 12f, Sys.Blue)
                     write(s.short, x + 14f, y + 9.6f, lp)
                     write(v, x + total - vp.measureText(v), y + 10.4f, vp)
+                    if (big) {
+                        val r = RectF(i * cell + 3f, y + 16f, (i + 1) * cell - 3f, y + 20f)
+                        val f = ((p.statXp[s] ?: 0).toFloat() / Game.statXpToNext(p.stats[s] ?: 1)).coerceIn(0f, 1f)
+                        drawRoundRect(r, 2f, 2f, fill(Sys.PanelDark))
+                        if (f > 0f) drawRoundRect(RectF(r.left, r.top, r.left + maxOf(r.width() * f, 3f), r.bottom), 2f, 2f, fill(Sys.Purple))
+                        drawRoundRect(r, 2f, 2f, stroke(Sys.BlueDim, 0.8f))
+                    }
                 }
-                y += 20f
+                y += if (big) 29f else 20f
             }
             divider(list.title, y - 1f, w, if (list.dailyCleared) Sys.Green else Sys.Blue, p.streak)
         }

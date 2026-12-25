@@ -22,7 +22,7 @@ import com.lorenziinfo.lifeleveling.data.widgetQuests
 import com.lorenziinfo.lifeleveling.ui.Sys
 
 /** Widget "Status": a janela de status e a Missão Diária (depois dela, as outras quests). */
-class StatusWidget : AppWidgetProvider() {
+open class StatusWidget : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         Game.ensureLoaded(context)
@@ -41,14 +41,19 @@ class StatusWidget : AppWidgetProvider() {
         fun refresh(context: Context) {
             runCatching {
                 val manager = AppWidgetManager.getInstance(context)
-                manager.getAppWidgetIds(ComponentName(context, StatusWidget::class.java)).forEach { show(context, manager, it) }
+                listOf(StatusWidget::class.java, StatusWidgetLarge::class.java).forEach { c ->
+                    manager.getAppWidgetIds(ComponentName(context, c)).forEach { show(context, manager, it) }
+                }
             }
         }
 
         private fun show(context: Context, manager: AppWidgetManager, id: Int) {
-            val (w, h) = WidgetArt.size(manager, id, 293, 260)
+            val (w, h) = WidgetArt.size(manager, id, 293, if (large(manager, id)) 358 else 260)
             manager.updateAppWidget(id, views(context, w, h))
         }
+
+        private fun large(manager: AppWidgetManager, id: Int) =
+            manager.getAppWidgetInfo(id)?.provider?.className == StatusWidgetLarge::class.java.name
 
         internal fun views(context: Context, w: Int, h: Int): RemoteViews {
             val list = Game.widgetQuests()
@@ -111,6 +116,9 @@ class StatusWidget : AppWidgetProvider() {
         )
     }
 }
+
+/** O mesmo widget em 4x4: foto maior, progresso dos atributos e mais quests. */
+class StatusWidgetLarge : StatusWidget()
 
 /** Toque na caixa de uma quest do widget: conclui e salva na hora. */
 class WidgetActionReceiver : BroadcastReceiver() {

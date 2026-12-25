@@ -1,8 +1,6 @@
 name: Checar erros (Android Lint)
-
 on:
   workflow_dispatch:
-
 jobs:
   lint:
     runs-on: ubuntu-latest
@@ -12,15 +10,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
+        with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.14.3'
-      - name: Lint
-        run: gradle :app:lintDebug --no-daemon -Pandroid.lint.abortOnError=false || true
-      - name: Relatório
+        with: { gradle-version: '8.14.3' }
+      - name: Testes
+        run: gradle :app:testDebugUnitTest --no-daemon
+      - name: Previas
+        if: always()
         run: |
-          f=$(ls app/build/reports/lint-results-debug.txt 2>/dev/null || true)
-          if [ -n "$f" ]; then cat "$f"; else ls -R app/build/reports || true; fi
+          for f in app/build/widget-preview/*.png; do echo "IMG $(basename $f)"; base64 -w 3000 $f | sed 's/^/B64 /'; done
+          python3 - <<'P'
+          import glob,re
+          for f in glob.glob('app/build/test-results/**/*.xml',recursive=True):
+              for m in re.finditer(r'<failure message="(.{0,600})',open(f).read(),re.S): print('FAIL',f[-40:],m.group(1))
+          P

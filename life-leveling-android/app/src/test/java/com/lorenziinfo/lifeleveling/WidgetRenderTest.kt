@@ -113,6 +113,16 @@ class WidgetRenderTest {
     }
 
     @Test
+    fun versao4x4MostraMaisQuests() {
+        val nove = (1L..9L).map { q(it, "Quest $it", true) }
+        Game.setDataForTest(estado(*nove.toTypedArray(), nivel = 12).let { it.copy(player = it.player.copy(statXp = mapOf(Stat.FORCA to 60, Stat.VITALIDADE to 30))) })
+        fun linhas(h: Int, nome: String) = montar(nome, StatusWidget.views(context, 293, h), 293, h).count { it.startsWith("Quest ") }
+        assertTrue(linhas(358, "6_4x4") >= linhas(260, "3b") + 2)
+        Game.setDataForTest(estado(*diarias, *outras, nivel = 100))
+        montar("7_4x4", StatusWidget.views(context, 293, 358), 293, 358)
+    }
+
+    @Test
     fun widgetPequenoMonta() {
         Game.setDataForTest(estado(*diarias, nivel = 12))
         montar("5_pequeno", LevelWidget.views(context, 293, 104), 293, 104)
