@@ -7,10 +7,13 @@ import './ui/sfx'
 import { S, tick } from './game/game'
 import { flush, init } from './game/storage'
 import { App } from './ui/App'
+import { startLinked } from './game/linkedSave'
 import { unlockAudio } from './ui/sfx'
 import { registerPwa } from './ui/pwa'
 
 init()
+// Save ligado a um arquivo do Drive (Chrome/Edge no computador)
+startLinked()
 render(<App />, document.getElementById('app')!)
 registerPwa()
 

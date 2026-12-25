@@ -1,9 +1,10 @@
-import { useState } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
 import * as G from '../game/game'
+import * as LS from '../game/linkedSave'
 import { decrypt, encrypt, exportJson, importJson, isEncrypted, resetStorage } from '../game/storage'
 import { todayIso } from '../game/dates'
 import { THEMES, THEME_KEYS } from './theme'
-import { Btn, Chip, Chips, Confirm, Dialog, Field, Hint, Panel, SwitchRow, useGame } from './components'
+import { Btn, Chip, Chips, Confirm, Dialog, Field, Hint, Panel, SwitchRow, SysIcon, useGame } from './components'
 import { play } from './sfx'
 import { checkForUpdate } from './pwa'
 import { ReceiveTransferDialog, SendTransferDialog } from './Transfer'
@@ -82,6 +83,7 @@ export function SettingsScreen() {
         <Hint>No iPhone, o som segue o volume de mídia. Com a chave de silencioso ligada, o iPhone pode silenciar o app.</Hint>
       </Panel>
 
+      <LinkedSavePanel />
       <Panel title="BACKUP" accent="var(--gold)">
         <Hint>Seus dados ficam só neste aparelho. Faça backup de vez em quando: se o app for apagado, o progresso vai junto.</Hint>
         <Btn full color="var(--gold)" onClick={() => setBackup(true)}>💾 Fazer backup</Btn>
@@ -192,6 +194,55 @@ function A11yPanel() {
       <SwitchRow title="Avisos ficam mais tempo" subtitle="As mensagens do Sistema ficam 6 segundos na tela." on={a.longNotices} onChange={v => set({ longNotices: v })} />
       <Hint>Também funciona com o VoiceOver do iPhone e com o zoom do navegador (Ctrl + no computador). No computador dá para usar tudo pelo teclado (Tab e Enter).</Hint>
       {changed && <Btn full sm color="var(--muted)" onClick={() => G.setA11y(defaultA11y())}>Voltar ao padrão</Btn>}
+    </Panel>
+  )
+}
+
+/** Save ligado a um arquivo do Google Drive (pasta do Drive para computador). */
+function LinkedSavePanel() {
+  useGame()
+  const [, force] = useState(0)
+  useEffect(() => LS.onLinkedChange(() => force(x => x + 1)), [])
+  const [unlinkAsk, setUnlinkAsk] = useState(false)
+  const [prevAsk, setPrevAsk] = useState(false)
+  const m = LS.meta()
+  const d = G.S.data
+  if (!LS.linkSupported()) return (
+    <Panel title="SAVE NO DRIVE (CELULAR + PC)" accent="var(--green)">
+      <Hint>Este navegador não deixa o app ficar ligado a um arquivo. No computador, use o Chrome ou o Edge. No iPhone não existe: use o backup manual abaixo.</Hint>
+    </Panel>
+  )
+  return (
+    <Panel title="SAVE NO DRIVE (CELULAR + PC)" accent="var(--green)">
+      {!m ? <>
+        <Hint>Liga o seu save a um arquivo dentro da pasta do Google Drive (com o Google Drive para computador instalado, ela aparece como G:\Meu Drive). O app lê o arquivo ao abrir e grava nele quando algo muda. No celular, ligue o mesmo arquivo em Configurações → Save no Drive.</Hint>
+        <Btn full solid color="var(--green)" onClick={() => void LS.createLinked()}>☁ Criar save no Drive</Btn>
+        <div class="gap" />
+        <Btn full color="var(--green)" onClick={() => void LS.openLinked()}>Usar um save que já está no Drive</Btn>
+      </> : <>
+        <div class="green bold"><SysIcon name="ligado" size={16} glow="var(--green)" /> Ligado a: {m.name}</div>
+        <div class="muted small">Última sincronização: {LS.fmtSync(m.syncedAt)}</div>
+        {LS.L.needsPermission && <>
+          <Hint>O navegador pede para liberar o arquivo de novo (é uma segurança do Chrome).</Hint>
+          <Btn full solid color="var(--orange)" onClick={() => void LS.syncLinked(true)}>Liberar o arquivo do save</Btn>
+        </>}
+        <Hint>Grava sozinho uns 20 segundos depois de cada mudança e ao sair da aba. Ao abrir, puxa a versão mais nova. Quem sobe para a nuvem é o Google Drive para computador (pode levar alguns minutos).</Hint>
+        <div class="row" style={{ gap: '8px' }}>
+          <div class="grow"><Btn full color="var(--green)" onClick={() => { LS.flushLinked(); void LS.syncLinked(true) }}>Sincronizar agora</Btn></div>
+          <div class="grow"><Btn full color="var(--muted)" onClick={() => setUnlinkAsk(true)}>Desligar</Btn></div>
+        </div>
+        {LS.hasPrevious() && <><div class="gap" /><Btn full color="var(--orange)" onClick={() => setPrevAsk(true)}>↺ Voltar para a cópia anterior</Btn></>}
+      </>}
+      <Hint>O arquivo vai sem senha (para o celular e o computador abrirem). Ele fica no seu Drive, que só você acessa.</Hint>
+      {LS.L.choice && (
+        <Dialog title="Qual save usar?" color="var(--green)" onClose={() => {}}
+          actions={<><Btn color="var(--gold)" onClick={() => void LS.resolveChoice(false)}>Usar o deste computador</Btn><Btn solid color="var(--green)" onClick={() => void LS.resolveChoice(true)}>Usar o do arquivo</Btn></>}>
+          <div>No arquivo: {LS.L.choice.name || 'Jogador'}, nível {LS.L.choice.level}{LS.L.choice.savedAt ? `, salvo em ${LS.fmtSync(LS.L.choice.savedAt)} (${LS.L.choice.by})` : ''}.</div>
+          <div>Neste computador: {d.player.name || 'Jogador'}, nível {d.player.level}.</div>
+        </Dialog>
+      )}
+      {unlinkAsk && <Confirm title="Desligar o save do Drive?" text="O arquivo continua no Drive e o save continua aqui; eles só param de se atualizar." okLabel="Desligar" danger onOk={() => { void LS.unlink(); setUnlinkAsk(false) }} onClose={() => setUnlinkAsk(false)} />}
+      {prevAsk && <Confirm title="Voltar para a cópia anterior?" text="Troca o save atual pelo que estava antes da última sincronização. O atual vira a nova cópia anterior." okLabel="Voltar" onOk={() => { void LS.restorePrevious(); setPrevAsk(false) }} onClose={() => setPrevAsk(false)} />}
     </Panel>
   )
 }

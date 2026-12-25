@@ -154,7 +154,7 @@ export function isEncrypted(text: string): boolean {
   try { return MARK in JSON.parse(text) } catch { return false }
 }
 
-export function importJson(raw: string): boolean {
+export function importJson(raw: string, silent = false): boolean {
   let parsed: GameData
   try {
     const j = JSON.parse(raw.trim())
@@ -172,7 +172,7 @@ export function importJson(raw: string): boolean {
   }
   try { localStorage.removeItem(ARCHIVE) } catch { /* nada */ }
   update(() => archiveOld(migrate({ ...parsed, settings: { ...parsed.settings, onboarded: true }, archivedTx: 0, archivedMeals: 0, timer: { ...parsed.timer, phase: 'PARADO', endAt: 0, paused: false } })))
-  notify('Backup restaurado.')
+  if (!silent) notify('Backup restaurado.')
   return true
 }
 
