@@ -20,6 +20,7 @@ export function TrainingScreen() {
   const [showAll, setShowAll] = useState(false)
   const [activities, setActivities] = useState(false)
   const [questFor, setQuestFor] = useState<WorkoutPlan | null>(null)
+  const [deleting, setDeleting] = useState<WorkoutPlan | null>(null)
   const exercises = [...new Set(d.lifts.map(l => l.exercise))]
 
   return (
@@ -33,11 +34,12 @@ export function TrainingScreen() {
               <div class="grow" onClick={() => setLogging(p)}>
                 <div class="bold">{p.name}</div>
                 <div class="muted small">{p.exercises.length} exercício(s) · {G.splitLabel(p.statSplit)}</div>
-                {linked.length > 0 && <div class="blue tiny"><SysIcon name="quests" size={12} frame={false} /> {linked.map(q => q.title + (q.daily ? (q.weekdays.length ? ` (${G.weekdaysLabel(q.weekdays)})` : ' (todo dia)') : q.recur ? ` (${G.recurLabel(q.recur).toLowerCase()})` : '')).join(' · ')}</div>}
+                {linked.length > 0 && <div class="blue tiny"><SysIcon name="quests" size={12} frame={false} /> Missões: {linked.map(q => q.title + (q.daily ? (q.weekdays.length ? ` (${G.weekdaysLabel(q.weekdays)})` : ' (todo dia)') : q.recur ? ` (${G.recurLabel(q.recur).toLowerCase()})` : '')).join(' · ')}</div>}
               </div>
               <Btn sm solid onClick={() => setLogging(p)}>Treinar</Btn>
-              <Btn sm color="var(--blue)" onClick={() => setQuestFor(p)}>+ Quest</Btn>
+              <Btn sm color="var(--blue)" onClick={() => setQuestFor(p)}>Missão</Btn>
               <button class="icon-btn" onClick={() => setEditing(p)} aria-label="Editar">✎</button>
+              <button class="icon-btn" onClick={() => setDeleting(p)} aria-label={`Apagar treino ${p.name}`}>✕</button>
             </div>
           )
         })}
@@ -50,18 +52,19 @@ export function TrainingScreen() {
       </Panel>
 
       {questFor && <PlanQuestDialog plan={questFor} onClose={() => setQuestFor(null)} />}
+      {deleting && <Confirm title={`Apagar ${deleting.name}?`} text="O histórico de treinos feitos continua salvo. As missões ligadas a ele continuam, só perdem a ligação." danger okLabel="Apagar" onOk={() => { G.deletePlan(deleting.id); G.notify('Treino apagado.'); setDeleting(null) }} onClose={() => setDeleting(null)} />}
 
       <MuscleMapPanel />
 
       <InjuryPanel />
 
-      <Panel title="RECORDES DE CARGA">
-        {exercises.length === 0 && <Hint>Registre uma série (exercício, peso e repetições) para acompanhar sua força.</Hint>}
+      <Panel title="RECORDES">
+        {exercises.length === 0 && <Hint>Registre uma série (exercício, peso e repetições) para acompanhar sua força. Sem peso (flexão, agachamento livre, barra), deixe o peso vazio: o recorde vira o número de repetições.</Hint>}
         {exercises.map(ex => {
           const best = G.bestLift(ex)!
           return (
             <div class="task" onClick={() => setChart(ex)}>
-              <div class="grow"><b>{ex}</b><div class="muted small">{G.fmtKg(best.weightKg)} x {best.reps} · 1RM estimado {G.fmtKg(Math.round(oneRepMax(best) * 10) / 10)}</div></div>
+              <div class="grow"><b>{ex}</b><div class="muted small">{G.liftLabel(best)} · {best.weightKg > 0 ? `1RM estimado ${G.fmtKg(Math.round(oneRepMax(best) * 10) / 10)}` : `recorde ${best.reps} reps`}</div></div>
               <span class="blue small">📈</span>
             </div>
           )
@@ -197,19 +200,19 @@ function LiftDialog(p: { onClose: () => void }) {
   const [ex, setEx] = useState('')
   const [kg, setKg] = useState('')
   const [reps, setReps] = useState('8')
-  const w = Number(kg.replace(',', '.'))
+  const w = kg.trim() ? Number(kg.replace(',', '.')) : 0
   const r = Number(reps)
   const known = [...new Set([...d.lifts.map(l => l.exercise), ...EXERCISE_SUGGESTIONS])]
   return (
     <Dialog title="Registrar série" onClose={p.onClose}
-      actions={<><Btn color="var(--muted)" onClick={p.onClose}>Cancelar</Btn><Btn solid disabled={!ex.trim() || !(w > 0) || !(r > 0)} onClick={() => { G.logLift(ex.trim(), w, r); p.onClose() }}>Registrar</Btn></>}>
+      actions={<><Btn color="var(--muted)" onClick={p.onClose}>Cancelar</Btn><Btn solid disabled={!ex.trim() || !(w >= 0) || !(r > 0)} onClick={() => { G.logLift(ex.trim(), w, r); p.onClose() }}>Registrar</Btn></>}>
       <Chips>{known.slice(0, 10).map(k => <Chip label={k} on={ex === k} onClick={() => setEx(k)} />)}</Chips>
       <Field label="Exercício" value={ex} onInput={setEx} />
       <div class="row">
-        <div class="grow"><Field label="Peso (kg)" value={kg} inputMode="decimal" onInput={v => setKg(v.replace(/[^\d,.]/g, ''))} /></div>
+        <div class="grow"><Field label="Peso (kg) · vazio = corpo" value={kg} inputMode="decimal" onInput={v => setKg(v.replace(/[^\d,.]/g, ''))} /></div>
         <div class="grow"><Field label="Repetições" value={reps} inputMode="numeric" onInput={v => setReps(v.replace(/\D/g, ''))} /></div>
       </div>
-      <Hint>+10 XP por série. Novo recorde (1RM estimado maior): +40 XP.</Hint>
+      <Hint>+10 XP por série. Novo recorde: +40 XP. Com peso, vale o 1RM estimado; sem peso (só o corpo), vale o número de repetições.</Hint>
     </Dialog>
   )
 }
@@ -217,15 +220,16 @@ function LiftDialog(p: { onClose: () => void }) {
 function LiftChartDialog(p: { exercise: string; onClose: () => void }) {
   const d = useGame()
   const lifts = d.lifts.filter(l => l.exercise === p.exercise).sort((a, b) => a.date.localeCompare(b.date))
+  const weighted = lifts.some(l => l.weightKg > 0)
   const byDay = new Map<string, number>()
-  lifts.forEach(l => byDay.set(l.date, Math.max(byDay.get(l.date) ?? 0, oneRepMax(l))))
+  lifts.filter(l => (l.weightKg > 0) === weighted).forEach(l => byDay.set(l.date, Math.max(byDay.get(l.date) ?? 0, G.liftScore(l))))
   const pts = [...byDay.entries()].map(([date, v]) => ({ x: parseIso(date) ?? 0, y: Math.round(v * 10) / 10 }))
   return (
     <Dialog title={`📈 ${p.exercise}`} onClose={p.onClose} actions={<Btn solid onClick={p.onClose}>Fechar</Btn>}>
-      {pts.length >= 2 ? <LineChart points={pts} fmt={v => `${v.toFixed(0)}kg`} /> : <Hint>Registre em pelo menos 2 dias para ver a evolução.</Hint>}
-      <Hint>Linha: 1RM estimado (carga máxima para 1 repetição) do melhor dia.</Hint>
+      {pts.length >= 2 ? <LineChart points={pts} fmt={v => weighted ? `${v.toFixed(0)}kg` : `${v.toFixed(0)}x`} /> : <Hint>Registre em pelo menos 2 dias para ver a evolução.</Hint>}
+      <Hint>{weighted ? 'Linha: 1RM estimado (carga máxima para 1 repetição) do melhor dia.' : 'Linha: mais repetições do dia (só o peso do corpo).'}</Hint>
       {lifts.slice().reverse().slice(0, 15).map(l => (
-        <div class="row small"><span class="muted grow">{dayLabel(l.date)}</span><span>{G.fmtKg(l.weightKg)} x {l.reps}</span><button class="icon-btn" onClick={() => G.deleteLift(l.id)} aria-label="Apagar">✕</button></div>
+        <div class="row small"><span class="muted grow">{dayLabel(l.date)}</span><span>{G.liftLabel(l)}</span><button class="icon-btn" onClick={() => G.deleteLift(l.id)} aria-label="Apagar">✕</button></div>
       ))}
     </Dialog>
   )
@@ -244,7 +248,7 @@ function MuscleMapPanel() {
   return (
     <Panel title="MAPA MUSCULAR" accent="var(--purple)">
       {used.length === 0 && <Hint>Marque os grupos musculares dos exercícios (Meus treinos → ✎) para o mapa acender conforme você treina.</Hint>}
-      <BodyMap intensity={intensity} injured={H.injuredMuscles(d)} />
+      <BodyMap intensity={intensity} injuries={H.activeInjuries(d)} />
       <div class="tiny muted">Últimos 7 dias: quanto mais treinado, mais brilha (azul → dourado). Contorno vermelho = lesão registrada.</div>
       {forgotten.length > 0 && <>
         <div class="orange small bold" style={{ marginTop: '6px' }}>ESQUECIDOS</div>
@@ -338,10 +342,10 @@ function PlanQuestDialog(p: { plan: WorkoutPlan; onClose: () => void }) {
   const [weekly, setWeekly] = useState(false)
   const [days, setDays] = useState<number[]>([])
   return (
-    <Dialog title={`Quest: ${p.plan.name}`} onClose={p.onClose}
+    <Dialog title={`Missão: ${p.plan.name}`} onClose={p.onClose}
       actions={<><Btn color="var(--muted)" onClick={p.onClose}>Cancelar</Btn><Btn solid onClick={() => {
-        G.addPlanQuest(p.plan, [...days].sort(), weekly); G.notify(`Quest criada: Treino: ${p.plan.name}`); p.onClose()
-      }}>Criar quest</Btn></>}>
+        G.addPlanQuest(p.plan, [...days].sort(), weekly); G.notify(`Missão criada: Treino: ${p.plan.name}`); p.onClose()
+      }}>Criar missão</Btn></>}>
       <div class="muted small">Quando você faz esse treino?</div>
       <Chips>
         <Chip label="Em dias da semana" on={!weekly} onClick={() => setWeekly(false)} />
@@ -351,7 +355,7 @@ function PlanQuestDialog(p: { plan: WorkoutPlan; onClose: () => void }) {
         <Chips>{G.WEEKDAY_SHORT.map((w, i) => <Chip label={w} on={days.includes(i + 1)} onClick={() => setDays(days.includes(i + 1) ? days.filter(x => x !== i + 1) : [...days, i + 1])} />)}</Chips>
         <Hint>{days.length === 0 ? 'Nenhum dia marcado = todo dia.' : 'Nesses dias, o treino entra na Missão Diária.'}</Hint>
       </>}
-      <Hint>Ao registrar este treino, a quest se conclui sozinha.</Hint>
+      <Hint>Ao registrar este treino, a missão se conclui sozinha.</Hint>
     </Dialog>
   )
 }

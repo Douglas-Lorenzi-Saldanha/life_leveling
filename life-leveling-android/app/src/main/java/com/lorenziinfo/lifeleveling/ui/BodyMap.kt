@@ -22,10 +22,22 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
+import com.lorenziinfo.lifeleveling.data.BodyArea
+import com.lorenziinfo.lifeleveling.data.Injury
 import com.lorenziinfo.lifeleveling.data.Muscle
 
+/**
+ * Lado da figura em que a lesão aparece. Na frente, o lado direito da pessoa fica à esquerda da figura;
+ * nas costas, fica à direita. "Ambos" ou sem lado: os dois. Igual à versão web.
+ */
+fun sideMatches(injurySide: String, shapeSide: Char, back: Boolean): Boolean {
+    if (shapeSide == 'C' || injurySide.isBlank() || injurySide == "Ambos") return true
+    val right = injurySide == "Direito"
+    return if (back) shapeSide == (if (right) 'R' else 'L') else shapeSide == (if (right) 'L' else 'R')
+}
+
 /** Polígono já lido de "M x,y L x,y ... Z". */
-private class Poly(val muscle: Muscle?, val back: Boolean, val pts: List<Offset>) {
+private class Poly(val muscle: Muscle?, val back: Boolean, val pts: List<Offset>, val side: Char = 'C') {
     val path = Path().apply {
         pts.forEachIndexed { i, p -> if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) }
         close()
@@ -66,11 +78,12 @@ fun BodyMap(
     modifier: Modifier = Modifier,
     selected: Set<Muscle> = emptySet(),
     intensity: Map<Muscle, Float> = emptyMap(),
-    /** Regiões com lesão: contorno vermelho. */
-    injured: Set<Muscle> = emptySet(),
+    /** Lesões ativas: marca a articulação (joelho, ombro...) ou o músculo, do lado certo. */
+    injuries: List<Injury> = emptyList(),
     onToggle: ((Muscle) -> Unit)? = null
 ) {
-    val polys = remember { MUSCLE_SHAPES.map { Poly(it.muscle, it.back, parse(it.d)) } }
+    val polys = remember { MUSCLE_SHAPES.map { Poly(it.muscle, it.back, parse(it.d), it.side) } }
+    val areas = remember { AREA_SHAPES.map { it to Poly(null, it.back, parse(it.d), it.side) } }
     val silhouette = remember { Poly(null, false, parse(BODY_SILHOUETTE)) }
     val accent = Sys.Blue
     val dim = Sys.BlueDim
@@ -117,10 +130,16 @@ fun BodyMap(
                             if (on || heat > 0.5f) drawPath(p.path, line.copy(alpha = 0.25f), style = Stroke(width = 3f))
                             drawPath(p.path, fill)
                             drawPath(p.path, line, style = Stroke(width = 0.8f))
-                            if (m in injured) {
+                            if (injuries.any { it.area == BodyArea.MUSCULO && it.muscle == m && sideMatches(it.side, p.side, back) }) {
+                                drawPath(p.path, Sys.Red.copy(alpha = 0.25f))
                                 drawPath(p.path, Sys.Red.copy(alpha = 0.3f), style = Stroke(width = 3f))
                                 drawPath(p.path, Sys.Red, style = Stroke(width = 1.2f))
                             }
+                        }
+                        areas.filter { (a, p) -> p.back == back && injuries.any { it.area == a.area && sideMatches(it.side, a.side, back) } }.forEach { (_, p) ->
+                            drawPath(p.path, Sys.Red.copy(alpha = 0.3f), style = Stroke(width = 3f))
+                            drawPath(p.path, Sys.Red.copy(alpha = 0.45f))
+                            drawPath(p.path, Sys.Red, style = Stroke(width = 1f))
                         }
                     }
                 }

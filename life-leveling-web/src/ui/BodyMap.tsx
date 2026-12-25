@@ -1,12 +1,22 @@
 // Corpo de frente e de costas no estilo do HUD: selecionar músculos ou mostrar o que foi treinado.
 import { useState } from 'preact/hooks'
-import type { Muscle } from '../game/models'
+import type { Injury, Muscle } from '../game/models'
 import { MUSCLES, MUSCLE_LABEL } from '../game/models'
-import { BODY_SILHOUETTE, MUSCLE_SHAPES } from './bodyMapData'
+import { AREA_SHAPES, BODY_SILHOUETTE, MUSCLE_SHAPES } from './bodyMapData'
 import { Btn, Chip, Chips, Dialog, Hint } from './components'
 import { play } from './sfx'
 
-export function BodyMap(p: { selected?: Muscle[]; intensity?: Partial<Record<Muscle, number>>; injured?: Set<Muscle>; onToggle?: (m: Muscle) => void }) {
+/**
+ * Lado da figura em que a lesão aparece. Na frente, o lado direito da pessoa fica à esquerda da figura;
+ * nas costas, fica à direita. "Ambos" ou sem lado: os dois.
+ */
+export function sideMatches(injurySide: string, shapeSide: 'L' | 'R' | 'C', back: boolean): boolean {
+  if (shapeSide === 'C' || !injurySide || injurySide === 'Ambos') return true
+  const right = injurySide === 'Direito'
+  return back ? shapeSide === (right ? 'R' : 'L') : shapeSide === (right ? 'L' : 'R')
+}
+
+export function BodyMap(p: { selected?: Muscle[]; intensity?: Partial<Record<Muscle, number>>; injuries?: Injury[]; onToggle?: (m: Muscle) => void }) {
   const sel = new Set(p.selected ?? [])
   return (
     <div>
@@ -33,9 +43,11 @@ export function BodyMap(p: { selected?: Muscle[]; intensity?: Partial<Record<Mus
                 </path>
               )
             })}
-            {p.injured && MUSCLE_SHAPES.filter(s => s.back === back && p.injured!.has(s.muscle)).map(s => {
-              return <path d={s.d} fill="none" stroke="var(--red)" stroke-width="1.3" stroke-linejoin="round" filter="url(#glow)" pointer-events="none" />
-            })}
+            {(p.injuries ?? []).flatMap(i => i.area === 'MUSCULO'
+              ? MUSCLE_SHAPES.filter(s => s.back === back && s.muscle === i.muscle && sideMatches(i.side, s.side, back))
+                .map(s => <path d={s.d} fill="var(--red)" fill-opacity="0.25" stroke="var(--red)" stroke-width="1.2" stroke-linejoin="round" filter="url(#glow)" pointer-events="none" />)
+              : AREA_SHAPES.filter(a => a.back === back && a.area === i.area && sideMatches(i.side, a.side, back))
+                .map(a => <path d={a.d} fill="var(--red)" fill-opacity="0.45" stroke="var(--red)" stroke-width="1" filter="url(#glow)" pointer-events="none" />))}
           </g>
         ))}
       </svg>

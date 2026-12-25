@@ -328,10 +328,25 @@ class GameFlowTest {
 
     @Test
     fun serieInvalidaEIgnorada() {
-        Game.logLift("Supino", 0.0, 8)
+        Game.logLift("Supino", -5.0, 8)
         Game.logLift("Supino", 60.0, 0)
         Game.logLift("", 60.0, 8)
         assertTrue(d.lifts.isEmpty())
+    }
+
+    @Test
+    fun serieSemPesoRecordePorRepeticoes() {
+        Game.logLift("Flexão", 0.0, 15)
+        assertEquals(10, d.player.totalXp)
+        Game.logLift("Flexão", 0.0, 20)
+        assertEquals(60, d.player.totalXp)
+        Game.logLift("Flexão", 0.0, 12)
+        assertEquals(70, d.player.totalXp)
+        assertEquals(20, Game.bestLift("Flexão")!!.reps)
+        assertEquals("peso do corpo x 20", Game.liftLabel(Game.bestLift("Flexão")!!))
+        Game.logLift("Flexão", 10.0, 5) // primeira com peso: não compara com as sem peso
+        assertEquals(80, d.player.totalXp)
+        assertEquals(10.0, Game.bestLift("Flexão")!!.weightKg, 0.0)
     }
 
     // ---------------------------------------------------------------- finanças

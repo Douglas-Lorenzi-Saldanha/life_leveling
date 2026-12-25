@@ -1232,16 +1232,28 @@ object Game {
 
     fun deleteWorkout(id: Long) = update { d -> d.copy(workouts = d.workouts.filterNot { it.id == id }) }
 
-    fun bestLift(exercise: String): LiftRecord? =
-        data.lifts.filter { it.exercise == exercise }.maxByOrNull { it.oneRepMax }
+    /**
+     * Melhor série do exercício. Com peso: a de maior 1RM estimado. Só com o peso do corpo
+     * (flexão, agachamento livre...): a de mais repetições.
+     */
+    fun bestLift(exercise: String, d: GameData = data): LiftRecord? {
+        val all = d.lifts.filter { it.exercise == exercise }
+        return all.filter { it.weightKg > 0 }.maxByOrNull { it.oneRepMax } ?: all.maxByOrNull { it.reps }
+    }
+
+    /** Peso 0 = só o peso do corpo: o recorde passa a ser o número de repetições. */
+    fun liftScore(l: LiftRecord): Double = if (l.weightKg > 0) l.oneRepMax else l.reps.toDouble()
+
+    fun liftLabel(l: LiftRecord): String = if (l.weightKg > 0) "${fmtKg(l.weightKg)} x ${l.reps}" else "peso do corpo x ${l.reps}"
 
     fun logLift(exercise: String, weightKg: Double, reps: Int) = act("série") { d0 ->
-        if (exercise.isBlank() || weightKg <= 0 || reps <= 0) return@act d0
-        val previous = d0.lifts.filter { it.exercise == exercise }.maxOfOrNull { it.oneRepMax }
-        val rec = LiftRecord(nextId(), today(), exercise.trim(), weightKg, reps)
+        if (exercise.isBlank() || weightKg < 0 || reps <= 0) return@act d0
+        val bodyweight = weightKg <= 0
+        val previous = d0.lifts.filter { it.exercise == exercise && (it.weightKg <= 0) == bodyweight }.maxOfOrNull { liftScore(it) }
+        val rec = LiftRecord(nextId(), today(), exercise.trim(), maxOf(0.0, weightKg), reps)
         var d = d0.copy(lifts = listOf(rec) + d0.lifts)
-        d = gainXp(d, 10, Stat.FORCA, "Série: $exercise ${fmtKg(weightKg)} x $reps")
-        if (previous != null && rec.oneRepMax > previous) {
+        d = gainXp(d, 10, Stat.FORCA, "Série: $exercise ${liftLabel(rec)}")
+        if (previous != null && liftScore(rec) > previous) {
             d = gainXp(d, 40, Stat.FORCA, "NOVO RECORDE em $exercise")
         }
         completeLinkedQuests(d, null, listOf(exercise))

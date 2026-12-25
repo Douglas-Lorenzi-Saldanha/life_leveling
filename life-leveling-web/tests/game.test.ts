@@ -202,8 +202,21 @@ describe('limpeza e treino', () => {
   it('recorde de carga dá bônus', () => {
     G.logLift('Supino', 60, 8); G.logLift('Supino', 70, 8); G.logLift('Supino', 50, 8)
     expect(d().player.totalXp).toBe(70)
-    G.logLift('Supino', 0, 8)
+    G.logLift('Supino', -5, 8); G.logLift('Supino', 60, 0)
     expect(d().lifts.length).toBe(3)
+  })
+  it('série sem peso: recorde por repetições', () => {
+    G.logLift('Flexão', 0, 15)
+    expect(d().player.totalXp).toBe(10)
+    G.logLift('Flexão', 0, 20)
+    expect(d().player.totalXp).toBe(60)
+    G.logLift('Flexão', 0, 12)
+    expect(d().player.totalXp).toBe(70)
+    expect(G.bestLift('Flexão')!.reps).toBe(20)
+    expect(G.liftLabel(G.bestLift('Flexão')!)).toBe('peso do corpo x 20')
+    G.logLift('Flexão', 10, 5) // primeira com peso: não compara com as sem peso
+    expect(d().player.totalXp).toBe(80)
+    expect(G.bestLift('Flexão')!.weightKg).toBe(10)
   })
 })
 

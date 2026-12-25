@@ -3,8 +3,7 @@
 
 import type {
   Archive, BadHabit, CleanTask, DietProfile, DungeonStep, GameData, Goal, Player, Quest, Reward, Stat, StatMap,
-  TimerState, Transaction, WeightEntry, WorkoutPlan
-} from './models'
+  TimerState, Transaction, WeightEntry, WorkoutPlan, LiftRecord } from './models'
 import { DIFF_XP, GOAL_LINK_INFO, STATS, STAT_INFO, oneRepMax } from './models'
 import type { GoalLink } from './models'
 import type { Muscle } from './models'
@@ -1067,20 +1066,31 @@ export function savePlan(plan: WorkoutPlan) {
 export const deletePlan = (id: number) => update(d => ({ ...d, plans: d.plans.filter(p => p.id !== id), quests: d.quests.map(q => (q.planId === id ? { ...q, planId: null } : q)) }))
 export const deleteWorkout = (id: number) => update(d => ({ ...d, workouts: d.workouts.filter(w => w.id !== id) }))
 
-export function bestLift(exercise: string) {
-  const l = S.data.lifts.filter(x => x.exercise === exercise)
-  return l.length ? l.reduce((a, b) => (oneRepMax(b) > oneRepMax(a) ? b : a)) : undefined
+/**
+ * Melhor série do exercício. Com peso: a de maior 1RM estimado. Só com o peso do corpo
+ * (flexão, agachamento livre...): a de mais repetições. Igual ao Android.
+ */
+export function bestLift(exercise: string, d: GameData = S.data) {
+  const all = d.lifts.filter(x => x.exercise === exercise)
+  const w = all.filter(x => x.weightKg > 0)
+  if (w.length) return w.reduce((a, b) => (oneRepMax(b) > oneRepMax(a) ? b : a))
+  return all.length ? all.reduce((a, b) => (b.reps > a.reps ? b : a)) : undefined
 }
+
+/** Peso 0 = só o peso do corpo: o recorde passa a ser o número de repetições. */
+export const liftScore = (l: LiftRecord) => (l.weightKg > 0 ? oneRepMax(l) : l.reps)
+export const liftLabel = (l: LiftRecord) => (l.weightKg > 0 ? `${fmtKg(l.weightKg)} x ${l.reps}` : `peso do corpo x ${l.reps}`)
 
 export function logLift(exercise: string, weightKg: number, reps: number) {
   act('série', d0 => {
-    if (!exercise.trim() || !(weightKg > 0) || !(reps > 0)) return d0
-    const same = d0.lifts.filter(l => l.exercise === exercise)
-    const previous = same.length ? Math.max(...same.map(oneRepMax)) : null
-    const rec = { id: nextId(), date: today(), exercise: exercise.trim(), weightKg, reps }
+    if (!exercise.trim() || !(weightKg >= 0) || !(reps > 0)) return d0
+    const bodyweight = weightKg <= 0
+    const same = d0.lifts.filter(l => l.exercise === exercise && (l.weightKg <= 0) === bodyweight)
+    const previous = same.length ? Math.max(...same.map(liftScore)) : null
+    const rec = { id: nextId(), date: today(), exercise: exercise.trim(), weightKg: Math.max(0, weightKg), reps }
     let d: GameData = { ...d0, lifts: [rec, ...d0.lifts] }
-    d = gainXp(d, 10, 'FORCA', `Série: ${exercise} ${fmtKg(weightKg)} x ${reps}`)
-    if (previous !== null && oneRepMax(rec) > previous) d = gainXp(d, 40, 'FORCA', `NOVO RECORDE em ${exercise}`)
+    d = gainXp(d, 10, 'FORCA', `Série: ${exercise} ${liftLabel(rec)}`)
+    if (previous !== null && liftScore(rec) > previous) d = gainXp(d, 40, 'FORCA', `NOVO RECORDE em ${exercise}`)
     return completeLinkedQuests(d, null, [exercise])
   })
 }

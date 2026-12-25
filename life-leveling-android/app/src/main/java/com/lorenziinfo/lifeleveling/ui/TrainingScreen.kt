@@ -1,5 +1,7 @@
 package com.lorenziinfo.lifeleveling.ui
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import com.lorenziinfo.lifeleveling.data.INJURY_ALERT
 import com.lorenziinfo.lifeleveling.data.deleteInjury
 import com.lorenziinfo.lifeleveling.data.healInjury
@@ -125,8 +127,8 @@ fun TrainingScreen() {
         InjuryPanel()
         if (activities) ActivityTemplatesDialog(onDismiss = { activities = false })
 
-        SystemPanel(title = "RECORDES DE CARGA", accent = Sys.Gold) {
-            SectionHint("Registre sua melhor série. Bater o recorde estimado dá +40 XP de Força.")
+        SystemPanel(title = "RECORDES", accent = Sys.Gold) {
+            SectionHint("Registre sua melhor série. Sem peso (flexão, agachamento livre, barra), deixe a carga vazia: o recorde vira o número de repetições. Bater o recorde dá +40 XP de Força.")
             FlowChips {
                 Defaults.exercises.forEach { e ->
                     Chip(e, exercise == e && customExercise.isBlank(), color = Sys.Gold) {
@@ -146,17 +148,20 @@ fun TrainingScreen() {
             OutlinedTextField(
                 value = weightText,
                 onValueChange = { v -> weightText = v.filter { it.isDigit() || it == ',' || it == '.' } },
-                label = { Text("Carga (kg)") },
+                label = { Text("Carga (kg) · vazio = peso do corpo") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(8.dp))
-            Stepper("Repetições", reps, "reps", min = 1, max = 50) { reps = it }
+            Stepper("Repetições", reps, "reps", min = 1, max = 200) { reps = it }
             Spacer(Modifier.height(10.dp))
-            val weight = weightText.replace(',', '.').toDoubleOrNull()
+            val weight = if (weightText.isBlank()) 0.0 else weightText.replace(',', '.').toDoubleOrNull()
             val chosen = customExercise.ifBlank { exercise }
-            SysButton("Registrar série", Modifier.fillMaxWidth(), color = Sys.Gold, filled = true, enabled = weight != null && weight > 0) {
+            SysButton(
+                if (weight == 0.0) "Registrar série (peso do corpo)" else "Registrar série",
+                Modifier.fillMaxWidth(), color = Sys.Gold, filled = true, enabled = weight != null && weight >= 0
+            ) {
                 if (weight != null) {
                     Game.logLift(chosen, weight, reps)
                     weightText = ""
@@ -171,10 +176,10 @@ fun TrainingScreen() {
                     val best = Game.bestLift(name) ?: return@forEach
                     Row(Modifier.clickableSfx { chartFor = if (chartFor == name) null else name }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(name, color = Sys.Text, modifier = Modifier.weight(1f))
-                        Text("${Game.fmtKg(best.weightKg)} x ${best.reps}", color = Sys.Muted, fontSize = 13.sp)
+                        Text(Game.liftLabel(best), color = Sys.Muted, fontSize = 13.sp)
                         Spacer(Modifier.width(10.dp))
                         Text(
-                            "1RM ≈ ${Game.fmtKg(Math.round(best.oneRepMax * 2) / 2.0)}",
+                            if (best.weightKg > 0) "1RM ≈ ${Game.fmtKg(Math.round(best.oneRepMax * 2) / 2.0)}" else "${best.reps} reps",
                             color = Sys.Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold
                         )
                     }
@@ -205,7 +210,7 @@ fun TrainingScreen() {
             }
             d.lifts.take(15).forEach { l ->
                 TaskRow(
-                    title = "${l.exercise}: ${Game.fmtKg(l.weightKg)} x ${l.reps}",
+                    title = "${l.exercise}: ${Game.liftLabel(l)}",
                     subtitle = shortDateBr(l.date),
                     done = true,
                     onCheck = {},
@@ -243,13 +248,29 @@ private fun PlanCard(plan: WorkoutPlan, onLog: () -> Unit, onEdit: () -> Unit) {
                     color = Sys.Muted, fontSize = 12.sp
                 )
             }
+            var askDelete by remember { mutableStateOf(false) }
+            Text(
+                "✕", color = Sys.Muted, fontSize = 18.sp,
+                modifier = Modifier
+                    .clickableSfx { askDelete = true }
+                    .semantics { contentDescription = "Apagar treino ${plan.name}" }
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            )
+            if (askDelete) AlertDialog(
+                onDismissRequest = { askDelete = false },
+                containerColor = Sys.PanelDark,
+                title = { Text("Apagar ${plan.name}?", color = Sys.Text) },
+                text = { Text("O histórico de treinos feitos continua salvo. As missões ligadas a ele continuam, só perdem a ligação.", color = Sys.Muted) },
+                confirmButton = { TextButton(onClick = { Game.deletePlan(plan.id); Game.notify("Treino apagado."); askDelete = false }) { Text("Apagar", color = Sys.Red) } },
+                dismissButton = { TextButton(onClick = { askDelete = false }) { Text("Cancelar", color = Sys.Muted) } }
+            )
         }
         Text(Game.splitLabel(plan.statSplit), color = Sys.Purple, fontSize = 12.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(top = 4.dp))
         Spacer(Modifier.height(8.dp))
         val linked = Game.data.quests.filter { it.planId == plan.id || (it.exercise.isNotBlank() && plan.exercises.any { e -> e.name.equals(it.exercise, true) }) }
         if (linked.isNotEmpty()) {
             Spacer(Modifier.height(4.dp))
-            IconText("quests", "Quests: " + linked.joinToString(" · ") { q ->
+            IconText("quests", "Missões: " + linked.joinToString(" · ") { q ->
                 q.title + when {
                     q.daily && q.weekdays.isNotEmpty() -> " (${Game.weekdaysLabel(q.weekdays)})"
                     q.daily -> " (todo dia)"
@@ -262,7 +283,7 @@ private fun PlanCard(plan: WorkoutPlan, onLog: () -> Unit, onEdit: () -> Unit) {
         var makeQuest by remember { mutableStateOf(false) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SysButton("Registrar", Modifier.weight(1f), filled = true) { onLog() }
-            SysButton("Virar quest", Modifier.weight(1f), color = Sys.Blue) { makeQuest = true }
+            SysButton("Missão", Modifier.weight(1f), color = Sys.Blue) { makeQuest = true }
             SysButton("Editar", Modifier.weight(1f), color = Sys.Muted) { onEdit() }
         }
         if (makeQuest) PlanQuestDialog(plan, onDismiss = { makeQuest = false })
@@ -277,7 +298,7 @@ private fun PlanQuestDialog(plan: WorkoutPlan, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Sys.PanelDark,
-        title = { Text("Quest: ${plan.name}", color = Sys.Blue) },
+        title = { Text("Missão: ${plan.name}", color = Sys.Blue) },
         text = {
             Column {
                 Text("Quando você faz esse treino?", color = Sys.Muted, fontSize = 12.sp)
@@ -293,15 +314,15 @@ private fun PlanQuestDialog(plan: WorkoutPlan, onDismiss: () -> Unit) {
                     }
                     SectionHint(if (days.isEmpty()) "Nenhum dia marcado = todo dia." else "Nesses dias, o treino entra na Missão Diária.")
                 }
-                SectionHint("Ao registrar este treino, a quest se conclui sozinha.")
+                SectionHint("Ao registrar este treino, a missão se conclui sozinha.")
             }
         },
         confirmButton = {
             TextButton(onClick = {
                 Game.addPlanQuest(plan, days.sorted(), weekly)
-                Game.notify("Quest criada: Treino: ${plan.name}")
+                Game.notify("Missão criada: Treino: ${plan.name}")
                 onDismiss()
-            }) { Text("Criar quest", color = Sys.Blue) }
+            }) { Text("Criar missão", color = Sys.Blue) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar", color = Sys.Muted) } }
     )
@@ -553,12 +574,14 @@ private fun PlanEditorDialog(plan: WorkoutPlan, onDismiss: () -> Unit) {
     }
 }
 
-/** Evolução da carga máxima estimada (1RM) de um exercício, por dia. */
+/** Evolução de um exercício por dia: 1RM estimado (com peso) ou repetições (só peso do corpo). */
 @Composable
 private fun LiftChart(exercise: String) {
-    val points = Game.data.lifts.filter { it.exercise == exercise }
+    val all = Game.data.lifts.filter { it.exercise == exercise }
+    val weighted = all.any { it.weightKg > 0 }
+    val points = all.filter { (it.weightKg > 0) == weighted }
         .groupBy { it.date }
-        .map { (date, list) -> date to list.maxOf { it.oneRepMax } }
+        .map { (date, list) -> date to list.maxOf { Game.liftScore(it) } }
         .sortedBy { it.first }
     if (points.size < 2) {
         SectionHint("Registre esse exercício em pelo menos 2 dias para ver o gráfico.")
@@ -589,7 +612,7 @@ private fun LiftChart(exercise: String) {
     Row {
         Text(shortDateBr(points.first().first), color = Sys.Muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
         Text(
-            (if (last >= first) "▲ +" else "▼ ") + Game.fmtKg(Math.round((last - first) * 2) / 2.0),
+            (if (last >= first) "▲ +" else "▼ ") + if (weighted) Game.fmtKg(Math.round((last - first) * 2) / 2.0) else "${(last - first).toInt()} reps",
             color = if (last >= first) Sys.Green else Sys.Orange, fontSize = 12.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.weight(1f)
         )
@@ -610,7 +633,7 @@ private fun MuscleMapPanel() {
         if (usedInPlans.isEmpty()) {
             SectionHint("Marque os grupos musculares dos exercícios (em Meus treinos → editar) para o mapa acender conforme você treina.")
         }
-        BodyMap(intensity = intensity, injured = Game.injuredMuscles(d))
+        BodyMap(intensity = intensity, injuries = Game.activeInjuries(d))
         Text("Últimos 7 dias: quanto mais treinado, mais brilha (azul → dourado). Contorno vermelho = lesão registrada.", color = Sys.Muted, fontSize = 11.sp)
         val today = java.time.LocalDate.now()
         val forgotten = usedInPlans.mapNotNull { m ->
