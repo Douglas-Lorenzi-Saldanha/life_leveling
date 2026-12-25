@@ -187,6 +187,7 @@ fun AppRoot() {
 
         UpdateDialog()
         NoticeHost(Modifier.align(Alignment.TopCenter))
+        StatUpBanner(Modifier.align(Alignment.TopCenter))
         UndoBar(Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp))
         LevelUpDialog()
         if (splashDone) CrashDialog()

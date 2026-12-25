@@ -69,6 +69,17 @@ object Game {
     /** Quando não é nulo, mostra a janela de LEVEL UP com o novo nível. */
     var levelUp by mutableStateOf<Int?>(null)
 
+    /** Atributo que subiu: faixa pequena no topo (mais discreta que o LEVEL UP). */
+    data class StatUp(val id: Long, val stat: Stat, val from: Int, val to: Int)
+    val statUps = mutableStateListOf<StatUp>()
+    private var statUpCounter = 0L
+
+    private fun statUp(stat: Stat, from: Int, to: Int) {
+        val i = statUps.indexOfFirst { it.stat == stat }
+        // o mesmo atributo subindo de novo antes de a faixa sair: junta numa só (11 → 13)
+        if (i >= 0) statUps[i] = statUps[i].copy(to = to) else statUps.add(StatUp(++statUpCounter, stat, from, to))
+    }
+
     /** Estado anterior à última ação, para o botão Desfazer. */
     private var undoSnapshot: GameData? = null
     var undoLabel by mutableStateOf<String?>(null)
@@ -307,7 +318,7 @@ object Game {
                 }
                 statXp = statXp + (stat to sx)
                 stats = stats + (stat to sv)
-                if (ups > 0) notify("${stat.label} aumentou! +$ups")
+                if (ups > 0) { if (initialized) statUp(stat, sv - ups, sv) else notify("${stat.label} aumentou! +$ups") }
             }
         }
         val statLastXp = d.statLastXp + weights.keys.associateWith { today() }
