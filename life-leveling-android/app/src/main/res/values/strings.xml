@@ -1,4 +1,5 @@
 <resources>
     <string name="app_name">Life Leveling</string>
+    <string name="widget_status_desc">Status: foto, nível, HP, XP e atributos</string>
     <string name="widget_desc">Nível, Missão Diária, sequência e Gold</string>
 </resources>

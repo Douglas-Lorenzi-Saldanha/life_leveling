@@ -26,6 +26,7 @@ class LevelWidget : AppWidgetProvider() {
 
     companion object {
         fun refresh(context: Context) {
+            StatusWidget.refresh(context)
             runCatching {
                 val manager = AppWidgetManager.getInstance(context)
                 val ids = manager.getAppWidgetIds(ComponentName(context, LevelWidget::class.java))
