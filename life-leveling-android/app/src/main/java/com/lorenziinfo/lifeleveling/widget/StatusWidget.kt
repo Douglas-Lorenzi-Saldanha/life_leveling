@@ -3,119 +3,122 @@ package com.lorenziinfo.lifeleveling.widget
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffXfermode
+import android.net.Uri
+import android.os.Bundle
+import android.view.View
 import android.widget.RemoteViews
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.lorenziinfo.lifeleveling.MainActivity
 import com.lorenziinfo.lifeleveling.R
 import com.lorenziinfo.lifeleveling.data.Game
-import com.lorenziinfo.lifeleveling.data.Stat
-import com.lorenziinfo.lifeleveling.ui.AppTheme
+import com.lorenziinfo.lifeleveling.data.Quest
+import com.lorenziinfo.lifeleveling.data.completeFromWidget
+import com.lorenziinfo.lifeleveling.data.widgetQuests
+import com.lorenziinfo.lifeleveling.ui.Sys
 
-/** Widget "Status": a janela de status do Jogador na tela inicial (foto, nível, HP, XP e atributos). */
+/** Widget "Status": a janela de status e a Missão Diária (depois dela, as outras quests). */
 class StatusWidget : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         Game.ensureLoaded(context)
-        ids.forEach { manager.updateAppWidget(it, views(context)) }
+        Game.tick() // virada de dia com o app parado
+        ids.forEach { show(context, manager, it) }
+    }
+
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle?) {
+        Game.ensureLoaded(context)
+        show(context, manager, id)
     }
 
     companion object {
+        private const val ROW = 25
+
         fun refresh(context: Context) {
             runCatching {
                 val manager = AppWidgetManager.getInstance(context)
-                val ids = manager.getAppWidgetIds(ComponentName(context, StatusWidget::class.java))
-                if (ids.isEmpty()) return
-                val v = views(context)
-                ids.forEach { manager.updateAppWidget(it, v) }
+                manager.getAppWidgetIds(ComponentName(context, StatusWidget::class.java)).forEach { show(context, manager, it) }
             }
         }
 
-        private val STAT_IDS = mapOf(
-            Stat.FORCA to Triple(R.id.ws_forca_label, R.id.ws_forca_value, R.id.ws_forca_bar),
-            Stat.AGILIDADE to Triple(R.id.ws_agilidade_label, R.id.ws_agilidade_value, R.id.ws_agilidade_bar),
-            Stat.VITALIDADE to Triple(R.id.ws_vitalidade_label, R.id.ws_vitalidade_value, R.id.ws_vitalidade_bar),
-            Stat.INTELIGENCIA to Triple(R.id.ws_inteligencia_label, R.id.ws_inteligencia_value, R.id.ws_inteligencia_bar),
-            Stat.DISCIPLINA to Triple(R.id.ws_disciplina_label, R.id.ws_disciplina_value, R.id.ws_disciplina_bar)
-        )
+        private fun show(context: Context, manager: AppWidgetManager, id: Int) {
+            val (w, h) = WidgetArt.size(manager, id, 293, 260)
+            manager.updateAppWidget(id, views(context, w, h))
+        }
 
-        /** Foto do Jogador com os cantos cortados (estilo das janelas do Sistema). */
-        private fun avatar(): Bitmap? = runCatching {
-            val f = Game.avatarFile()
-            if (!f.exists()) return null
-            val src = BitmapFactory.decodeFile(f.path) ?: return null
-            val size = 160
-            val scaled = Bitmap.createScaledBitmap(src, size, size, true)
-            val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-            val c = Canvas(out)
-            val cut = size * 0.14f
-            val path = Path().apply {
-                moveTo(cut, 0f); lineTo(size - cut, 0f); lineTo(size.toFloat(), cut); lineTo(size.toFloat(), size - cut)
-                lineTo(size - cut, size.toFloat()); lineTo(cut, size.toFloat()); lineTo(0f, size - cut); lineTo(0f, cut); close()
-            }
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-            c.drawPath(path, paint)
-            paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
-            c.drawBitmap(scaled, 0f, 0f, paint)
-            out
-        }.getOrNull()
-
-        private fun views(context: Context): RemoteViews {
-            val d = Game.data
-            val p = d.player
-            val theme = AppTheme.from(Game.effectiveTheme())
-            val need = Game.xpToNext(p.level)
-            val daily = Game.dailyToday(d)
-            val done = daily.count { Game.isDone(it) }
+        internal fun views(context: Context, w: Int, h: Int): RemoteViews {
+            val list = Game.widgetQuests()
+            val p = Game.data.player
             return RemoteViews(context.packageName, R.layout.widget_status).apply {
-                setTextColor(R.id.ws_title, theme.accent.toArgb())
-                setTextViewText(R.id.ws_name, "${p.name} ${Game.prestigeStars(p)}".trim())
-                setTextColor(R.id.ws_name, theme.text.toArgb())
-                setTextViewText(R.id.ws_job, "Título: ${Game.displayTitle()}")
-                setTextViewText(R.id.ws_level, "${p.level}")
-                setTextColor(R.id.ws_level, theme.accent.toArgb())
-                setTextViewText(R.id.ws_rank, "Rank ${Game.rank(p.level)}")
-                avatar()?.let { setImageViewBitmap(R.id.ws_avatar, it) }
+                setInt(R.id.ws_root, "setBackgroundResource", 0)
+                setViewVisibility(R.id.ws_loading, View.GONE)
+                setImageViewBitmap(R.id.ws_frame, WidgetArt.frame(context, w, h, if (list.dailyCleared) Sys.Green else Sys.Blue))
+                setImageViewBitmap(R.id.ws_hud, WidgetArt.statusHud(context, w, h, list))
+                setContentDescription(R.id.ws_hud, "${p.name}, nível ${p.level}, HP ${Game.data.hp} de ${Game.MAX_HP}. ${list.title}")
+                setOnClickPendingIntent(R.id.ws_root, openApp(context, 6))
 
-                setProgressBar(R.id.ws_hp_bar, Game.MAX_HP, d.hp.coerceIn(0, Game.MAX_HP), false)
-                setTextViewText(R.id.ws_hp_text, "${d.hp}/${Game.MAX_HP}")
-                setProgressBar(R.id.ws_xp_bar, need, p.xp.coerceIn(0, need), false)
-                setTextViewText(R.id.ws_xp_text, "${p.xp}/$need")
-
-                Stat.entries.forEach { s ->
-                    val (label, value, bar) = STAT_IDS.getValue(s)
-                    val v = p.stats[s] ?: 1
-                    val next = Game.statXpToNext(v)
-                    setTextViewText(label, s.short)
-                    setTextViewText(value, "$v")
-                    setProgressBar(bar, next, (p.statXp[s] ?: 0).coerceIn(0, next), false)
+                removeAllViews(R.id.ws_rows)
+                val fit = ((h - 2 * WidgetArt.PAD_V - WidgetArt.hudHeight(h)) / ROW).coerceAtLeast(1)
+                val quests = list.quests
+                // se não couber tudo, a última linha diz quantas faltam
+                val shown = if (quests.size > fit) quests.take(fit - 1) else quests
+                shown.forEach { addView(R.id.ws_rows, questRow(context, it)) }
+                when {
+                    quests.size > shown.size -> addView(R.id.ws_rows, message(context, "+${quests.size - shown.size} quest(s) no app", Sys.Muted))
+                    quests.isEmpty() && list.dailyCleared -> addView(R.id.ws_rows, message(context, "Missão concluída! Volte amanhã.", Sys.Green))
+                    quests.isEmpty() -> addView(R.id.ws_rows, message(context, "Nenhuma quest ativa. Toque para criar.", Sys.Muted))
                 }
-
-                val penalties = d.quests.count { it.penalty && it.lastDone == null }
-                setTextViewText(
-                    R.id.ws_footer,
-                    when {
-                        penalties > 0 -> "⚠ $penalties penalidade(s) ativa(s) · 🔥 ${p.streak}"
-                        p.freePoints > 0 -> "Missão Diária $done/${daily.size} · ${p.freePoints} ponto(s) livre(s)"
-                        else -> "Missão Diária $done/${daily.size} · 🔥 ${p.streak} dia(s)"
-                    }
-                )
-                setTextColor(R.id.ws_footer, if (penalties > 0) 0xFFFF5C7A.toInt() else if (daily.isNotEmpty() && done == daily.size) 0xFF4ADE80.toInt() else theme.accent.toArgb())
-                val open = PendingIntent.getActivity(
-                    context, 6, Intent(context, MainActivity::class.java),
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-                )
-                setOnClickPendingIntent(R.id.ws_root, open)
             }
         }
+
+        private fun questRow(context: Context, q: Quest): RemoteViews {
+            val done = Game.isDone(q)
+            val name = q.title.removePrefix("PENALIDADE: ")
+            return RemoteViews(context.packageName, R.layout.widget_quest_row).apply {
+                val box = if (done) Sys.Green else if (q.penalty) Sys.Red else Sys.Blue
+                setImageViewBitmap(R.id.wq_check, WidgetArt.check(context, done, box))
+                setTextViewText(R.id.wq_title, if (q.times > 1) "$name (${Game.questCount(q)}/${q.times})" else name)
+                setTextColor(R.id.wq_title, (if (done) Sys.Muted else if (q.penalty) Sys.Red else Sys.Text).toArgb())
+                setTextViewText(R.id.wq_xp, "+${q.difficulty.xp} XP")
+                setTextColor(R.id.wq_xp, (if (done) Sys.Muted else Sys.Gold).toArgb())
+                setContentDescription(R.id.wq_check, if (done) "Concluída: $name" else "Concluir: $name")
+                if (!done) setOnClickPendingIntent(
+                    R.id.wq_check,
+                    PendingIntent.getBroadcast(
+                        context, 7,
+                        Intent(context, WidgetActionReceiver::class.java).setData(Uri.parse("lifeleveling://quest/${q.id}")),
+                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                    )
+                )
+            }
+        }
+
+        private fun message(context: Context, s: String, c: Color) =
+            RemoteViews(context.packageName, R.layout.widget_quest_row).apply {
+                setViewVisibility(R.id.wq_check, View.GONE)
+                setViewVisibility(R.id.wq_xp, View.GONE)
+                setTextViewText(R.id.wq_title, s)
+                setTextColor(R.id.wq_title, c.toArgb())
+            }
+
+        internal fun openApp(context: Context, code: Int): PendingIntent = PendingIntent.getActivity(
+            context, code, Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+    }
+}
+
+/** Toque na caixa de uma quest do widget: conclui e salva na hora. */
+class WidgetActionReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val id = intent.data?.lastPathSegment?.toLongOrNull() ?: return
+        Game.ensureLoaded(context)
+        Game.tick()
+        Game.completeFromWidget(id)
+        Game.flush() // grava e redesenha os widgets
     }
 }
