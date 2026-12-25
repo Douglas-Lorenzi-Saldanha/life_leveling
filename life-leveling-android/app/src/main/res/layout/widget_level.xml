@@ -1,66 +1,44 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- Widget pequeno: nível, Missão Diária e Gold. A janela, as barras e os ícones são desenhados em WidgetArt.kt.
+     Widgets só aceitam alguns componentes: nada de <View> nem <Space>. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/w_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_bg"
-    android:orientation="vertical"
-    android:padding="12dp">
+    android:background="@drawable/widget_bg">
+
+    <ImageView
+        android:id="@+id/w_frame"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY" />
 
     <TextView
-        android:id="@+id/w_title"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:fontFamily="monospace"
-        android:letterSpacing="0.15"
-        android:text="[ SISTEMA ]"
-        android:textColor="#3DA9FC"
-        android:textSize="11sp"
-        android:textStyle="bold" />
-
-    <TextView
-        android:id="@+id/w_player"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
-        android:maxLines="1"
-        android:text="Jogador · Nv 1"
+        android:id="@+id/w_loading"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:letterSpacing="0.2"
+        android:shadowColor="#3DA9FC"
+        android:shadowRadius="8"
+        android:text="LIFE LEVELING"
         android:textColor="#E6F1FF"
-        android:textSize="15sp"
+        android:textSize="14sp"
         android:textStyle="bold" />
-
-    <TextView
-        android:id="@+id/w_daily"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:maxLines="1"
-        android:text="Missão Diária 0/3"
-        android:textColor="#3DA9FC"
-        android:textSize="13sp" />
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:orientation="horizontal">
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingHorizontal="15dp"
+        android:paddingVertical="13dp">
 
-        <TextView
-            android:id="@+id/w_streak"
-            android:layout_width="0dp"
+        <ImageView
+            android:id="@+id/w_hud"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="🔥 0 dia(s)"
-            android:textColor="#FFA94D"
-            android:textSize="13sp" />
-
-        <TextView
-            android:id="@+id/w_gold"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="🪙 R$ 0,00"
-            android:textColor="#FFD166"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            android:adjustViewBounds="true"
+            android:scaleType="fitCenter" />
     </LinearLayout>
-</LinearLayout>
+</FrameLayout>

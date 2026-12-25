@@ -56,6 +56,7 @@ android {
     }
     testOptions {
         unitTests.isReturnDefaultValues = true
+        unitTests.isIncludeAndroidResources = true
     }
     lint {
         abortOnError = false
@@ -83,4 +84,6 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3")
 
     testImplementation("junit:junit:4.13.2")
+    // Monta os widgets como a tela inicial faz (pega componente proibido e erro de desenho)
+    testImplementation("org.robolectric:robolectric:4.14.1")
 }
