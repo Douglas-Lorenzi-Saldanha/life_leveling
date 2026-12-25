@@ -240,40 +240,50 @@ try {
   await scrollAll()
   check()
 
-  log('save ligado a um arquivo do Drive (arquivo simulado)')
-  await page.evaluate(() => {
-    const f = { text: '' }
-    window.__fakeFile = f
-    const h = {
-      name: 'life-leveling-save.json', kind: 'file',
-      queryPermission: async () => 'granted', requestPermission: async () => 'granted',
-      getFile: async () => ({ text: async () => f.text }),
-      createWritable: async () => { let buf = ''; return { write: async t => { buf = t }, close: async () => { f.text = buf } } }
-    }
-    window.showSaveFilePicker = async () => h
-    window.showOpenFilePicker = async () => [h]
-  })
-  await tap('Mais', { exact: true })
-  await page.locator('.more-open', { hasText: 'Configurações' }).first().tap()
-  await page.waitForTimeout(300)
-  await tap('☁ Criar save no Drive')
-  await page.waitForTimeout(800)
-  const first = await page.evaluate(() => window.__fakeFile.text)
-  if (!first.startsWith('{"savedAt":')) throw new Error('save ligado não gravou o arquivo')
-  if (!(await page.getByText('Ligado a: life-leveling-save.json').first().isVisible())) throw new Error('save ligado não aparece')
-  // outro aparelho grava um save mais novo: ao voltar para a aba, o app puxa
-  await page.evaluate(() => {
-    const j = JSON.parse(window.__fakeFile.text)
-    j.savedAt = Date.now() + 60000; j.savedBy = 'Android'; j.crystals = 4321
-    window.__fakeFile.text = JSON.stringify(j)
-    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
-    document.dispatchEvent(new Event('visibilitychange'))
-  })
-  await page.waitForTimeout(1200)
-  const crystals = await page.evaluate(() => JSON.parse(localStorage.getItem('ll_game_data')).crystals)
-  if (crystals !== 4321) throw new Error('não puxou o save mais novo do arquivo: ' + crystals)
-  await shot('save-ligado')
-  check()
+  log('save ligado a um arquivo do Drive')
+  const nativeFs = await page.evaluate(() => typeof window.showSaveFilePicker === 'function')
+  if (!nativeFs) {
+    // Safari/iPhone: o recurso não existe; a tela tem que avisar
+    await tap('Mais', { exact: true })
+    await page.locator('.more-open', { hasText: 'Configurações' }).first().tap()
+    await page.waitForTimeout(300)
+    if (!(await page.getByText('Este navegador não deixa').first().isVisible())) throw new Error('aviso de save ligado indisponível não apareceu')
+    check()
+  } else {
+    await page.evaluate(() => {
+      const f = { text: '' }
+      window.__fakeFile = f
+      const h = {
+        name: 'life-leveling-save.json', kind: 'file',
+        queryPermission: async () => 'granted', requestPermission: async () => 'granted',
+        getFile: async () => ({ text: async () => f.text }),
+        createWritable: async () => { let buf = ''; return { write: async t => { buf = t }, close: async () => { f.text = buf } } }
+      }
+      window.showSaveFilePicker = async () => h
+      window.showOpenFilePicker = async () => [h]
+    })
+    await tap('Mais', { exact: true })
+    await page.locator('.more-open', { hasText: 'Configurações' }).first().tap()
+    await page.waitForTimeout(300)
+    await tap('☁ Criar save no Drive')
+    await page.waitForTimeout(800)
+    const first = await page.evaluate(() => window.__fakeFile.text)
+    if (!first.startsWith('{"savedAt":')) throw new Error('save ligado não gravou o arquivo')
+    if (!(await page.getByText('Ligado a: life-leveling-save.json').first().isVisible())) throw new Error('save ligado não aparece')
+    // outro aparelho grava um save mais novo: ao voltar para a aba, o app puxa
+    await page.evaluate(() => {
+      const j = JSON.parse(window.__fakeFile.text)
+      j.savedAt = Date.now() + 60000; j.savedBy = 'Android'; j.crystals = 4321
+      window.__fakeFile.text = JSON.stringify(j)
+      Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    await page.waitForTimeout(1200)
+    const crystals = await page.evaluate(() => JSON.parse(localStorage.getItem('ll_game_data')).crystals)
+    if (crystals !== 4321) throw new Error('não puxou o save mais novo do arquivo: ' + crystals)
+    await shot('save-ligado')
+    check()
+  }
 
   log('modo foco rígido: pergunta ao voltar')
   await page.evaluate(() => window.dispatchEvent(new CustomEvent('ll-strict-check', { detail: 180000 })))
