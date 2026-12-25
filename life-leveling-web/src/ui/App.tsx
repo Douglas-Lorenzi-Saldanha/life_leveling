@@ -7,6 +7,7 @@ import { Btn, Dialog, Hint, Panel, SysIcon, useGame } from './components'
 import { PetsScreen } from './PetsScreen'
 import { QuickSetupButton } from './QuickSetup'
 import { GoalsPanel } from './Goals'
+import { STAT_INFO } from '../game/models'
 import type { GameData } from '../game/models'
 import { Onboarding, Splash } from './Onboarding'
 import { StatusScreen } from './StatusScreen'
@@ -208,6 +209,34 @@ function TimerBanner(p: { onOpen: () => void; hidden: boolean }) {
   )
 }
 
+/** Faixa discreta "ATRIBUTO AUMENTOU" (~3 s, uma por vez; espera o LEVEL UP fechar). */
+function StatUpBanner() {
+  const d = useGame()
+  const cur = G.S.statUps[0]
+  const blocked = G.S.levelUp !== null
+  const [shown, setShown] = useState(false)
+  useEffect(() => {
+    if (!cur || blocked) return
+    const long = d.settings.a11y.longNotices
+    const t1 = setTimeout(() => { play('notice', 0.45); setShown(true) }, 250)
+    const t2 = setTimeout(() => setShown(false), 250 + (long ? 5000 : 2800))
+    const t3 = setTimeout(() => G.shiftStatUp(cur.id), 250 + (long ? 5000 : 2800) + 350)
+    return () => { clearTimeout(t1); clearTimeout(t2); clearTimeout(t3) }
+  }, [cur?.id, blocked])
+  if (!cur) return null
+  return (
+    <div class={`statup${shown ? ' on' : ''}`} role="status" aria-live="polite">
+      <SysIcon name={STAT_ICON[cur.stat]} size={26} color="var(--purple)" glow="var(--purple)" />
+      <div class="grow">
+        <div class="statup-k">[ ATRIBUTO AUMENTOU ]</div>
+        <div><b>{STAT_INFO[cur.stat].label.toUpperCase()}</b> <span class="muted">{cur.from} →</span> <b class="blue statup-v">{cur.to}</b></div>
+      </div>
+      <b class="gold">+{cur.to - cur.from}</b>
+    </div>
+  )
+}
+const STAT_ICON: Record<string, string> = { FORCA: 'forca', AGILIDADE: 'agilidade', VITALIDADE: 'vitalidade', INTELIGENCIA: 'inteligencia', DISCIPLINA: 'disciplina' }
+
 function Notices() {
   useGame()
   const list = S.notices.slice(0, 2)
@@ -220,6 +249,7 @@ function Notices() {
   }, [list.map(n => n.id).join(',')])
   return (
     <div class="notices" aria-live="polite">
+      <StatUpBanner />
       {list.map(n => <div class="notice" key={n.id}>{maskMoney(n.text)}</div>)}
     </div>
   )

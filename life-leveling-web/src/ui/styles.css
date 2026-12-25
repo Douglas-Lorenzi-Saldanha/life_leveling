@@ -373,3 +373,11 @@ div.photo-frame { cursor: default; }
 .pin-round { flex: none; width: 44px; height: 44px; border-radius: 22px; border: 1px solid var(--blue-dim); background: var(--panel-dark); display: grid; place-items: center; cursor: pointer; }
 .pin-round.on { border-color: var(--gold); box-shadow: 0 0 10px -4px var(--gold); }
 .panel-note { border: 1px solid var(--blue-dim); border-radius: 6px; background: var(--panel-dark); padding: 8px 10px; margin: 8px 0; line-height: 1.5; }
+/* faixa de atributo que subiu (mais discreta que o LEVEL UP) */
+.statup { align-self: center; width: min(340px, 100%); display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: rgba(11, 19, 36, .96); border: 1px solid var(--purple);
+  clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 8px, 100% calc(100% - 8px), calc(100% - 8px) 100%, 8px 100%, 0 calc(100% - 8px), 0 8px);
+  transform: translateY(-140%); opacity: 0; max-height: 0; padding-block: 0; overflow: hidden; transition: transform .3s ease, opacity .3s ease, max-height .3s ease, padding .3s ease; }
+.statup.on { transform: none; opacity: 1; max-height: 80px; padding-block: 8px; }
+.statup-k { color: var(--purple); font-size: 10px; letter-spacing: 1.5px; font-family: monospace; }
+.statup-v { font-size: 16px; text-shadow: 0 0 6px var(--blue); }
+.a11y-rm .statup { transform: none; transition: opacity .15s; }

@@ -846,3 +846,19 @@ describe('treino ligado a quest', () => {
     expect(normalize({ quests: [{ id: 1, title: 'x', planId: 5, exercise: 'Supino' }] }).quests[0].planId).toBe(5)
   })
 })
+
+describe('faixa de atributo que subiu', () => {
+  it('entra na fila e junta subidas seguidas do mesmo atributo', () => {
+    G.setDataForTest(base())
+    G.S.initialized = true
+    G.S.statUps = []
+    try {
+      const a = G.gainXp(base(), 100, 'FORCA', 't')
+      G.gainXp(a, 115, 'FORCA', 't')
+      expect(G.S.statUps).toHaveLength(1)
+      expect(G.S.statUps[0]).toMatchObject({ stat: 'FORCA', from: 1, to: 3 })
+      G.shiftStatUp(G.S.statUps[0].id)
+      expect(G.S.statUps).toHaveLength(0)
+    } finally { G.S.initialized = false }
+  })
+})

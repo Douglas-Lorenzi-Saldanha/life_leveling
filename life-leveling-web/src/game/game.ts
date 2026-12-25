@@ -32,6 +32,8 @@ export const S = {
   now: Date.now(),
   notices: [] as Notice[],
   levelUp: null as number | null,
+  /** Atributos que subiram: faixa pequena no topo (mais discreta que o LEVEL UP). */
+  statUps: [] as { id: number; stat: Stat; from: number; to: number }[],
   undoLabel: null as string | null,
   undoUntil: 0,
   initialized: false
@@ -109,6 +111,16 @@ export function dismissNotice(id: number) {
 }
 
 export function clearLevelUp() { S.levelUp = null; emit() }
+
+let statUpCounter = 0
+function statUp(stat: Stat, from: number, to: number) {
+  const cur = S.statUps.find(x => x.stat === stat)
+  // o mesmo atributo subindo de novo antes de a faixa sair: junta numa só (11 → 13)
+  if (cur) S.statUps = S.statUps.map(x => (x === cur ? { ...x, to } : x))
+  else S.statUps = [...S.statUps, { id: ++statUpCounter, stat, from, to }]
+  emit()
+}
+export function shiftStatUp(id: number) { S.statUps = S.statUps.filter(x => x.id !== id); emit() }
 
 // ------------------------------------------------------------ utilidades
 
@@ -238,7 +250,7 @@ export function gainXpSplit(d: GameData, base: number, split: StatMap, reason: s
       while (sx >= statXpToNext(sv)) { sx -= statXpToNext(sv); sv++; ups++ }
       statXp[stat] = sx
       stats[stat] = sv
-      if (ups > 0) notify(`${STAT_INFO[stat].label} aumentou! +${ups}`)
+      if (ups > 0) { if (S.initialized) statUp(stat, sv - ups, sv); else notify(`${STAT_INFO[stat].label} aumentou! +${ups}`) }
     }
   }
 

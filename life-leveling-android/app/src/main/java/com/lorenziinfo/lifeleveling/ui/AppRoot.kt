@@ -186,8 +186,11 @@ fun AppRoot() {
         }
 
         UpdateDialog()
-        NoticeHost(Modifier.align(Alignment.TopCenter))
-        StatUpBanner(Modifier.align(Alignment.TopCenter))
+        // Faixa do atributo e avisos empilhados no topo (um não cobre o outro)
+        Column(Modifier.align(Alignment.TopCenter), horizontalAlignment = Alignment.CenterHorizontally) {
+            StatUpBanner()
+            NoticeHost(Modifier)
+        }
         UndoBar(Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp))
         LevelUpDialog()
         if (splashDone) CrashDialog()

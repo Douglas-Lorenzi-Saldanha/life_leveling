@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CutCornerShape
@@ -64,7 +63,7 @@ fun StatUpBanner(modifier: Modifier = Modifier) {
         visible = visible,
         enter = if (reduce) fadeIn(tween(150)) else slideInVertically(tween(300)) { -it } + fadeIn(tween(300)),
         exit = if (reduce) fadeOut(tween(150)) else slideOutVertically(tween(300)) { -it } + fadeOut(tween(300)),
-        modifier = modifier.statusBarsPadding().padding(top = 8.dp)
+        modifier = modifier.padding(top = 12.dp)
     ) {
         val shape = CutCornerShape(8.dp)
         Row(
