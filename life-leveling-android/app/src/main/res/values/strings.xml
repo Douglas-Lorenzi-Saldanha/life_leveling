@@ -1,6 +1,6 @@
 <resources>
     <string name="app_name">Life Leveling</string>
-    <string name="widget_status_large_desc">Status maior, com o progresso dos atributos e mais quests</string>
+    <string name="widget_status_large_desc">Status em destaque, com atributos grandes e as quests do dia</string>
     <string name="widget_status_desc">Status e quests do dia: marque as missões direto na tela inicial</string>
     <string name="widget_desc">Nível, Missão Diária, sequência e Gold</string>
 </resources>
