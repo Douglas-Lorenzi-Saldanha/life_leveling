@@ -317,8 +317,11 @@ fun SettingsScreen() {
             // Manual
             Text("Backup manual", color = Sys.Text, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
-            SysButton("☁ Salvar no Google Drive", Modifier.fillMaxWidth(), color = Sys.Green, filled = true) { backup.saveToDrive(context) }
-            SectionHint("Abre o Google Drive com o arquivo pronto: escolha a pasta e toque em Salvar. Leva tudo, até as fotos do perfil e dos pets.")
+            SysButton("☁ Salvar no Google Drive", Modifier.fillMaxWidth(), color = Sys.Green, filled = true) {
+                Game.notify("No seletor, toque em ☰ (canto de cima), escolha Drive e depois Salvar.")
+                saveBackup.launch(backup.fileName())
+            }
+            SectionHint("O app grava o arquivo direto no Drive uma vez só, sem deixar envio pendente. Leva tudo, até as fotos do perfil e dos pets.")
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SysButton("Salvar arquivo", Modifier.weight(1f), filled = true) { saveBackup.launch(backup.fileName()) }

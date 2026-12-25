@@ -176,15 +176,4 @@ object Backup {
     fun share(context: Context) {
         context.startActivity(Intent.createChooser(shareIntent(context), "Enviar backup para...").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
-
-    /** Abre direto o "Salvar no Drive" do app Google Drive. Sem o app, cai no compartilhar normal. */
-    fun saveToDrive(context: Context) {
-        val drive = shareIntent(context).setPackage("com.google.android.apps.docs").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        try {
-            context.startActivity(drive)
-        } catch (e: android.content.ActivityNotFoundException) {
-            Game.notify("Não achei o app Google Drive. Escolha onde salvar.")
-            share(context)
-        }
-    }
 }
