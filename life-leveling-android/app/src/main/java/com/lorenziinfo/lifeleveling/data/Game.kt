@@ -95,6 +95,7 @@ object Game {
         data = archiveOld(migrate(decoded ?: GameData(financeVersion = FINANCE_VERSION)))
         prefs.edit().putString(KEY, json.encodeToString(data)).apply()
         initialized = true
+        movePetPhotos()
         Sfx.init(appContext)
         Sfx.enabled = data.settings.soundEnabled
         Sfx.volume = data.settings.sfxVolume
@@ -1466,7 +1467,7 @@ object Game {
     }
 
     private fun petFileDataUrl(id: Long): String? {
-        val f = java.io.File(appContext.filesDir, "pet_$id.jpg")
+        val f = petPhotoFile(id)
         return if (f.exists()) "data:image/jpeg;base64," + java.util.Base64.getEncoder().encodeToString(f.readBytes()) else null
     }
 
@@ -1493,7 +1494,7 @@ object Game {
         (obj["petPhotos"] as? kotlinx.serialization.json.JsonObject)?.forEach { (id, v) ->
             val url = (v as? kotlinx.serialization.json.JsonPrimitive)?.content ?: return@forEach
             if (url.startsWith("data:image")) runCatching {
-                java.io.File(appContext.filesDir, "pet_$id.jpg").writeBytes(java.util.Base64.getDecoder().decode(url.substringAfter(",")))
+                petPhotoFile(id.toLongOrNull() ?: return@forEach).writeBytes(java.util.Base64.getDecoder().decode(url.substringAfter(",")))
             }
         }
         // Foto de perfil que veio no backup (do celular, iPhone ou computador)

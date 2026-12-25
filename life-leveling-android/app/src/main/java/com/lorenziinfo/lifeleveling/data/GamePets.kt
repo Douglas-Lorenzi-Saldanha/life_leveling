@@ -6,10 +6,22 @@ import java.io.File
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
-fun Game.petPhotoFile(id: Long): File = File(appContext.filesDir, "pet_$id.jpg")
+/** Fotos dos pets ficam na pasta "pets", que entra no Backup do Google do Android. */
+fun Game.petPhotoDir(): File = File(appContext.filesDir, "pets").also { it.mkdirs() }
+
+fun Game.petPhotoFile(id: Long): File = File(petPhotoDir(), "pet_$id.jpg")
 
 /** Foto sem estilo, para poder trocar de estilo depois sem perder qualidade. */
-fun Game.petPhotoOriginalFile(id: Long): File = File(appContext.filesDir, "pet_${id}_orig.jpg")
+fun Game.petPhotoOriginalFile(id: Long): File = File(petPhotoDir(), "pet_${id}_orig.jpg")
+
+/** Versões antigas guardavam as fotos soltas; move para a pasta "pets" (uma vez, sem perder nada). */
+internal fun Game.movePetPhotos() = runCatching {
+    appContext.filesDir.listFiles { f -> f.isFile && f.name.startsWith("pet_") && f.name.endsWith(".jpg") }?.forEach { f ->
+        val dest = File(petPhotoDir(), f.name)
+        if (!dest.exists()) f.copyTo(dest)
+        f.delete()
+    }
+}
 
 fun Game.savePet(p: Pet) = update { d ->
     if (p.name.isBlank()) return@update d

@@ -1,16 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Backup do Google e troca de celular (Android 12+): progresso e foto. -->
+<!-- Backup do Google e troca de celular (Android 12+): progresso, foto do perfil e fotos dos pets. -->
 <data-extraction-rules>
     <cloud-backup>
         <include domain="sharedpref" path="life_leveling.xml" />
         <include domain="file" path="avatar.jpg" />
         <include domain="file" path="avatar_original.jpg" />
         <include domain="file" path="arquivo.json" />
+        <include domain="file" path="pets" />
     </cloud-backup>
     <device-transfer>
         <include domain="sharedpref" path="life_leveling.xml" />
         <include domain="file" path="avatar.jpg" />
         <include domain="file" path="avatar_original.jpg" />
         <include domain="file" path="arquivo.json" />
+        <include domain="file" path="pets" />
     </device-transfer>
 </data-extraction-rules>

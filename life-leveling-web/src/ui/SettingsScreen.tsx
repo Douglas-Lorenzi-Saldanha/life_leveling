@@ -136,11 +136,17 @@ function BackupDialog(p: { onClose: () => void }) {
         const json = exportJson()
         const text = pass ? await encrypt(json, pass) : json
         await shareOrDownload(`life-leveling-${todayIso()}.json`, text)
-        G.notify('Backup criado. Guarde o arquivo (ex.: no app Arquivos ou no iCloud Drive).')
+        G.notify('Backup criado. Guarde o arquivo no Google Drive, no iCloud ou no app Arquivos.')
         p.onClose()
       }}>{busy ? 'Criando...' : 'Salvar arquivo'}</Btn></>}>
       <Field label="Senha (opcional, mínimo 4 caracteres)" type="password" value={pass} onInput={setPass} />
       <Hint>Com senha, o arquivo fica criptografado (AES-256). Sem a senha, ninguém abre, nem você: anote-a.</Hint>
+      <div class="panel-note small">
+        <b>Guardar no Google Drive</b>
+        <div>📱 iPhone: no menu que abrir, toque em <b>Drive</b> (com o app Google Drive instalado) ou em <b>Salvar em Arquivos → Google Drive</b>.</div>
+        <div>💻 Computador: o arquivo vai para Downloads. Arraste para <b>drive.google.com</b>.</div>
+        <div class="muted">Leva tudo: progresso, foto do perfil e fotos dos pets.</div>
+      </div>
     </Dialog>
   )
 }

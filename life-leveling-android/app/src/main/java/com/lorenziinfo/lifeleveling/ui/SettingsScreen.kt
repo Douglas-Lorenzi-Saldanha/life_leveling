@@ -317,6 +317,9 @@ fun SettingsScreen() {
             // Manual
             Text("Backup manual", color = Sys.Text, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
+            SysButton("☁ Salvar no Google Drive", Modifier.fillMaxWidth(), color = Sys.Green, filled = true) { backup.saveToDrive(context) }
+            SectionHint("Abre o Google Drive com o arquivo pronto: escolha a pasta e toque em Salvar. Leva tudo, até as fotos do perfil e dos pets.")
+            Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SysButton("Salvar arquivo", Modifier.weight(1f), filled = true) { saveBackup.launch(backup.fileName()) }
                 SysButton("Enviar para...", Modifier.weight(1f), filled = true) { backup.share(context) }
@@ -325,8 +328,8 @@ fun SettingsScreen() {
             SysButton("Restaurar de um arquivo", Modifier.fillMaxWidth()) {
                 loadBackup.launch(arrayOf("application/json", "application/octet-stream", "text/plain", "*/*"))
             }
-            SectionHint("\"Enviar para...\" abre o compartilhar: escolha \"Salvar no Drive\" para guardar fora do celular.")
-            SectionHint("O app também entra no backup do Google do celular (Configurações → Google → Backup), se estiver ligado.")
+            SectionHint("\"Enviar para...\" abre o compartilhar (WhatsApp, e-mail, Drive...). \"Salvar arquivo\" também mostra o Google Drive no menu ☰ do seletor.")
+            SectionHint("Automático e sem fazer nada: o app entra no Backup do Google do celular (Configurações do Android → Google → Backup), com progresso, foto do perfil e fotos dos pets. Ele volta sozinho ao reinstalar o app ou trocar de celular com a mesma conta Google.")
             Spacer(Modifier.height(10.dp))
             SysButton("Zerar progresso", Modifier.fillMaxWidth(), color = Sys.Red) { confirmReset = true }
         }

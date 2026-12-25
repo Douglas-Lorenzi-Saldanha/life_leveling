@@ -161,15 +161,30 @@ object Backup {
     }.getOrDefault(false)
 
     /** Cria o arquivo de backup e abre o "Compartilhar" (ex.: Salvar no Drive, WhatsApp). */
-    fun share(context: Context) {
+    private fun shareIntent(context: Context): Intent {
         val dir = File(context.cacheDir, "camera").also { it.mkdirs() }
         val file = File(dir, fileName())
         file.writeText(content())
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-        val send = Intent(Intent.ACTION_SEND)
+        return Intent(Intent.ACTION_SEND)
             .setType("application/json")
             .putExtra(Intent.EXTRA_STREAM, uri)
+            .putExtra(Intent.EXTRA_TITLE, file.name)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        context.startActivity(Intent.createChooser(send, "Enviar backup para...").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    fun share(context: Context) {
+        context.startActivity(Intent.createChooser(shareIntent(context), "Enviar backup para...").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    /** Abre direto o "Salvar no Drive" do app Google Drive. Sem o app, cai no compartilhar normal. */
+    fun saveToDrive(context: Context) {
+        val drive = shareIntent(context).setPackage("com.google.android.apps.docs").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            context.startActivity(drive)
+        } catch (e: android.content.ActivityNotFoundException) {
+            Game.notify("Não achei o app Google Drive. Escolha onde salvar.")
+            share(context)
+        }
     }
 }

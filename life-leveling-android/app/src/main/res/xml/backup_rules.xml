@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Backup do Google (Android 11 ou anterior): leva o progresso e a foto, não as configurações do aparelho. -->
+<!-- Backup do Google (Android 11 ou anterior): leva o progresso, a foto do perfil e as fotos dos pets, não as configurações do aparelho. -->
 <full-backup-content>
     <include domain="sharedpref" path="life_leveling.xml" />
     <include domain="file" path="avatar.jpg" />
         <include domain="file" path="avatar_original.jpg" />
         <include domain="file" path="arquivo.json" />
+        <include domain="file" path="pets" />
 </full-backup-content>
