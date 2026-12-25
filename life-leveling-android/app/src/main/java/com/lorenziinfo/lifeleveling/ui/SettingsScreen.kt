@@ -75,6 +75,15 @@ fun SettingsScreen() {
             }
         }
     }
+    val linked = com.lorenziinfo.lifeleveling.backup.LinkedSave
+    val createLinked = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) linked.link(context, uri, isNew = true)
+    }
+    val openLinked = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) linked.link(context, uri, isNew = false)
+    }
+    var confirmUnlink by remember { mutableStateOf(false) }
+    var confirmPrevious by remember { mutableStateOf(false) }
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             backup.setFolder(context, uri)
@@ -266,6 +275,67 @@ fun SettingsScreen() {
         }
 
         // ------------------------------------------------------ backup
+        SystemPanel(title = "SAVE NO DRIVE (CELULAR + PC)", accent = Sys.Green) {
+            if (linked.fileName == null) {
+                SectionHint("Liga o seu save a um arquivo do Google Drive. O app lê esse arquivo ao abrir e grava nele quando algo muda. No computador, abra o mesmo arquivo pela versão web (Chrome ou Edge, com o Google Drive para computador instalado).")
+                SysButton("☁ Criar save no Drive", Modifier.fillMaxWidth(), color = Sys.Green, filled = true) {
+                    Game.notify("No seletor, toque em ☰ (canto de cima), escolha Drive e depois Salvar.")
+                    createLinked.launch("life-leveling-save.json")
+                }
+                Spacer(Modifier.height(6.dp))
+                SysButton("Usar um save que já está no Drive", Modifier.fillMaxWidth(), color = Sys.Green) {
+                    openLinked.launch(arrayOf("application/json", "application/octet-stream", "text/plain", "*/*"))
+                }
+            } else {
+                IconText("ligado", "Ligado a: ${linked.fileName}", Sys.Green, size = 16.dp, glow = Sys.Green)
+                Text("Última sincronização: ${linked.fmt(linked.lastSync)}", color = Sys.Muted, fontSize = 12.sp)
+                SectionHint("Grava sozinho uns 20 segundos depois de cada mudança e ao sair do app. Ao abrir, puxa a versão mais nova do arquivo. Quem leva para a nuvem é o app do Google Drive, que pode levar alguns minutos.")
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SysButton("Sincronizar agora", Modifier.weight(1f), color = Sys.Green) { linked.flush(); linked.syncOnOpen() }
+                    SysButton("Desligar", Modifier.weight(1f), color = Sys.Muted) { confirmUnlink = true }
+                }
+                if (linked.hasPrevious) {
+                    Spacer(Modifier.height(6.dp))
+                    SysButton("↺ Voltar para a cópia anterior", Modifier.fillMaxWidth(), color = Sys.Orange) { confirmPrevious = true }
+                }
+            }
+            SectionHint("O arquivo vai sem senha (para o computador conseguir abrir). Ele fica no seu Drive, que só você acessa.")
+        }
+        linked.choice?.let { info ->
+            AlertDialog(
+                onDismissRequest = {},
+                containerColor = Sys.PanelDark,
+                title = { Text("Qual save usar?", color = Sys.Green) },
+                text = {
+                    Text(
+                        "No arquivo: ${info.name.ifBlank { "Jogador" }}, nível ${info.level}" +
+                            (if (info.savedAt > 0) ", salvo em ${linked.fmt(info.savedAt)} (${info.by})." else ".") +
+                            "\nNeste celular: ${Game.data.player.name.ifBlank { "Jogador" }}, nível ${Game.data.player.level}.",
+                        color = Sys.Text
+                    )
+                },
+                confirmButton = { TextButton(onClick = { linked.resolveChoice(useFile = true) }) { Text("Usar o do arquivo", color = Sys.Green) } },
+                dismissButton = { TextButton(onClick = { linked.resolveChoice(useFile = false) }) { Text("Usar o deste celular", color = Sys.Gold) } }
+            )
+        }
+        if (confirmUnlink) AlertDialog(
+            onDismissRequest = { confirmUnlink = false },
+            containerColor = Sys.PanelDark,
+            title = { Text("Desligar o save do Drive?", color = Sys.Text) },
+            text = { Text("O arquivo continua no Drive e o save continua neste celular; eles só param de se atualizar.", color = Sys.Muted) },
+            confirmButton = { TextButton(onClick = { linked.unlink(); confirmUnlink = false }) { Text("Desligar", color = Sys.Red) } },
+            dismissButton = { TextButton(onClick = { confirmUnlink = false }) { Text("Cancelar", color = Sys.Muted) } }
+        )
+        if (confirmPrevious) AlertDialog(
+            onDismissRequest = { confirmPrevious = false },
+            containerColor = Sys.PanelDark,
+            title = { Text("Voltar para a cópia anterior?", color = Sys.Text) },
+            text = { Text("Troca o save atual pelo que estava antes da última sincronização. O atual vira a nova cópia anterior.", color = Sys.Muted) },
+            confirmButton = { TextButton(onClick = { linked.restorePrevious(); confirmPrevious = false }) { Text("Voltar", color = Sys.Orange) } },
+            dismissButton = { TextButton(onClick = { confirmPrevious = false }) { Text("Cancelar", color = Sys.Muted) } }
+        )
+
         SystemPanel(title = "BACKUP", accent = Sys.Gold) {
             SectionHint("Seu progresso fica neste celular. O backup protege contra perda, roubo ou troca de aparelho.")
             SysButton("📲 Levar para o computador ou iPhone (QR code)", Modifier.fillMaxWidth(), color = Sys.Blue, filled = true) { transfer = true }

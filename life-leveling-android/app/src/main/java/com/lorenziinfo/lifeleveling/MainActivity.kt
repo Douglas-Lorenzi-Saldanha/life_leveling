@@ -48,6 +48,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Game.init(this)
+        com.lorenziinfo.lifeleveling.backup.LinkedSave.init(this)
         TimerAlarm.createChannel(this)
         Reminder.createChannel(this)
         com.lorenziinfo.lifeleveling.timer.Daily.createChannel(this)
@@ -63,6 +64,8 @@ class MainActivity : ComponentActivity() {
         Game.tick()
         // Backup automático também ao abrir o app (caso o MIUI tenha bloqueado o aviso das 9h)
         Thread { com.lorenziinfo.lifeleveling.backup.Backup.autoIfDue(applicationContext) }.start()
+        // Save ligado ao Drive: puxa a versão mais nova se outro aparelho mudou
+        com.lorenziinfo.lifeleveling.backup.LinkedSave.syncOnOpen()
     }
 
     override fun onStop() {
@@ -76,6 +79,7 @@ class MainActivity : ComponentActivity() {
             failHandler.postDelayed(failCheck, 10_000)
         }
         Game.flush()
+        com.lorenziinfo.lifeleveling.backup.LinkedSave.flush()
         super.onStop()
     }
 }

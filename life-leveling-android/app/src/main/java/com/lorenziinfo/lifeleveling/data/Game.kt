@@ -118,11 +118,17 @@ object Game {
         checkTimer()
     }
 
+    /** Avisado a cada mudança dos dados (usado pelo save ligado ao Drive). */
+    @Volatile
+    var changeListener: (() -> Unit)? = null
+
     internal fun update(block: (GameData) -> GameData) {
+        val before = data
         data = syncGoals(checkAchievements(block(data)))
         if (!initialized) return
         mainHandler.removeCallbacks(saveRunnable)
         mainHandler.postDelayed(saveRunnable, 400)
+        if (data !== before) changeListener?.invoke()
     }
 
     /**
@@ -1487,7 +1493,7 @@ object Game {
         "data:image/jpeg;base64," + java.util.Base64.getEncoder().encodeToString(bytes)
     }.getOrNull()
 
-    fun importJson(raw: String): Boolean {
+    fun importJson(raw: String, silent: Boolean = false): Boolean {
         val obj = runCatching { json.parseToJsonElement(raw.trim()).jsonObject }.getOrNull() ?: return false
         val parsed = runCatching { json.decodeFromJsonElement(GameData.serializer(), kotlinx.serialization.json.JsonObject(obj - "avatar" - "petPhotos")) }.getOrNull() ?: return false
         // fotos dos pets que vieram no backup
@@ -1509,7 +1515,7 @@ object Game {
         update { archiveOld(migrate(parsed).copy(archivedTx = 0, archivedMeals = 0, timer = parsed.timer.copy(phase = TimerPhase.PARADO, endAt = 0, paused = false))) }
         if (avatar != null) avatarChanged()
         Reminder.schedule(appContext, data.settings)
-        notify("Backup restaurado.")
+        if (!silent) notify("Backup restaurado.")
         return true
     }
 
