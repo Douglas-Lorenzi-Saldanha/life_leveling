@@ -75,7 +75,7 @@ class WidgetRenderTest {
     fun mostraAMissaoDiariaComOQueFaltaEmCima() {
         Game.setDataForTest(estado(*diarias, *outras))
         val t = montar("1_diarias", StatusWidget.views(context, 293, 260), 293, 260)
-        assertEquals(listOf("Beber água (0/4)", "Estudar 25 minutos", "Arrumar a cama"), t.filterNot { "XP" in it })
+        assertEquals(listOf("Beber água (0/4)", "Estudar 25 minutos"), t.filterNot { "XP" in it })
     }
 
     @Test
@@ -105,20 +105,21 @@ class WidgetRenderTest {
     }
 
     @Test
-    fun avisaQuantasNaoCouberamEFuncionaPequeno() {
+    fun listaSoOQueCabeEFuncionaPequeno() {
         Game.setDataForTest(estado(*(1L..9L).map { q(it, "Quest $it", true) }.toTypedArray(), nivel = 100))
         val t = montar("3_muitas", StatusWidget.views(context, 293, 260), 293, 260)
-        assertTrue(t.any { it.startsWith("+") && "quest(s) no app" in it })
-        montar("4_baixo", StatusWidget.views(context, 250, 180), 250, 180)
+        assertEquals(2, t.count { it.startsWith("Quest ") })
+        assertTrue(montar("4_baixo", StatusWidget.views(context, 250, 180), 250, 180).isEmpty())
     }
 
     @Test
-    fun versao4x4MostraMaisQuests() {
+    fun versao4x4MostraTresQuests() {
         val nove = (1L..9L).map { q(it, "Quest $it", true) }
         Game.setDataForTest(estado(*nove.toTypedArray(), nivel = 12).let { it.copy(player = it.player.copy(statXp = mapOf(Stat.FORCA to 60, Stat.VITALIDADE to 30))) })
         fun linhas(h: Int, nome: String) = montar(nome, StatusWidget.views(context, 293, h), 293, h).count { it.startsWith("Quest ") }
-        assertTrue(linhas(358, "6_4x4") >= linhas(260, "3b") + 2)
-        Game.setDataForTest(estado(*diarias, *outras, nivel = 100))
+        assertEquals(3, linhas(358, "6_4x4"))
+        Game.setDataForTest(estado(*diarias, *outras, nivel = 100).let { it.copy(player = it.player.copy(stats = Stat.entries.associateWith { 100 })) })
+        montar("7b", StatusWidget.views(context, 293, 260), 293, 260)
         montar("7_4x4", StatusWidget.views(context, 293, 358), 293, 358)
     }
 

@@ -180,12 +180,16 @@ internal object WidgetArt {
         drawPath(cutRect(RectF(r.left + 4f, r.top + 4f, r.right - 4f, r.bottom - 4f), 9f), stroke(a.copy(alpha = 0.35f), 0.8f))
     }
 
-    /** Altura da parte de cima do Status; em widgets baixos, some primeiro a linha de atributos e depois as barras. */
-    fun showStats(h: Int) = h >= 235
-    fun showBars(h: Int) = h >= 200
-    /** Widget alto (4x4): foto e nome maiores e barrinha de progresso em cada atributo. */
+    // O Status é a prioridade: ocupa quase tudo e as quests usam o que sobrar embaixo.
+    const val ROW = 25
+    private const val DIVIDER = 18
+
+    /** Widget alto (4x4): foto maior, HP e XP em linhas inteiras e atributos grandes. */
     fun tall(h: Int) = h >= 320
-    fun hudHeight(h: Int) = 92 + (if (showBars(h)) 19 else 0) + (if (showStats(h)) 20 else 0) + (if (tall(h)) 26 else 0)
+    private fun statusHeight(h: Int) = if (tall(h)) 232 else 142
+    /** Quantas linhas de quest cabem (0 = só o Status). */
+    fun questRows(h: Int) = ((h - 2 * PAD_V - statusHeight(h) - DIVIDER) / ROW).coerceAtLeast(0)
+    fun hudHeight(h: Int) = statusHeight(h) + if (questRows(h) > 0) DIVIDER else 0
 
     /** Título, foto, nível, HP, XP, atributos e a divisória da lista. */
     fun statusHud(context: Context, widgetW: Int, widgetH: Int, list: WidgetQuests): Bitmap {
@@ -194,57 +198,84 @@ internal object WidgetArt {
         return bitmap(context, wi, hudHeight(widgetH)) {
             val d = Game.data
             val p = d.player
-            title("STATUS", w, Sys.Blue)
-            // foto, nome, título, rank e nível
             val big = tall(widgetH)
-            val z = if (big) 62f / 44f else 1f // proporção do cabeçalho
-            val tx = 44f * z + 10f
-            avatar(27f, 44f * z)
-            val level = text(Sys.Blue, if (big) 35f else 28f, 900, glow = Sys.Blue)
-            val lw = maxOf(level.measureText("${p.level}"), 32f)
-            write("NÍVEL", w, if (big) 38f else 36f, text(Sys.Muted, if (big) 10f else 9f, spacing = 0.15f).apply { textAlign = Paint.Align.RIGHT })
-            write("${p.level}", w - 1f, if (big) 72f else 62f, level.apply { textAlign = Paint.Align.RIGHT })
+            title("STATUS", w, Sys.Blue)
+
+            // foto, nome, título, rank e nível
+            val photo = if (big) 72f else 44f
+            val tx = photo + 10f
+            avatar(27f, photo)
+            val level = text(Sys.Blue, if (big) 40f else 28f, 900, glow = Sys.Blue)
+            val lw = maxOf(level.measureText("${p.level}"), 34f)
+            write("NÍVEL", w, if (big) 40f else 36f, text(Sys.Muted, if (big) 11f else 9f, spacing = 0.15f).apply { textAlign = Paint.Align.RIGHT })
+            write("${p.level}", w - 1f, if (big) 77f else 62f, level.apply { textAlign = Paint.Align.RIGHT })
             val max = w - tx - lw - 8f
-            write("${p.name} ${Game.prestigeStars(p)}".trim(), tx, if (big) 44f else 40f, text(Sys.Text, if (big) 19f else 15f, 700), max)
-            write("Título: ${Game.displayTitle()}", tx, if (big) 63f else 54f, text(Sys.Purple, if (big) 13f else 11f), max)
-            write("Rank ${Game.rank(p.level)} · Poder ${Game.totalPower(p)}", tx, if (big) 81f else 68f, text(Sys.Gold, if (big) 13f else 11f, 700), max)
-            var y = if (big) 95f else 77f
-            if (showBars(widgetH)) {
+            write("${p.name} ${Game.prestigeStars(p)}".trim(), tx, if (big) 48f else 40f, text(Sys.Text, if (big) 21f else 15f, 700), max)
+            val tp = text(Sys.Purple, if (big) 13.5f else 11f)
+            val job = "Título: ${Game.displayTitle()}"
+            write(if (tp.measureText(job) <= max) job else Game.displayTitle(), tx, if (big) 69f else 54f, tp, max)
+            write("Rank ${Game.rank(p.level)} · Poder ${Game.totalPower(p)}", tx, if (big) 89f else 68f, text(Sys.Gold, if (big) 13.5f else 11f, 700), max)
+
+            // HP e XP
+            val need = Game.xpToNext(p.level)
+            val hpColor = if (d.hp > 30) Sys.Red else Sys.Orange
+            if (big) {
+                fun line(y: Float, ic: String, label: String, v: Float, s: String, c: Color) {
+                    icon(ic, 0f, y, 18f, c)
+                    write(label, 23f, y + 13.3f, text(Sys.Text, 12f, 900, glow = c, radius = 3f))
+                    val vp = text(Sys.Text, 11f, mono = true)
+                    val vw = vp.measureText(s)
+                    bar(46f, y + 2f, w - 46f - vw - 8f, 14f, v, c)
+                    write(s, w - vw, y + 13f, vp)
+                }
+                line(107f, "hp", "HP", d.hp / Game.MAX_HP.toFloat(), "${d.hp}/${Game.MAX_HP}", hpColor)
+                line(129f, "xp", "XP", p.xp.toFloat() / need, "${p.xp}/$need", Sys.Blue)
+            } else {
                 val half = (w - 10f) / 2
-                val need = Game.xpToNext(p.level)
                 fun gauge(x: Float, ic: String, v: Float, s: String, c: Color) {
-                    val tp = text(Sys.Text, 9f, mono = true)
-                    val tw = tp.measureText(s)
-                    icon(ic, x, y - 1f, 14f, c)
-                    bar(x + 18f, y + 1f, half - 18f - tw - 5f, 10f, v, c)
-                    write(s, x + half - tw, y + 9.3f, tp)
+                    val vp = text(Sys.Text, 9f, mono = true)
+                    val vw = vp.measureText(s)
+                    icon(ic, x, 76f, 14f, c)
+                    bar(x + 18f, 78f, half - 18f - vw - 5f, 10f, v, c)
+                    write(s, x + half - vw, 86.3f, vp)
                 }
-                gauge(0f, "hp", d.hp / Game.MAX_HP.toFloat(), "${d.hp}/${Game.MAX_HP}", if (d.hp > 30) Sys.Red else Sys.Orange)
+                gauge(0f, "hp", d.hp / Game.MAX_HP.toFloat(), "${d.hp}/${Game.MAX_HP}", hpColor)
                 gauge(half + 10f, "xp", p.xp.toFloat() / need, "${p.xp}/$need", Sys.Blue)
-                y += 19f
             }
-            if (showStats(widgetH)) {
-                val cell = w / 5
-                Stat.entries.forEachIndexed { i, s ->
-                    val lp = text(Sys.Blue, 8.5f, 700, mono = true)
-                    val vp = text(Sys.Text, 12f, 700)
-                    val v = "${p.stats[s] ?: 1}"
-                    val total = 14f + lp.measureText(s.short) + 3f + vp.measureText(v)
-                    val x = i * cell + (cell - total) / 2
-                    icon(s.icon, x, y, 12f, Sys.Blue)
-                    write(s.short, x + 14f, y + 9.6f, lp)
-                    write(v, x + total - vp.measureText(v), y + 10.4f, vp)
-                    if (big) {
-                        val r = RectF(i * cell + 3f, y + 16f, (i + 1) * cell - 3f, y + 20f)
-                        val f = ((p.statXp[s] ?: 0).toFloat() / Game.statXpToNext(p.stats[s] ?: 1)).coerceIn(0f, 1f)
-                        drawRoundRect(r, 2f, 2f, fill(Sys.PanelDark))
-                        if (f > 0f) drawRoundRect(RectF(r.left, r.top, r.left + maxOf(r.width() * f, 3f), r.bottom), 2f, 2f, fill(Sys.Purple))
-                        drawRoundRect(r, 2f, 2f, stroke(Sys.BlueDim, 0.8f))
-                    }
+
+            // atributos: um quadro para cada, com ícone, valor e progresso até o próximo ponto
+            val gap = 4f
+            val cw = (w - 4 * gap) / 5
+            val top = if (big) 154f else 96f
+            val ch = if (big) 74f else 43f
+            Stat.entries.forEachIndexed { i, s ->
+                val x = i * (cw + gap)
+                val cx = x + cw / 2
+                val box = RectF(x + 0.5f, top, x + cw - 0.5f, top + ch)
+                drawRoundRect(box, 4f, 4f, fill(Sys.Blue.copy(alpha = 0.07f)))
+                drawRoundRect(box, 4f, 4f, stroke(Sys.Blue.copy(alpha = 0.45f), 0.9f))
+                val v = "${p.stats[s] ?: 1}"
+                val lp = text(Sys.Blue, if (big) 12f else 10f, 700, mono = true).apply { textAlign = Paint.Align.CENTER }
+                if (big) {
+                    icon(s.icon, cx - 11f, top + 5f, 22f, Sys.Blue)
+                    write(v, cx, top + 46f, text(Sys.Text, 20f, 900, glow = Sys.Blue, radius = 3f).apply { textAlign = Paint.Align.CENTER })
+                    write(s.short, cx, top + 59f, lp)
+                } else {
+                    val vp = text(Sys.Text, if (v.length > 2) 14f else 17f, 900, glow = Sys.Blue, radius = 3f)
+                    val vw = vp.measureText(v)
+                    val x0 = cx - (16f + 3f + vw) / 2
+                    icon(s.icon, x0, top + 4f, 16f, Sys.Blue)
+                    write(v, x0 + 19f, top + 18f, vp)
+                    write(s.short, cx, top + 31f, lp)
                 }
-                y += if (big) 28f else 20f
+                val f = ((p.statXp[s] ?: 0).toFloat() / Game.statXpToNext(p.stats[s] ?: 1)).coerceIn(0f, 1f)
+                val by = top + ch - (if (big) 9f else 8f)
+                val r = RectF(x + 5f, by, x + cw - 5f, by + (if (big) 5f else 4f))
+                drawRoundRect(r, 2f, 2f, fill(Sys.PanelDark))
+                if (f > 0f) drawRoundRect(RectF(r.left, r.top, r.left + maxOf(r.width() * f, 3f), r.bottom), 2f, 2f, fill(Sys.Purple))
+                drawRoundRect(r, 2f, 2f, stroke(Sys.BlueDim, 0.8f))
             }
-            divider(list.title, y - 1f, w, if (list.dailyCleared) Sys.Green else Sys.Blue, p.streak)
+            if (questRows(widgetH) > 0) divider(list.title, statusHeight(widgetH) + 1f, w, if (list.dailyCleared) Sys.Green else Sys.Blue, p.streak)
         }
     }
 

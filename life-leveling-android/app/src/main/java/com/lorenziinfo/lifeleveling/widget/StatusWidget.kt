@@ -36,8 +36,6 @@ open class StatusWidget : AppWidgetProvider() {
     }
 
     companion object {
-        private const val ROW = 25
-
         fun refresh(context: Context) {
             runCatching {
                 val manager = AppWidgetManager.getInstance(context)
@@ -67,16 +65,15 @@ open class StatusWidget : AppWidgetProvider() {
                 setOnClickPendingIntent(R.id.ws_root, openApp(context, 6))
 
                 removeAllViews(R.id.ws_rows)
-                val fit = ((h - 2 * WidgetArt.PAD_V - WidgetArt.hudHeight(h)) / ROW).coerceAtLeast(1)
+                val fit = WidgetArt.questRows(h)
                 val quests = list.quests
-                // se não couber tudo, a última linha diz quantas faltam
-                val shown = if (quests.size > fit) quests.take(fit - 1) else quests
-                shown.forEach { addView(R.id.ws_rows, questRow(context, it)) }
-                when {
-                    quests.size > shown.size -> addView(R.id.ws_rows, message(context, "+${quests.size - shown.size} quest(s) no app", Sys.Muted))
-                    quests.isEmpty() && list.dailyCleared -> addView(R.id.ws_rows, message(context, "Missão concluída! Volte amanhã.", Sys.Green))
-                    quests.isEmpty() -> addView(R.id.ws_rows, message(context, "Nenhuma quest ativa. Toque para criar.", Sys.Muted))
-                }
+                // o total aparece no título da lista; conforme você conclui, as próximas sobem
+                quests.take(fit).forEach { addView(R.id.ws_rows, questRow(context, it)) }
+                if (quests.isEmpty() && fit > 0) addView(
+                    R.id.ws_rows,
+                    if (list.dailyCleared) message(context, "Missão concluída! Volte amanhã.", Sys.Green)
+                    else message(context, "Nenhuma quest ativa. Toque para criar.", Sys.Muted)
+                )
             }
         }
 
@@ -117,7 +114,7 @@ open class StatusWidget : AppWidgetProvider() {
     }
 }
 
-/** O mesmo widget em 4x4: foto maior, progresso dos atributos e mais quests. */
+/** O mesmo widget em 4x4: foto, barras e atributos maiores. */
 class StatusWidgetLarge : StatusWidget()
 
 /** Toque na caixa de uma quest do widget: conclui e salva na hora. */
