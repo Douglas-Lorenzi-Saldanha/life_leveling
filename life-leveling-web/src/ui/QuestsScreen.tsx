@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks'
 import * as G from '../game/game'
-import type { BadHabit, Difficulty, Goal, Quest, Stat } from '../game/models'
+import type { BadHabit, GoodHabit, Difficulty, Goal, Quest, Stat } from '../game/models'
 import { DIFFICULTIES, DIFF_XP, STATS, STAT_INFO } from '../game/models'
 import { GOAL_TEMPLATES, QUEST_TEMPLATES } from '../game/templates'
 import { daysBetween, shortDateBr, todayIso } from '../game/dates'
@@ -60,6 +60,7 @@ export function QuestsScreen(p: { open?: (section: string) => void } = {}) {
       </Panel>
 
       <GoalsPanel open={p.open} here="QUESTS" />
+      <GoodHabitsPanel />
       <HabitsPanel />
 
       {creating && <QuestDialog quest={null} onClose={() => setCreating(false)} />}
@@ -203,6 +204,57 @@ function QuestTemplates(p: { onClose: () => void }) {
         </div>
       ))}
       <Hint>Única: aparece uma vez e sai da lista quando você conclui. Diária: volta todo dia nas Missões diárias. O botão aceso é a sugestão. Depois dá para ajustar em ⋯ na quest.</Hint>
+    </Dialog>
+  )
+}
+
+// --------------------------------------------------------------- hábitos bons
+
+const newGoodHabit = (): GoodHabit => ({ id: 0, name: '', stat: 'DISCIPLINA', difficulty: 'E', maxPerDay: 5, count: 0, countDate: '', total: 0 })
+
+function GoodHabitsPanel() {
+  const d = useGame()
+  const [editing, setEditing] = useState<GoodHabit | null>(null)
+  return (
+    <Panel title="HÁBITOS" accent="var(--green)">
+      <Hint>Pequenos hábitos do dia a dia. Toque em +1 cada vez que fizer: ganha XP, cristais e recupera um pouco de HP. Eles nunca somem da lista.</Hint>
+      {d.goodHabits.map(h => {
+        const n = G.habitCount(h)
+        return (
+          <div class="task">
+            <div class="grow"><div>{h.name}</div>
+              <div class={n > 0 ? 'green tiny' : 'muted tiny'}>+{DIFF_XP[h.difficulty]} XP · {STAT_INFO[h.stat].label} · hoje {n}x{n >= h.maxPerDay ? ' (XP no limite)' : ''} · total {h.total}</div></div>
+            <Btn sm color="var(--green)" solid={n === 0} onClick={() => G.doGoodHabit(h.id)}>+1</Btn>
+            <button class="icon-btn" onClick={() => setEditing(h)} aria-label="Mais opções">⋯</button>
+          </div>
+        )
+      })}
+      {d.goodHabits.length === 0 && <Hint>Nenhum hábito ainda. Ex.: beber água, arrumar a cama, alongar.</Hint>}
+      <Btn full sm color="var(--green)" onClick={() => setEditing(newGoodHabit())}>+ Novo hábito</Btn>
+      {editing && <GoodHabitDialog habit={editing} onClose={() => setEditing(null)} />}
+    </Panel>
+  )
+}
+
+function GoodHabitDialog(p: { habit: GoodHabit; onClose: () => void }) {
+  const [name, setName] = useState(p.habit.name)
+  const [stat, setStat] = useState<Stat>(p.habit.stat)
+  const [diff, setDiff] = useState<Difficulty>(p.habit.difficulty)
+  const [max, setMax] = useState(p.habit.maxPerDay)
+  const isNew = p.habit.id === 0
+  return (
+    <Dialog title={isNew ? 'Novo hábito' : 'Editar hábito'} color="var(--green)" onClose={p.onClose}
+      actions={<>
+        {!isNew && <Btn color="var(--red)" onClick={() => { G.deleteGoodHabit(p.habit.id); p.onClose() }}>Apagar</Btn>}
+        <Btn solid disabled={!name.trim()} onClick={() => { G.saveGoodHabit({ ...p.habit, name, stat, difficulty: diff, maxPerDay: max }); p.onClose() }}>Salvar</Btn>
+      </>}>
+      <Field label="Hábito" value={name} onInput={setName} />
+      <div class="muted small">Atributo</div>
+      <Chips>{STATS.map(s => <Chip label={STAT_INFO[s].label} on={stat === s} onClick={() => setStat(s)} />)}</Chips>
+      <div class="muted small">Dificuldade (XP por toque)</div>
+      <Chips>{DIFFICULTIES.map(df => <Chip label={`${df} · ${DIFF_XP[df]}`} on={diff === df} color="var(--gold)" onClick={() => setDiff(df)} />)}</Chips>
+      <Stepper label="XP até quantas vezes por dia" value={max} unit="x" min={1} max={20} onChange={setMax} />
+      <Hint>Depois disso o toque ainda conta, mas sem XP. Assim não vira farm.{!isNew ? ` Feito ${p.habit.total}x no total.` : ''}</Hint>
     </Dialog>
   )
 }

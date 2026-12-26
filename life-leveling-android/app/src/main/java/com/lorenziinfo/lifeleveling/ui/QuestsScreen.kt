@@ -44,6 +44,7 @@ fun QuestsScreen(onOpenTimer: () -> Unit) {
     var editing by remember { mutableStateOf<Quest?>(null) }
     var showDone by remember { mutableStateOf(false) }
     var newHabit by remember { mutableStateOf(false) }
+    var goodEdit by remember { mutableStateOf<com.lorenziinfo.lifeleveling.data.GoodHabit?>(null) }
     var editHabits by remember { mutableStateOf(false) }
 
     val daily = Game.dailyToday(d)
@@ -147,6 +148,32 @@ fun QuestsScreen(onOpenTimer: () -> Unit) {
 
         GoalsPanel(here = "QUESTS")
 
+        SystemPanel(title = "HÁBITOS", accent = Sys.Green) {
+            SectionHint("Pequenos hábitos do dia a dia. Toque em +1 cada vez que fizer: ganha XP, cristais e recupera um pouco de HP. Eles nunca somem da lista.")
+            d.goodHabits.forEach { h ->
+                val today = Game.habitCount(h)
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(h.name, color = Sys.Text)
+                        Text(
+                            "+${h.difficulty.xp} XP · ${h.stat.label} · hoje ${today}x" + (if (today >= h.maxPerDay) " (XP no limite)" else "") + " · total ${h.total}",
+                            color = if (today > 0) Sys.Green else Sys.Muted, fontSize = 12.sp
+                        )
+                    }
+                    SysButton("+1", color = Sys.Green, filled = today == 0) { Game.doGoodHabit(h.id) }
+                    Text(
+                        "⋯", color = Sys.Muted, fontSize = 18.sp,
+                        modifier = Modifier.clickable { goodEdit = h }.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+            }
+            if (d.goodHabits.isEmpty()) SectionHint("Nenhum hábito ainda. Ex.: beber água, arrumar a cama, alongar.")
+            Spacer(Modifier.height(6.dp))
+            SysButton("+ Novo hábito", Modifier.fillMaxWidth(), color = Sys.Green) {
+                goodEdit = com.lorenziinfo.lifeleveling.data.GoodHabit(0, "")
+            }
+        }
+
         SystemPanel(title = "HÁBITOS RUINS", accent = Sys.Red) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("HP ${d.hp}/${Game.MAX_HP}", color = Sys.Red, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -204,6 +231,7 @@ fun QuestsScreen(onOpenTimer: () -> Unit) {
         )
     }
     if (newHabit) NewHabitDialog(onDismiss = { newHabit = false })
+    goodEdit?.let { h -> GoodHabitDialog(h, onDismiss = { goodEdit = null }) }
 
     uncheck?.let { q ->
         AlertDialog(
@@ -450,6 +478,46 @@ private fun QuestTemplatesDialog(onDismiss: () -> Unit) {
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Pronto", color = Sys.Blue) } }
+    )
+}
+
+@Composable
+private fun GoodHabitDialog(habit: com.lorenziinfo.lifeleveling.data.GoodHabit, onDismiss: () -> Unit) {
+    val isNew = habit.id == 0L
+    var name by remember { mutableStateOf(habit.name) }
+    var stat by remember { mutableStateOf(habit.stat) }
+    var difficulty by remember { mutableStateOf(habit.difficulty) }
+    var max by remember { mutableStateOf(habit.maxPerDay) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Sys.PanelDark,
+        title = { Text(if (isNew) "Novo hábito" else "Editar hábito", color = Sys.Green) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                OutlinedTextField(name, { name = it }, label = { Text("Hábito (ex.: bebi um copo de água)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(8.dp))
+                Text("Atributo", color = Sys.Muted, fontSize = 12.sp)
+                FlowChips { Stat.entries.forEach { s -> Chip(s.label, stat == s) { stat = s } } }
+                Spacer(Modifier.height(6.dp))
+                Text("Dificuldade (XP por toque)", color = Sys.Muted, fontSize = 12.sp)
+                FlowChips { Difficulty.entries.forEach { df -> Chip("${df.label} · ${df.xp}", difficulty == df, color = Sys.Gold) { difficulty = df } } }
+                Spacer(Modifier.height(6.dp))
+                Stepper("XP até quantas vezes por dia", max, "x", min = 1, max = 20) { max = it }
+                SectionHint("Depois disso o toque ainda conta, mas sem XP. Assim não vira farm.")
+                if (!isNew) SectionHint("Feito ${habit.total}x no total.")
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = name.isNotBlank(), onClick = {
+                Game.saveGoodHabit(habit.copy(name = name.trim(), stat = stat, difficulty = difficulty, maxPerDay = max)); onDismiss()
+            }) { Text("Salvar", color = Sys.Green) }
+        },
+        dismissButton = {
+            Row {
+                if (!isNew) TextButton(onClick = { Game.deleteGoodHabit(habit.id); onDismiss() }) { Text("Apagar", color = Sys.Red) }
+                TextButton(onClick = onDismiss) { Text("Cancelar", color = Sys.Muted) }
+            }
+        }
     )
 }
 

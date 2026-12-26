@@ -559,6 +559,31 @@ object Game {
 
     fun deleteReward(id: Long) = update { d -> d.copy(rewards = d.rewards.filterNot { it.id == id }) }
 
+    /** Quantas vezes o hábito foi feito hoje. */
+    fun habitCount(h: GoodHabit): Int = if (h.countDate == today()) h.count else 0
+
+    /** Fez um hábito bom: conta +1 e ganha XP (que recupera HP) até o limite do dia. O hábito nunca some. */
+    fun doGoodHabit(id: Long) = act("hábito") { d0 ->
+        val h = d0.goodHabits.find { it.id == id } ?: return@act d0
+        val t = today()
+        val c = habitCount(h) + 1
+        var d = d0.copy(goodHabits = d0.goodHabits.map { if (it.id == id) it.copy(count = c, countDate = t, total = it.total + 1) else it })
+        if (c > h.maxPerDay) {
+            notify("Anotado: ${h.name} (${c}x hoje). O XP deste hábito já bateu o limite de ${h.maxPerDay}x hoje.")
+            return@act addLog(d, "Hábito: ${h.name} (${c}x, sem XP)")
+        }
+        gainXp(d, h.difficulty.xp, h.stat, "Hábito: ${h.name}" + if (c > 1) " (${c}x)" else "")
+    }
+
+    fun saveGoodHabit(h: GoodHabit) = update { d ->
+        if (h.name.isBlank()) return@update d
+        val clean = h.copy(name = h.name.trim(), maxPerDay = h.maxPerDay.coerceIn(1, 20))
+        if (d.goodHabits.any { it.id == h.id }) d.copy(goodHabits = d.goodHabits.map { if (it.id == h.id) clean.copy(count = it.count, countDate = it.countDate, total = it.total) else it })
+        else d.copy(goodHabits = d.goodHabits + clean.copy(id = nextId(), count = 0, countDate = "", total = 0))
+    }
+
+    fun deleteGoodHabit(id: Long) = update { d -> d.copy(goodHabits = d.goodHabits.filterNot { it.id == id }) }
+
     /** Marcou um hábito ruim: perde HP. Se o HP zerar, cai uma penalidade. */
     fun registerBadHabit(id: Long) = act("hábito ruim") { d0 ->
         val h = d0.badHabits.find { it.id == id } ?: return@act d0

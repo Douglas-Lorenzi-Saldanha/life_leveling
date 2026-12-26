@@ -63,6 +63,13 @@ object Defaults {
         Reward(5, "Pedir um lanche (delivery)", 200, "lanche")
     )
 
+    fun goodHabits(): List<GoodHabit> = listOf(
+        GoodHabit(101, "Bebi um copo de água", Stat.VITALIDADE, Difficulty.E, maxPerDay = 8),
+        GoodHabit(102, "Arrumei a cama", Stat.DISCIPLINA, Difficulty.E, maxPerDay = 1),
+        GoodHabit(103, "Alonguei 5 minutos", Stat.VITALIDADE, Difficulty.E, maxPerDay = 3),
+        GoodHabit(104, "Guardei algo no lugar", Stat.DISCIPLINA, Difficulty.E, maxPerDay = 5)
+    )
+
     fun badHabits(): List<BadHabit> = listOf(
         BadHabit(1, "Pedi delivery sem necessidade", 10),
         BadHabit(2, "Dormi depois da 1h", 10),

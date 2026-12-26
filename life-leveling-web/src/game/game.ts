@@ -2,7 +2,7 @@
 // Mesmas regras do app Android (data/Game.kt), traduzidas para TypeScript.
 
 import type {
-  Archive, BadHabit, CleanTask, DietProfile, DungeonStep, GameData, Goal, Player, Quest, Reward, Stat, StatMap,
+  Archive, BadHabit, GoodHabit, CleanTask, DietProfile, DungeonStep, GameData, Goal, Player, Quest, Reward, Stat, StatMap,
   TimerState, Transaction, WeightEntry, WorkoutPlan, LiftRecord } from './models'
 import { DIFF_XP, GOAL_LINK_INFO, STATS, STAT_INFO, oneRepMax } from './models'
 import type { GoalLink } from './models'
@@ -473,6 +473,37 @@ export function saveReward(r: Reward) {
 }
 
 export const deleteReward = (id: number) => update(d => ({ ...d, rewards: d.rewards.filter(r => r.id !== id) }))
+
+/** Quantas vezes o hábito foi feito hoje. */
+export const habitCount = (h: GoodHabit) => (h.countDate === today() ? h.count : 0)
+
+/** Fez um hábito bom: conta +1 e ganha XP (que recupera HP) até o limite do dia. O hábito nunca some. */
+export function doGoodHabit(id: number) {
+  act('hábito', d0 => {
+    const h = d0.goodHabits.find(x => x.id === id)
+    if (!h) return d0
+    const t = today()
+    const c = habitCount(h) + 1
+    let d: GameData = { ...d0, goodHabits: d0.goodHabits.map(x => (x.id === id ? { ...x, count: c, countDate: t, total: x.total + 1 } : x)) }
+    if (c > h.maxPerDay) {
+      notify(`Anotado: ${h.name} (${c}x hoje). O XP deste hábito já bateu o limite de ${h.maxPerDay}x hoje.`)
+      return addLog(d, `Hábito: ${h.name} (${c}x, sem XP)`)
+    }
+    return gainXp(d, DIFF_XP[h.difficulty], h.stat, `Hábito: ${h.name}` + (c > 1 ? ` (${c}x)` : ''))
+  })
+}
+
+export function saveGoodHabit(h: GoodHabit) {
+  update(d => {
+    if (!h.name.trim()) return d
+    const clean = { ...h, name: h.name.trim(), maxPerDay: Math.min(20, Math.max(1, Math.round(h.maxPerDay))) }
+    return d.goodHabits.some(x => x.id === h.id)
+      ? { ...d, goodHabits: d.goodHabits.map(x => (x.id === h.id ? { ...clean, count: x.count, countDate: x.countDate, total: x.total } : x)) }
+      : { ...d, goodHabits: [...d.goodHabits, { ...clean, id: nextId(), count: 0, countDate: '', total: 0 }] }
+  })
+}
+
+export const deleteGoodHabit = (id: number) => update(d => ({ ...d, goodHabits: d.goodHabits.filter(h => h.id !== id) }))
 
 /** Hábito ruim: perde HP. Se zerar, penalidade. */
 export function registerBadHabit(id: number) {

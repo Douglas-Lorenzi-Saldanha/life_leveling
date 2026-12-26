@@ -186,6 +186,22 @@ data class PendingTx(
 @Serializable
 data class Reward(val id: Long, val name: String, val cost: Int, val glyph: String = "presente")
 
+/**
+ * Hábito bom do dia a dia: uma quest que nunca some. Cada toque dá XP (e cristais).
+ * Depois de [maxPerDay] toques no dia, continua contando, mas sem XP (para não virar farm).
+ */
+@Serializable
+data class GoodHabit(
+    val id: Long,
+    val name: String,
+    val stat: Stat = Stat.DISCIPLINA,
+    val difficulty: Difficulty = Difficulty.E,
+    val maxPerDay: Int = 5,
+    val count: Int = 0,
+    val countDate: String = "",
+    val total: Int = 0
+)
+
 /** Hábito ruim: marcar tira HP. */
 @Serializable
 data class BadHabit(val id: Long, val name: String, val damage: Int)
@@ -704,6 +720,7 @@ data class GameData(
     val shieldDays: List<String> = emptyList(),
     val hp: Int = 100,
     val badHabits: List<BadHabit> = Defaults.badHabits(),
+    val goodHabits: List<GoodHabit> = Defaults.goodHabits(),
     val pendingTx: List<PendingTx> = emptyList(),
     /** Quantos registros antigos estão no arquivo histórico (fora deste arquivo principal). */
     val archivedTx: Int = 0,

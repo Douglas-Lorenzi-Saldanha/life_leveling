@@ -3,7 +3,7 @@ export const NAV_SECTIONS = ['QUESTS', 'LIMPEZA', 'TREINO', 'FINANCAS', 'DIETA',
 export const NAV_MAX = 3
 import type {
   Injury, Pet, PetVaccine,
-  Exercise, BadHabit, Bill, CleanTask, DietProfile, DungeonStep, Exam, Fast, GameData, Goal, Item, LiftRecord, Meal,
+  Exercise, BadHabit, GoodHabit, Bill, CleanTask, DietProfile, DungeonStep, Exam, Fast, GameData, Goal, Item, LiftRecord, Meal,
   Player, Quest, Reward, SavedFood, Settings, StudySession, TimerState, Transaction, Wallet, Workout, WorkoutPlan
 } from './models'
 import { STATS, HEALTH_CONDITIONS, DIET_STYLES, BODY_AREAS, PET_SPECIES, GOAL_LINKS, WALLET_KINDS, defaultA11y } from './models'
@@ -70,6 +70,15 @@ export const defaultRewards = (): Reward[] => [
   { id: 3, name: 'Doce ou sobremesa', cost: 80, glyph: 'doce' },
   { id: 4, name: 'Dia de folga da limpeza', cost: 150, glyph: 'descanso' },
   { id: 5, name: 'Pedir um lanche (delivery)', cost: 200, glyph: 'lanche' }
+]
+
+const habit = (id: number, name: string, stat: GoodHabit['stat'], maxPerDay: number): GoodHabit =>
+  ({ id, name, stat, difficulty: 'E', maxPerDay, count: 0, countDate: '', total: 0 })
+export const defaultGoodHabits = (): GoodHabit[] => [
+  habit(101, 'Bebi um copo de água', 'VITALIDADE', 8),
+  habit(102, 'Arrumei a cama', 'DISCIPLINA', 1),
+  habit(103, 'Alonguei 5 minutos', 'VITALIDADE', 3),
+  habit(104, 'Guardei algo no lugar', 'DISCIPLINA', 5)
 ]
 
 export const defaultBadHabits = (): BadHabit[] => [
@@ -180,6 +189,7 @@ export function newGameData(over: Partial<GameData> = {}): GameData {
     shieldDays: [],
     hp: 100,
     badHabits: defaultBadHabits(),
+    goodHabits: defaultGoodHabits(),
     pendingTx: [],
     archivedTx: 0,
     archivedMeals: 0,
@@ -297,6 +307,7 @@ export function normalize(raw: unknown): GameData {
   })
   if ('rewards' in raw) d.rewards = list(raw.rewards, r => fill({ id: 0, name: '', cost: 1, glyph: 'presente' }, r))
   if ('badHabits' in raw) d.badHabits = list(raw.badHabits, r => fill({ id: 0, name: '', damage: 10 }, r))
+  if ('goodHabits' in raw) d.goodHabits = list(raw.goodHabits, r => fill(habit(0, '', 'DISCIPLINA', 5), r))
   d.weights = list(raw.weights, r => fill({ date: '', kg: 0 }, r))
   d.log = list(raw.log, r => fill({ date: '', text: '' }, r))
   d.pendingTx = list(raw.pendingTx, r => fill({ id: 0, at: 0, amount: 0, income: false, merchant: '', source: '' }, r))

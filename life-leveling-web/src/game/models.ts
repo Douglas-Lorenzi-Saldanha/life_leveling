@@ -169,6 +169,11 @@ export const FONT_SCALES: [number, string][] = [[1, 'Normal'], [1.15, 'Grande'],
 
 export interface PendingTx { id: number; at: number; amount: number; income: boolean; merchant: string; source: string }
 export interface Reward { id: number; name: string; cost: number; glyph: string }
+/**
+ * Hábito bom do dia a dia: uma quest que nunca some. Cada toque dá XP (e cristais).
+ * Depois de maxPerDay toques no dia, continua contando, mas sem XP. Igual ao Android.
+ */
+export interface GoodHabit { id: number; name: string; stat: Stat; difficulty: Difficulty; maxPerDay: number; count: number; countDate: string; total: number }
 export interface BadHabit { id: number; name: string; damage: number }
 export interface CleanTask {
   id: number; room: string; title: string; everyDays: number; lastDone: string | null
@@ -403,6 +408,7 @@ export interface GameData {
   shieldDays: string[]
   hp: number
   badHabits: BadHabit[]
+  goodHabits: GoodHabit[]
   pendingTx: PendingTx[]
   archivedTx: number
   archivedMeals: number

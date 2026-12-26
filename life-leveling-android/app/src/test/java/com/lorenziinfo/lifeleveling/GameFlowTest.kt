@@ -335,6 +335,23 @@ class GameFlowTest {
     }
 
     @Test
+    fun habitoBomContaDaXpAteOLimiteENuncaSome() {
+        Game.setDataForTest(base().copy(hp = 90, goodHabits = listOf(com.lorenziinfo.lifeleveling.data.GoodHabit(7, "Água", Stat.VITALIDADE, Difficulty.E, maxPerDay = 2))))
+        Game.doGoodHabit(7); Game.doGoodHabit(7)
+        assertEquals(20, d.player.totalXp)
+        assertTrue(d.hp > 90)
+        Game.doGoodHabit(7)
+        assertEquals(20, d.player.totalXp)
+        val h = d.goodHabits.single()
+        assertEquals(3, Game.habitCount(h))
+        assertEquals(3, h.total)
+        Game.setDataForTest(d.copy(goodHabits = listOf(h.copy(countDate = "2020-01-01"))))
+        assertEquals(0, Game.habitCount(d.goodHabits.single()))
+        Game.doGoodHabit(7)
+        assertEquals(30, d.player.totalXp)
+    }
+
+    @Test
     fun serieSemPesoRecordePorRepeticoes() {
         Game.logLift("Flexão", 0.0, 15)
         assertEquals(10, d.player.totalXp)

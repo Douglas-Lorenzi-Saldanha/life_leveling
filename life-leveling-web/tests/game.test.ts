@@ -205,6 +205,22 @@ describe('limpeza e treino', () => {
     G.logLift('Supino', -5, 8); G.logLift('Supino', 60, 0)
     expect(d().lifts.length).toBe(3)
   })
+  it('hábito bom: conta, dá XP e HP até o limite do dia e nunca some', () => {
+    G.setDataForTest(base({ hp: 90, goodHabits: [{ id: 7, name: 'Água', stat: 'VITALIDADE', difficulty: 'E', maxPerDay: 2, count: 0, countDate: '', total: 0 }] }))
+    G.doGoodHabit(7); G.doGoodHabit(7)
+    expect(d().player.totalXp).toBe(20)
+    expect(d().hp).toBeGreaterThan(90)
+    G.doGoodHabit(7)
+    expect(d().player.totalXp).toBe(20)
+    const h = d().goodHabits[0]
+    expect(G.habitCount(h)).toBe(3)
+    expect(h.total).toBe(3)
+    expect(d().goodHabits.length).toBe(1)
+    G.setDataForTest({ ...d(), goodHabits: [{ ...h, countDate: '2020-01-01' }] })
+    expect(G.habitCount(d().goodHabits[0])).toBe(0)
+    G.doGoodHabit(7)
+    expect(d().player.totalXp).toBe(30)
+  })
   it('série sem peso: recorde por repetições', () => {
     G.logLift('Flexão', 0, 15)
     expect(d().player.totalXp).toBe(10)
