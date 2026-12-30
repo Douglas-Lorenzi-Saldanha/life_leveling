@@ -205,6 +205,17 @@ describe('limpeza e treino', () => {
     G.logLift('Supino', -5, 8); G.logLift('Supino', 60, 0)
     expect(d().lifts.length).toBe(3)
   })
+  it('penalidade pendente corta o XP pela metade; a própria penalidade vale cheio', () => {
+    G.setDataForTest(base({ quests: [quest(1, 'Flexões', false, { difficulty: 'B' }), quest(2, 'PENALIDADE: 50 polichinelos', false, { penalty: true, difficulty: 'C' }), quest(3, 'Ler', false, { difficulty: 'B' })] }))
+    expect(G.penaltyActive()).toBe(true)
+    G.completeQuest(1)
+    expect(d().player.totalXp).toBe(25)
+    G.completeQuest(2)
+    expect(d().player.totalXp).toBe(60)
+    expect(G.penaltyActive()).toBe(false)
+    G.completeQuest(3)
+    expect(d().player.totalXp).toBe(110)
+  })
   it('hábito bom: conta, dá XP e HP até o limite do dia e nunca some', () => {
     G.setDataForTest(base({ hp: 90, goodHabits: [{ id: 7, name: 'Água', stat: 'VITALIDADE', difficulty: 'E', maxPerDay: 2, count: 0, countDate: '', total: 0 }] }))
     G.doGoodHabit(7); G.doGoodHabit(7)

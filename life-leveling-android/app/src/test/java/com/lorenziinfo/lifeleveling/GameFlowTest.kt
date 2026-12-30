@@ -335,6 +335,23 @@ class GameFlowTest {
     }
 
     @Test
+    fun penalidadePendenteCortaOXpPelaMetade() {
+        Game.setDataForTest(base().copy(quests = listOf(
+            Quest(1, "Flexões", Stat.FORCA, Difficulty.B, daily = false),
+            Quest(2, "PENALIDADE: 50 polichinelos", Stat.DISCIPLINA, Difficulty.C, daily = false, penalty = true),
+            Quest(3, "Ler", Stat.INTELIGENCIA, Difficulty.B, daily = false)
+        )))
+        assertTrue(Game.penaltyActive())
+        Game.completeQuest(1)
+        assertEquals(25, d.player.totalXp)
+        Game.completeQuest(2) // a própria penalidade vale cheio
+        assertEquals(60, d.player.totalXp)
+        assertFalse(Game.penaltyActive())
+        Game.completeQuest(3)
+        assertEquals(110, d.player.totalXp)
+    }
+
+    @Test
     fun habitoBomContaDaXpAteOLimiteENuncaSome() {
         Game.setDataForTest(base().copy(hp = 90, goodHabits = listOf(com.lorenziinfo.lifeleveling.data.GoodHabit(7, "Água", Stat.VITALIDADE, Difficulty.E, maxPerDay = 2))))
         Game.doGoodHabit(7); Game.doGoodHabit(7)

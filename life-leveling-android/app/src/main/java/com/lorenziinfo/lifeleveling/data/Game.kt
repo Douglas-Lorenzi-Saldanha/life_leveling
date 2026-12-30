@@ -280,6 +280,16 @@ object Game {
     internal fun gainXp(d: GameData, amount: Int, stat: Stat?, reason: String): GameData =
         gainXpSplit(d, amount, if (stat == null) emptyMap() else mapOf(stat to 1), reason)
 
+    /** Tem quest de penalidade por cumprir? */
+    fun penaltyActive(d: GameData = data): Boolean = d.quests.any { it.penalty && it.lastDone == null }
+
+    /**
+     * Com penalidade pendente, todo XP cai pela metade até ela ser cumprida.
+     * A própria quest de penalidade já conta como feita quando dá o XP, então vale cheio.
+     */
+    internal fun penaltyXp(amount: Int, d: GameData, reason: String): Int =
+        if (amount <= 0 || reason.startsWith("CONQUISTA") || !penaltyActive(d)) amount else maxOf(1, amount / 2)
+
     /** Bônus permanente de XP do Prestígio: +10% por estrela. */
     fun prestigeMultiplier(p: Player = data.player): Double = 1.0 + 0.1 * p.prestige
 
@@ -290,7 +300,7 @@ object Game {
     internal fun gainXpSplit(d: GameData, base: Int, split: Map<Stat, Int>, reason: String): GameData {
         val p = d.player
         val raw = kotlin.math.round(base * prestigeMultiplier(p)).toInt()
-        val amount = fatigueXp(raw, d.xpByDate[today()] ?: 0, reason, prestigeMultiplier(p))
+        val amount = penaltyXp(fatigueXp(raw, d.xpByDate[today()] ?: 0, reason, prestigeMultiplier(p)), d, reason)
         var xp = p.xp + amount
         var level = p.level
         var free = p.freePoints
@@ -590,7 +600,7 @@ object Game {
         var d = addLog(d0.copy(hp = d0.hp - h.damage), "Hábito ruim: ${h.name} (-${h.damage} HP)")
         if (d.hp <= 0) {
             Sfx.play(Sfx.Sound.PENALTY, 1f)
-            notify("☠ SEU HP CHEGOU A ZERO. Penalidade aplicada: -50 💎 e uma quest de penalidade.")
+            notify("☠ SEU HP CHEGOU A ZERO. Penalidade aplicada: -50 💎 e uma quest de penalidade. Até cumprir, todo XP cai pela metade.")
             val title = Defaults.penalties[LocalDate.now().dayOfYear % Defaults.penalties.size]
             val pending = d.quests.any { it.penalty && it.lastDone == null }
             d = d.copy(

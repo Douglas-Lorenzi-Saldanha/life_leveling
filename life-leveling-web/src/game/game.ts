@@ -218,6 +218,17 @@ export function doPrestige() {
   })
 }
 
+/** Tem quest de penalidade por cumprir? */
+export const penaltyActive = (d: GameData = S.data) => d.quests.some(q => q.penalty && q.lastDone === null)
+
+/**
+ * Com penalidade pendente, todo XP cai pela metade até ela ser cumprida.
+ * A própria quest de penalidade já conta como feita quando dá o XP, então vale cheio. Igual ao Android.
+ */
+export function penaltyXp(amount: number, d: GameData, reason: string): number {
+  return amount <= 0 || reason.startsWith('CONQUISTA') || !penaltyActive(d) ? amount : Math.max(1, Math.floor(amount / 2))
+}
+
 export function gainXp(d: GameData, amount: number, stat: Stat | null, reason: string): GameData {
   return gainXpSplit(d, amount, stat ? { [stat]: 1 } : {}, reason)
 }
@@ -226,7 +237,7 @@ export function gainXp(d: GameData, amount: number, stat: Stat | null, reason: s
 export function gainXpSplit(d: GameData, base: number, split: StatMap, reason: string): GameData {
   const p = d.player
   const raw = roundHalfEven(base * prestigeMultiplier(p))
-  const amount = fatigueXp(raw, d.xpByDate[today()] ?? 0, reason, prestigeMultiplier(p))
+  const amount = penaltyXp(fatigueXp(raw, d.xpByDate[today()] ?? 0, reason, prestigeMultiplier(p)), d, reason)
   let xp = p.xp + amount
   let level = p.level
   let leveled = false
@@ -513,7 +524,7 @@ export function registerBadHabit(id: number) {
     let d = addLog({ ...d0, hp: d0.hp - h.damage }, `Hábito ruim: ${h.name} (-${h.damage} HP)`)
     if (d.hp <= 0) {
       hooks.play('penalty', 1)
-      notify('☠ SEU HP CHEGOU A ZERO. Penalidade aplicada: -50 💎 e uma quest de penalidade.')
+      notify('☠ SEU HP CHEGOU A ZERO. Penalidade aplicada: -50 💎 e uma quest de penalidade. Até cumprir, todo XP cai pela metade.')
       const pending = d.quests.some(q => q.penalty && q.lastDone === null)
       d = {
         ...d,

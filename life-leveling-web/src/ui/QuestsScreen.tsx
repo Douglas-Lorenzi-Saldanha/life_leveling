@@ -30,7 +30,7 @@ export function QuestsScreen(p: { open?: (section: string) => void } = {}) {
       {penalties.length > 0 && (
         <Panel title="PENALIDADE" accent="var(--red)">
           {penalties.map(q => <QuestRow q={q} onMore={() => setOptions(q)} onUncheck={() => setUncheck(q)} />)}
-          <Hint>Cumpra para limpar a penalidade.</Hint>
+          <Hint>Cumpra para limpar a penalidade. Enquanto ela não for cumprida, todo XP que você ganha cai pela metade.</Hint>
         </Panel>
       )}
 

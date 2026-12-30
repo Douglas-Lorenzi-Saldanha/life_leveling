@@ -8,7 +8,7 @@ import { gold, maskMoney, showMoney as money } from '../game/finance'
 import { age as ageOf, calorieTarget, currentWeight, expiringItems, isExpired } from '../game/diet'
 import { GOAL_INFO } from '../game/models'
 import { AvatarDialog, AvatarImg } from './Avatar'
-import { Bar, Btn, Confirm, MoneyEye, Panel, SysIcon, useGame } from './components'
+import { Bar, Btn, Confirm, Hint, MoneyEye, Panel, SysIcon, useGame } from './components'
 
 const STAT_ICON: Record<string, string> = { FORCA: 'forca', AGILIDADE: 'agilidade', VITALIDADE: 'vitalidade', INTELIGENCIA: 'inteligencia', DISCIPLINA: 'disciplina' }
 
@@ -31,6 +31,7 @@ export function StatusScreen(p: { goTo: (tab: string) => void; open: (m: string)
       {penalties.length > 0 && (
         <Panel title="PENALIDADE ATIVA" accent="var(--red)">
           {penalties.map(q => <div class="red bold"><SysIcon name="caveira" color="var(--red)" size={18} /> {q.title}</div>)}
+          <Hint>Até cumprir, todo XP que você ganha cai pela metade.</Hint>
           <div class="gap" />
           <Btn color="var(--red)" sm onClick={() => p.goTo('quests')}>Ver nas Quests</Btn>
         </Panel>

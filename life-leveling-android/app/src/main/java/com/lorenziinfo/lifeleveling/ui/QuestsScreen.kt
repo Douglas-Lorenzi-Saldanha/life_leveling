@@ -70,6 +70,7 @@ fun QuestsScreen(onOpenTimer: () -> Unit) {
         if (penalties.isNotEmpty()) {
             SystemPanel(title = "PENALIDADE", accent = Sys.Red) {
                 Text("Você falhou a Missão Diária. Cumpra a penalidade.", color = Sys.Red, fontSize = 13.sp)
+                SectionHint("Enquanto ela não for cumprida, todo XP que você ganha cai pela metade.")
                 penalties.forEach { q ->
                     TaskRow(
                         title = q.title.removePrefix("PENALIDADE: "),

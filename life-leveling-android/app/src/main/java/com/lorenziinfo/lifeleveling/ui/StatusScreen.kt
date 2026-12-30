@@ -57,7 +57,7 @@ fun StatusScreen() {
         if (penalties > 0) {
             SystemPanel(title = "PENALIDADE ATIVA", accent = Sys.Red) {
                 Text(
-                    "Você tem $penalties quest(s) de penalidade. Veja na aba Quests.",
+                    "Você tem $penalties quest(s) de penalidade. Até cumprir, todo XP cai pela metade. Veja na aba Quests.",
                     color = Sys.Red, fontWeight = FontWeight.Bold
                 )
             }
