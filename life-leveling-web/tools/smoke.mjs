@@ -142,16 +142,36 @@ try {
   check()
 
   log('módulos')
-  for (const mod of ['Loja', 'Finanças', 'Dieta', 'Estudos', 'Inventário', 'Pets', 'Configurações']) {
+  for (const mod of ['Agenda', 'Loja', 'Finanças', 'Dieta', 'Estudos', 'Inventário', 'Pets', 'Configurações']) {
     await tap('Mais', { exact: true })
-    await page.locator('.more-open', { hasText: mod }).first().tap()
+    await page.locator('.more-open').filter({ has: page.getByText(mod, { exact: true }) }).first().tap()
     await page.waitForTimeout(300)
-    if (mod !== 'Loja' && mod !== 'Configurações' && mod !== 'Pets') {
+    if (mod !== 'Loja' && mod !== 'Configurações' && mod !== 'Pets' && mod !== 'Agenda') {
       await tap('Configuração rápida')
       const add = page.locator('.overlay button', { hasText: 'Adicionar' }).last()
       if (await add.isDisabled()) await page.locator('.overlay .check-row').first().tap()
       await page.locator('.overlay button', { hasText: 'Adicionar' }).last().tap()
       await page.waitForTimeout(300)
+      check()
+    }
+    if (mod === 'Agenda') {
+      await tap('Sono 23:00–07:00')
+      await tap('Salvar', { exact: true })
+      await page.getByText('23:00–07:00 · todo dia · Sono').first().waitFor({ timeout: 5000 })
+      const t = new Date(Date.now() + 20 * 60000)
+      const now = new Date()
+      const hhmm = t.getDate() !== now.getDate() ? '23:59' : `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`
+      await tap('+ Compromisso')
+      await fill('O quê? (ex.: dentista, reunião)', 'Dentista')
+      await fill('Horário', hhmm)
+      await tap('Salvar', { exact: true })
+      await page.getByText('Dentista').first().waitFor({ timeout: 5000 })
+      await tap('⚔ Iniciar Raid')
+      await page.getByText('Raid em andamento').first().waitFor({ timeout: 5000 })
+      await page.getByRole('button', { name: 'Concluir Dentista' }).first().tap()
+      await page.waitForTimeout(300)
+      await page.getByText(`✓ ${hhmm}  Dentista`).first().waitFor({ timeout: 5000 })
+      await shot('agenda')
       check()
     }
     if (mod === 'Pets') {

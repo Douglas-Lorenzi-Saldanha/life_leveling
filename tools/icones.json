@@ -86,5 +86,7 @@
   "fixar": "keep",
   "barra": "bottom_navigation",
   "credito": "credit_card",
-  "calendario_mes": "calendar_month"
+  "calendario_mes": "calendar_month",
+  "agenda": "event_note",
+  "raid": "swords"
 }

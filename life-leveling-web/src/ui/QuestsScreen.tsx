@@ -5,7 +5,7 @@ import { DIFFICULTIES, DIFF_XP, STATS, STAT_INFO } from '../game/models'
 import { GOAL_TEMPLATES, QUEST_TEMPLATES } from '../game/templates'
 import { daysBetween, shortDateBr, todayIso } from '../game/dates'
 import { GoalsPanel } from './Goals'
-import { doneLast } from './components'
+import { doneLast, TimeField } from './components'
 import { Bar, Btn, Chip, Chips, Confirm, DateField, Dialog, Field, Hint, Panel, Stepper, SwitchRow, TaskRow, SysIcon, useGame } from './components'
 
 export function QuestsScreen(p: { open?: (section: string) => void } = {}) {
@@ -95,6 +95,7 @@ function QuestRow(p: { q: Quest; short?: boolean; onMore: () => void; onUncheck?
   const plan = G.S.data.plans.find(x => x.id === q.planId)
   if (q.exercise) base += ` · 🏋 ${q.exercise}`
   else if (plan) base += ` · 🏋 ${plan.name}`
+  if (q.time) base += ` · ⏰ ${q.time}`
   return (
     <div>
       <TaskRow
@@ -121,6 +122,8 @@ function QuestDialog(p: { quest: Quest | null; onClose: () => void }) {
   const [recur, setRecur] = useState(q?.recur ?? '')
   const [planId, setPlanId] = useState<number | null>(q?.planId ?? null)
   const [exercise, setExercise] = useState(q?.exercise ?? '')
+  const [time, setTime] = useState(q?.time ?? '')
+  const [timeOk, setTimeOk] = useState(true)
   const plans = G.S.data.plans
   const plan = plans.find(x => x.id === planId)
   if (templates) return <QuestTemplates onClose={p.onClose} />
@@ -128,11 +131,11 @@ function QuestDialog(p: { quest: Quest | null; onClose: () => void }) {
     <Dialog title={q ? 'Editar quest' : 'Nova quest'} onClose={p.onClose}
       actions={<>
         <Btn color="var(--muted)" onClick={p.onClose}>Cancelar</Btn>
-        <Btn solid disabled={!title.trim() || !dueOk || (!daily && recur !== '' && !due)} onClick={() => {
+        <Btn solid disabled={!title.trim() || !dueOk || !timeOk || (!daily && recur !== '' && !due)} onClick={() => {
           const dueIso = daily ? null : due
           const r = daily ? '' : recur
-          if (q) G.editQuest({ ...q, title, stat, difficulty: diff, daily, times, weekdays, dueDate: dueIso, recur: r, planId, exercise })
-          else G.addQuest(title, stat, diff, daily, times, weekdays, dueIso, r, null, planId, exercise)
+          if (q) G.editQuest({ ...q, title, stat, difficulty: diff, daily, times, weekdays, dueDate: dueIso, recur: r, planId, exercise, time })
+          else G.addQuest(title, stat, diff, daily, times, weekdays, dueIso, r, null, planId, exercise, time)
           p.onClose()
         }}>{q ? 'Salvar' : 'Criar'}</Btn>
       </>}>
@@ -159,6 +162,8 @@ function QuestDialog(p: { quest: Quest | null; onClose: () => void }) {
         </>}
         {plan && <Hint>{exercise ? `Marcar "${exercise}" no treino (ou registrar uma série dele) conclui esta quest sozinha.` : `Registrar "${plan.name}" conclui esta quest sozinha.`}</Hint>}
       </>}
+      <TimeField label="Horário na Agenda (opcional)" value={time} onChange={(t, ok) => { setTime(t); setTimeOk(ok) }} />
+      <Hint>{time ? 'Aparece na Agenda neste horário.' : 'Sem horário, a Agenda sugere um horário livre.'}</Hint>
       {!q?.penalty && <>
         <div class="muted small">Frequência</div>
         <Chips>{([['', 'Uma vez'], ['DIARIA', 'Todo dia'], ['SEMANAL', 'Semanal'], ['MENSAL', 'Mensal'], ['ANUAL', 'Anual']] as [string, string][]).map(([k, l]) =>

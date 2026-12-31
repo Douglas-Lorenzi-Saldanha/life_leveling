@@ -272,6 +272,7 @@ private fun QuestRow(q: Quest, short: Boolean, onUncheck: (() -> Unit)? = null, 
     if (q.recur.isNotEmpty()) base += " · " + Game.recurLabel(q.recur)
     if (!q.daily && q.dueDate != null) base += if (Game.isLate(q)) " · ATRASADA (${fmtDayBr(q.dueDate)})" else " · para ${fmtDayBr(q.dueDate)}"
     linkLabel(q)?.let { base += " · $it" }
+    if (q.time.isNotEmpty()) base += " · ⏰ ${q.time}"
     TaskRow(
         title = if (q.times > 1) "${q.title}  ($count/${q.times})" else q.title,
         subtitle = if (q.times > 1) "$base · toque a cada vez" else base,
@@ -311,6 +312,9 @@ private fun QuestDialog(quest: Quest?, onDismiss: () -> Unit) {
     var due by remember { mutableStateOf(quest?.dueDate?.let { isoToDateDigits(it) } ?: "") }
     var planId by remember { mutableStateOf(quest?.planId) }
     var exercise by remember { mutableStateOf(quest?.exercise ?: "") }
+    var timeDigits by remember { mutableStateOf(quest?.time?.replace(":", "") ?: "") }
+    val time = digitsToTime(timeDigits)
+    val timeOk = timeDigits.isEmpty() || time.isNotEmpty()
     val dueDate = dateDigitsToDate(due)
     val dueOk = due.isEmpty() || dueDate != null
 
@@ -372,6 +376,12 @@ private fun QuestDialog(quest: Quest?, onDismiss: () -> Unit) {
                         color = Sys.Muted, fontSize = 12.sp
                     )
                 }
+                Spacer(Modifier.height(6.dp))
+                TimeField(timeDigits, "Horário na Agenda (opcional) hh:mm") { timeDigits = it }
+                Text(
+                    if (timeDigits.isEmpty()) "Sem horário, a Agenda sugere um horário livre." else "Aparece na Agenda neste horário.",
+                    color = Sys.Muted, fontSize = 12.sp
+                )
                 if (quest?.penalty != true) {
                     Spacer(Modifier.height(6.dp))
                     Text("Frequência", color = Sys.Muted, fontSize = 12.sp)
@@ -418,13 +428,13 @@ private fun QuestDialog(quest: Quest?, onDismiss: () -> Unit) {
         },
         confirmButton = {
             TextButton(
-                enabled = title.isNotBlank() && dueOk && (recur.isEmpty() || daily || dueDate != null),
+                enabled = title.isNotBlank() && dueOk && timeOk && (recur.isEmpty() || daily || dueDate != null),
                 onClick = {
                     val days = weekdays.toList()
                     val dueIso = if (daily) null else dueDate?.toString()
                     val r = if (daily) "" else recur
-                    if (quest == null) Game.addQuest(title, stat, difficulty, daily, times, days, dueIso, r, planId = planId, exercise = exercise)
-                    else Game.editQuest(quest.copy(title = title, stat = stat, difficulty = difficulty, daily = daily, times = times, weekdays = days, dueDate = dueIso, recur = r, planId = planId, exercise = exercise))
+                    if (quest == null) Game.addQuest(title, stat, difficulty, daily, times, days, dueIso, r, planId = planId, exercise = exercise, time = time)
+                    else Game.editQuest(quest.copy(title = title, stat = stat, difficulty = difficulty, daily = daily, times = times, weekdays = days, dueDate = dueIso, recur = r, planId = planId, exercise = exercise, time = time))
                     onDismiss()
                 }
             ) { Text(if (quest == null) "Criar" else "Salvar", color = Sys.Blue) }

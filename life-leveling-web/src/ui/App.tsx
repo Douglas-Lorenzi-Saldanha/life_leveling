@@ -5,6 +5,7 @@ import { applyTheme } from './theme'
 import { maskMoney } from '../game/finance'
 import { Btn, Dialog, Hint, Panel, SysIcon, useGame } from './components'
 import { PetsScreen } from './PetsScreen'
+import { AgendaScreen } from './AgendaScreen'
 import { QuickSetupButton } from './QuickSetup'
 import { GoalsPanel } from './Goals'
 import { STAT_INFO } from '../game/models'
@@ -22,10 +23,11 @@ import { applyUpdate, onUpdateAvailable } from './pwa'
 import { play } from './sfx'
 
 /** Tudo o que dá para abrir. STATUS e MAIS ficam sempre na barra; as outras podem ser fixadas (até 3). */
-type Dest = 'STATUS' | 'MAIS' | 'QUESTS' | 'LIMPEZA' | 'TREINO' | 'FINANCAS' | 'DIETA' | 'ESTUDOS' | 'INVENTARIO' | 'PETS' | 'LOJA' | 'CONFIG' | 'TIMER'
+type Dest = 'STATUS' | 'MAIS' | 'QUESTS' | 'AGENDA' | 'LIMPEZA' | 'TREINO' | 'FINANCAS' | 'DIETA' | 'ESTUDOS' | 'INVENTARIO' | 'PETS' | 'LOJA' | 'CONFIG' | 'TIMER'
 
 const SECTIONS: [Dest, string, string, string][] = [
   ['QUESTS', 'quests', 'Quests', 'Missões do dia, agendadas e objetivos'],
+  ['AGENDA', 'agenda', 'Agenda', 'Rotina do dia, compromissos, horários das quests e Modo Raid'],
   ['LIMPEZA', 'limpeza', 'Limpeza', 'Tarefas da casa e masmorra'],
   ['TREINO', 'treino', 'Treino', 'Treinos, atividades e mapa muscular'],
   ['FINANCAS', 'financas', 'Finanças', 'Gold, contas, pagamentos, extrato'],
@@ -81,6 +83,7 @@ export function App() {
       {dest === 'ESTUDOS' && <><QuickSetupButton section="ESTUDOS" /><GoalsPanel open={go} here="ESTUDOS" only={['ESTUDO']} preset="ESTUDO" title="METAS DE ESTUDO" emptyHint="Ex.: estudar 100 horas. Soma sozinho as sessões de estudo registradas." /><StudyScreen /></>}
       {dest === 'INVENTARIO' && <><QuickSetupButton section="INVENTARIO" /><InventoryScreen /></>}
       {dest === 'PETS' && <PetsScreen />}
+      {dest === 'AGENDA' && <AgendaScreen />}
       {dest === 'CONFIG' && <SettingsScreen />}
       {dest === 'TIMER' && <TimerScreen />}
       {dest === 'MAIS' && <MoreScreen open={go} />}

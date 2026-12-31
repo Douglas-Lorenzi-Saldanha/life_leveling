@@ -127,6 +127,7 @@ object Game {
         now = System.currentTimeMillis()
         checkNewDay()
         checkTimer()
+        tickRaid()
     }
 
     /** Avisado a cada mudança dos dados (usado pelo save ligado ao Drive). */
@@ -597,7 +598,12 @@ object Game {
     /** Marcou um hábito ruim: perde HP. Se o HP zerar, cai uma penalidade. */
     fun registerBadHabit(id: Long) = act("hábito ruim") { d0 ->
         val h = d0.badHabits.find { it.id == id } ?: return@act d0
-        var d = addLog(d0.copy(hp = d0.hp - h.damage), "Hábito ruim: ${h.name} (-${h.damage} HP)")
+        loseHp(d0, h.damage, "Hábito ruim: ${h.name} (-${h.damage} HP)", "-${h.damage} HP")
+    }
+
+    /** Perde HP. Se zerar, cai a penalidade: -50 cristais e uma quest de penalidade (se não houver uma pendente). */
+    internal fun loseHp(d0: GameData, damage: Int, log: String, label: String): GameData {
+        var d = addLog(d0.copy(hp = d0.hp - damage), log)
         if (d.hp <= 0) {
             Sfx.play(Sfx.Sound.PENALTY, 1f)
             notify("☠ SEU HP CHEGOU A ZERO. Penalidade aplicada: -50 💎 e uma quest de penalidade. Até cumprir, todo XP cai pela metade.")
@@ -611,9 +617,9 @@ object Game {
             d = addLog(d, "HP zerado: penalidade")
         } else {
             Sfx.play(Sfx.Sound.UNCHECK, 1f)
-            notify("-${h.damage} HP (${d.hp}/$MAX_HP). Cumpra missões para recuperar.")
+            notify("$label (${d.hp}/$MAX_HP). Cumpra missões para recuperar.")
         }
-        d
+        return d
     }
 
     fun saveBadHabit(h: BadHabit) = update { d ->
@@ -707,6 +713,8 @@ object Game {
             notify("Próxima vez: ${next.substring(8, 10)}/${next.substring(5, 7)}/${next.substring(0, 4)}")
         }
         if (!finished) return d
+        // Modo Raid: feita no horário da agenda dá +50% do XP
+        d = raidHit(d, "Q${q.id}", maxOf(1, q.difficulty.xp * q.times / 2), q.stat)
 
         val daily = dailyToday(d)
         if (q.daily && daily.isNotEmpty() && daily.all { it.lastDone == t } && d.lastDailyClear != t) {
@@ -731,7 +739,7 @@ object Game {
     fun addQuest(
         title: String, stat: Stat, difficulty: Difficulty, daily: Boolean, times: Int = 1,
         weekdays: List<Int> = emptyList(), dueDate: String? = null, recur: String = "", petId: Long? = null,
-        planId: Long? = null, exercise: String = ""
+        planId: Long? = null, exercise: String = "", time: String = ""
     ) = update { d ->
         if (title.isBlank()) return@update d
         val r = if (daily) "" else recur.takeIf { it in RECURS } ?: ""
@@ -739,7 +747,7 @@ object Game {
             nextId(), title.trim(), stat, difficulty, daily, times = times.coerceIn(1, 20),
             weekdays = if (daily) weekdays.filter { it in 1..7 }.distinct().sorted().takeIf { it.size < 7 } ?: emptyList() else emptyList(),
             dueDate = if (daily) null else dueDate ?: if (r.isNotEmpty()) today() else null,
-            recur = r, petId = petId, planId = planId, exercise = exercise.trim()
+            recur = r, petId = petId, planId = planId, exercise = exercise.trim(), time = cleanTime(time)
         ))
     }
 
@@ -811,7 +819,7 @@ object Game {
         val days = if (q.daily) q.weekdays.filter { it in 1..7 }.distinct().sorted().takeIf { it.size < 7 } ?: emptyList() else emptyList()
         d.copy(quests = d.quests.map {
             if (it.id == q.id) q.copy(
-                title = q.title.trim(), times = q.times.coerceIn(1, 20), weekdays = days,
+                title = q.title.trim(), times = q.times.coerceIn(1, 20), weekdays = days, time = cleanTime(q.time),
                 recur = if (q.daily) "" else q.recur.takeIf { r -> r in RECURS } ?: "",
                 dueDate = if (q.daily) null else q.dueDate ?: if (q.recur in RECURS) today() else null
             ) else it
@@ -933,10 +941,10 @@ object Game {
 
     // ---------------------------------------------------------- barra de atalhos
 
-    val NAV_SECTIONS = listOf("QUESTS", "LIMPEZA", "TREINO", "FINANCAS", "DIETA", "ESTUDOS", "INVENTARIO", "PETS", "LOJA", "CONFIG")
+    val NAV_SECTIONS = listOf("QUESTS", "AGENDA", "LIMPEZA", "TREINO", "FINANCAS", "DIETA", "ESTUDOS", "INVENTARIO", "PETS", "LOJA", "CONFIG")
     const val NAV_MAX = 3
     val NAV_LABEL = mapOf(
-        "QUESTS" to "Quests", "LIMPEZA" to "Limpeza", "TREINO" to "Treino", "FINANCAS" to "Finanças", "DIETA" to "Dieta",
+        "QUESTS" to "Quests", "AGENDA" to "Agenda", "LIMPEZA" to "Limpeza", "TREINO" to "Treino", "FINANCAS" to "Finanças", "DIETA" to "Dieta",
         "ESTUDOS" to "Estudos", "INVENTARIO" to "Inventário", "PETS" to "Pets", "LOJA" to "Loja", "CONFIG" to "Configurações"
     )
 

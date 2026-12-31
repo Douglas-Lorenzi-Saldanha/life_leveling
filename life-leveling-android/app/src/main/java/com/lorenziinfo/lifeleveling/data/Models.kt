@@ -70,7 +70,56 @@ data class Quest(
     /** Treino ligado: registrar esse treino conclui a quest sozinha. */
     val planId: Long? = null,
     /** Exercício ligado: fazer esse exercício (no treino ou numa série) conclui a quest sozinha. */
-    val exercise: String = ""
+    val exercise: String = "",
+    /** Horário marcado na Agenda ("HH:MM"). Vazio = a Agenda sugere um horário livre. */
+    val time: String = ""
+)
+
+/** Horário fixo da rotina (sono, trabalho, trajeto...). A Agenda não sugere quests por cima dele. */
+@Serializable
+data class FixedBlock(
+    val id: Long,
+    val name: String,
+    /** "HH:MM". Se o fim for antes do início (ex.: sono 23:00 às 07:00), passa da meia-noite. */
+    val start: String,
+    val end: String,
+    /** 1 = segunda ... 7 = domingo. Vazio = todo dia. */
+    val weekdays: List<Int> = emptyList(),
+    /** SONO, TRABALHO, TRAJETO, REFEICAO ou OUTRO. */
+    val kind: String = "OUTRO"
+)
+
+/** Compromisso marcado na Agenda (consulta, reunião, aula...). */
+@Serializable
+data class Appointment(
+    val id: Long,
+    val date: String,
+    val time: String,
+    val title: String,
+    val minutes: Int = 60,
+    val note: String = "",
+    val done: Boolean = false
+)
+
+/** Alvo do Modo Raid: um item da agenda com o horário que valia quando o raid começou. */
+@Serializable
+data class RaidItem(
+    val key: String,
+    val title: String,
+    val time: String,
+    val kind: String,
+    val refId: Long,
+    /** PENDENTE, FEITO (no horário), FORA (feito fora do horário) ou PERDIDO. */
+    val status: String = "PENDENTE"
+)
+
+/** Raid do dia: seguir a agenda à risca. */
+@Serializable
+data class RaidDay(
+    val date: String,
+    val items: List<RaidItem>,
+    val finished: Boolean = false,
+    val bonusXp: Int = 0
 )
 
 /** Objetivo de longo prazo: uma meta com número (ex.: ler 12 livros, guardar R$ 5.000). */
@@ -721,6 +770,10 @@ data class GameData(
     val hp: Int = 100,
     val badHabits: List<BadHabit> = Defaults.badHabits(),
     val goodHabits: List<GoodHabit> = Defaults.goodHabits(),
+    val fixedBlocks: List<FixedBlock> = emptyList(),
+    val appointments: List<Appointment> = emptyList(),
+    val raid: RaidDay? = null,
+    val raidWins: Int = 0,
     val pendingTx: List<PendingTx> = emptyList(),
     /** Quantos registros antigos estão no arquivo histórico (fora deste arquivo principal). */
     val archivedTx: Int = 0,

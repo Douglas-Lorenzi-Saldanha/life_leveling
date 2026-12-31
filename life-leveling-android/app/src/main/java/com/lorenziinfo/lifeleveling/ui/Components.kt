@@ -472,6 +472,36 @@ class DateMask : androidx.compose.ui.text.input.VisualTransformation {
     }
 }
 
+/** Máscara de horário: "0730" aparece como "07:30". */
+class TimeMask : androidx.compose.ui.text.input.VisualTransformation {
+    override fun filter(text: androidx.compose.ui.text.AnnotatedString): androidx.compose.ui.text.input.TransformedText {
+        val digits = text.text.take(4)
+        val out = if (digits.length > 2) digits.take(2) + ":" + digits.drop(2) else digits
+        val mapping = object : androidx.compose.ui.text.input.OffsetMapping {
+            override fun originalToTransformed(offset: Int): Int = (if (offset <= 2) offset else offset + 1).coerceIn(0, out.length)
+            override fun transformedToOriginal(offset: Int): Int = (if (offset <= 2) offset else offset - 1).coerceIn(0, digits.length)
+        }
+        return androidx.compose.ui.text.input.TransformedText(androidx.compose.ui.text.AnnotatedString(out), mapping)
+    }
+}
+
+/** "0730" -> "07:30"; incompleto ou inválido -> "". */
+fun digitsToTime(digits: String): String =
+    if (digits.length == 4) com.lorenziinfo.lifeleveling.data.cleanTime(digits.take(2) + ":" + digits.drop(2)) else ""
+
+/** Campo de horário hh:mm (só números). */
+@Composable
+fun TimeField(digits: String, label: String, modifier: Modifier = Modifier.fillMaxWidth(), onChange: (String) -> Unit) {
+    androidx.compose.material3.OutlinedTextField(
+        value = digits, onValueChange = { onChange(it.filter(Char::isDigit).take(4)) },
+        label = { Text(label) }, singleLine = true,
+        visualTransformation = TimeMask(),
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+        isError = digits.length == 4 && digitsToTime(digits).isEmpty(),
+        modifier = modifier
+    )
+}
+
 /** "1991-04-25" -> "25041991" (para o campo com máscara). */
 fun isoToDateDigits(iso: String): String =
     runCatching { java.time.LocalDate.parse(iso).let { "%02d%02d%04d".format(it.dayOfMonth, it.monthValue, it.year) } }.getOrDefault("")

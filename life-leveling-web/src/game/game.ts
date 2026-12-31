@@ -11,6 +11,7 @@ import type { Difficulty, Meal } from './models'
 import { NAV_MAX, NAV_SECTIONS, PENALTIES, newGameData, normalize } from './defaults'
 import { addDays, dayOfYear, isoWeekday, daysBetween, lengthOfMonth, stamp, thisMonth, todayIso } from './dates'
 import { ACHIEVEMENTS } from './achievements'
+import { cleanTime, raidHit, tickRaid } from './agenda'
 
 // ------------------------------------------------------------------ estado
 
@@ -521,7 +522,13 @@ export function registerBadHabit(id: number) {
   act('hábito ruim', d0 => {
     const h = d0.badHabits.find(x => x.id === id)
     if (!h) return d0
-    let d = addLog({ ...d0, hp: d0.hp - h.damage }, `Hábito ruim: ${h.name} (-${h.damage} HP)`)
+    return loseHp(d0, h.damage, `Hábito ruim: ${h.name} (-${h.damage} HP)`, `-${h.damage} HP`)
+  })
+}
+
+/** Perde HP. Se zerar, cai a penalidade: -50 cristais e uma quest de penalidade (se não houver uma pendente). */
+export function loseHp(d0: GameData, damage: number, log: string, label: string): GameData {
+    let d = addLog({ ...d0, hp: d0.hp - damage }, log)
     if (d.hp <= 0) {
       hooks.play('penalty', 1)
       notify('☠ SEU HP CHEGOU A ZERO. Penalidade aplicada: -50 💎 e uma quest de penalidade. Até cumprir, todo XP cai pela metade.')
@@ -535,10 +542,9 @@ export function registerBadHabit(id: number) {
       d = addLog(d, 'HP zerado: penalidade')
     } else {
       hooks.play('uncheck', 1)
-      notify(`-${h.damage} HP (${d.hp}/${MAX_HP}). Cumpra missões para recuperar.`)
+      notify(`${label} (${d.hp}/${MAX_HP}). Cumpra missões para recuperar.`)
     }
     return d
-  })
 }
 
 export function saveBadHabit(h: BadHabit) {
@@ -555,7 +561,7 @@ export const deleteBadHabit = (id: number) => update(d => ({ ...d, badHabits: d.
 // ----------------------------------------------------------------- quests
 
 function newQuest(title: string, stat: Stat, difficulty: Difficulty, daily: boolean, times = 1, penalty = false): Quest {
-  return { id: nextId(), title, stat, difficulty, daily, lastDone: null, penalty, times, doneCount: 0, countDate: null, weekdays: [], dueDate: null, recur: '', earned: 0, prevDueDate: null, petId: null, timesDone: 0, planId: null, exercise: '' }
+  return { id: nextId(), title, stat, difficulty, daily, lastDone: null, penalty, times, doneCount: 0, countDate: null, weekdays: [], dueDate: null, recur: '', earned: 0, prevDueDate: null, petId: null, timesDone: 0, planId: null, exercise: '', time: '' }
 }
 
 export const isDone = (q: Quest) =>
@@ -642,6 +648,8 @@ export function completeQuestIn(d0: GameData, id: number): GameData {
       notify(`Próxima vez: ${next.substring(8, 10)}/${next.substring(5, 7)}/${next.substring(0, 4)}`)
     }
     if (!finished) return d
+    // Modo Raid: feita no horário da agenda dá +50% do XP
+    d = raidHit(d, `Q${q.id}`, Math.max(1, Math.floor(DIFF_XP[q.difficulty] * q.times / 2)), q.stat)
 
     const daily = dailyToday(d)
     if (q.daily && daily.length > 0 && daily.every(x => x.lastDone === t) && d.lastDailyClear !== t) {
@@ -665,13 +673,13 @@ export function completeQuestIn(d0: GameData, id: number): GameData {
   }
 }
 
-export function addQuest(title: string, stat: Stat, difficulty: Difficulty, daily: boolean, times = 1, weekdays: number[] = [], dueDate: string | null = null, recur = '', petId: number | null = null, planId: number | null = null, exercise = '') {
+export function addQuest(title: string, stat: Stat, difficulty: Difficulty, daily: boolean, times = 1, weekdays: number[] = [], dueDate: string | null = null, recur = '', petId: number | null = null, planId: number | null = null, exercise = '', time = '') {
   const r = daily || !RECURS.includes(recur) ? '' : recur
   update(d => (!title.trim() ? d : {
     ...d,
     quests: [...d.quests, {
       ...newQuest(title.trim(), stat, difficulty, daily, clamp(times, 1, 20)), weekdays: questDays(daily, weekdays),
-      dueDate: daily ? null : dueDate ?? (r ? today() : null), recur: r, petId, planId, exercise: exercise.trim()
+      dueDate: daily ? null : dueDate ?? (r ? today() : null), recur: r, petId, planId, exercise: exercise.trim(), time: cleanTime(time)
     }]
   }))
 }
@@ -737,7 +745,7 @@ export function editQuest(q: Quest) {
   update(d => (!q.title.trim() ? d : {
     ...d,
     quests: d.quests.map(x => (x.id === q.id ? {
-      ...q, title: q.title.trim(), times: clamp(q.times, 1, 20), weekdays: questDays(q.daily, q.weekdays),
+      ...q, title: q.title.trim(), times: clamp(q.times, 1, 20), weekdays: questDays(q.daily, q.weekdays), time: cleanTime(q.time ?? ''),
       recur: q.daily || !RECURS.includes(q.recur) ? '' : q.recur,
       dueDate: q.daily ? null : q.dueDate ?? (RECURS.includes(q.recur) ? today() : null)
     } : x))
@@ -1042,6 +1050,7 @@ export function tick() {
   S.now = Date.now()
   checkNewDay()
   checkTimer()
+  tickRaid()
   emit()
 }
 
@@ -1397,6 +1406,6 @@ export function setNavBar(list: string[]) {
 }
 
 export const NAV_LABEL: Record<string, string> = {
-  QUESTS: 'Quests', LIMPEZA: 'Limpeza', TREINO: 'Treino', FINANCAS: 'Finanças', DIETA: 'Dieta', ESTUDOS: 'Estudos',
+  QUESTS: 'Quests', AGENDA: 'Agenda', LIMPEZA: 'Limpeza', TREINO: 'Treino', FINANCAS: 'Finanças', DIETA: 'Dieta', ESTUDOS: 'Estudos',
   INVENTARIO: 'Inventário', PETS: 'Pets', LOJA: 'Loja', CONFIG: 'Configurações'
 }

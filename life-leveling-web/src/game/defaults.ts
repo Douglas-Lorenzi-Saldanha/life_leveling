@@ -1,5 +1,5 @@
 /** Seções que podem ir para a barra de baixo (mesmos nomes do Android). */
-export const NAV_SECTIONS = ['QUESTS', 'LIMPEZA', 'TREINO', 'FINANCAS', 'DIETA', 'ESTUDOS', 'INVENTARIO', 'PETS', 'LOJA', 'CONFIG']
+export const NAV_SECTIONS = ['QUESTS', 'AGENDA', 'LIMPEZA', 'TREINO', 'FINANCAS', 'DIETA', 'ESTUDOS', 'INVENTARIO', 'PETS', 'LOJA', 'CONFIG']
 export const NAV_MAX = 3
 import type {
   Injury, Pet, PetVaccine,
@@ -17,7 +17,7 @@ export const defaultQuests = (): Quest[] => [
 ]
 
 function q(id: number, title: string, stat: Quest['stat'], difficulty: Quest['difficulty'], daily: boolean): Quest {
-  return { id, title, stat, difficulty, daily, lastDone: null, penalty: false, times: 1, doneCount: 0, countDate: null, weekdays: [], dueDate: null, recur: '', earned: 0, prevDueDate: null, petId: null, timesDone: 0, planId: null, exercise: '' }
+  return { id, title, stat, difficulty, daily, lastDone: null, penalty: false, times: 1, doneCount: 0, countDate: null, weekdays: [], dueDate: null, recur: '', earned: 0, prevDueDate: null, petId: null, timesDone: 0, planId: null, exercise: '', time: '' }
 }
 
 export const PENALTIES = [
@@ -190,6 +190,10 @@ export function newGameData(over: Partial<GameData> = {}): GameData {
     hp: 100,
     badHabits: defaultBadHabits(),
     goodHabits: defaultGoodHabits(),
+    fixedBlocks: [],
+    appointments: [],
+    raid: null,
+    raidWins: 0,
     pendingTx: [],
     archivedTx: 0,
     archivedMeals: 0,
@@ -308,6 +312,14 @@ export function normalize(raw: unknown): GameData {
   if ('rewards' in raw) d.rewards = list(raw.rewards, r => fill({ id: 0, name: '', cost: 1, glyph: 'presente' }, r))
   if ('badHabits' in raw) d.badHabits = list(raw.badHabits, r => fill({ id: 0, name: '', damage: 10 }, r))
   if ('goodHabits' in raw) d.goodHabits = list(raw.goodHabits, r => fill(habit(0, '', 'DISCIPLINA', 5), r))
+  if ('fixedBlocks' in raw) d.fixedBlocks = list(raw.fixedBlocks, r => ({ ...fill({ id: 0, name: '', start: '', end: '', weekdays: [] as number[], kind: 'OUTRO' }, r), weekdays: days(isObj(r) ? r.weekdays : null) }))
+  if ('appointments' in raw) d.appointments = list(raw.appointments, r => fill({ id: 0, date: '', time: '', title: '', minutes: 60, note: '', done: false }, r))
+  if ('raidWins' in raw && typeof raw.raidWins === 'number') d.raidWins = raw.raidWins
+  if (isObj(raw.raid) && typeof raw.raid.date === 'string') {
+    const r = raw.raid
+    d.raid = { date: r.date as string, finished: r.finished === true, bonusXp: typeof r.bonusXp === 'number' ? r.bonusXp : 0,
+      items: list(r.items, x => fill({ key: '', title: '', time: '', kind: '', refId: 0, status: 'PENDENTE' }, x)) }
+  }
   d.weights = list(raw.weights, r => fill({ date: '', kg: 0 }, r))
   d.log = list(raw.log, r => fill({ date: '', text: '' }, r))
   d.pendingTx = list(raw.pendingTx, r => fill({ id: 0, at: 0, amount: 0, income: false, merchant: '', source: '' }, r))

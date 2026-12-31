@@ -60,6 +60,7 @@ import kotlinx.coroutines.delay
 enum class Dest(val label: String, val glyph: String, val description: String) {
     STATUS("Status", "status", ""),
     QUESTS("Quests", "quests", "Missões do dia, agendadas e objetivos"),
+    AGENDA("Agenda", "agenda", "Rotina do dia, compromissos, horários das quests e Modo Raid"),
     LIMPEZA("Limpeza", "limpeza", "Tarefas da casa e masmorra"),
     TREINO("Treino", "treino", "Treinos, atividades e mapa muscular"),
     FINANCAS("Finanças", "financas", "Gold, pagamentos, extrato e orçamento"),
@@ -176,6 +177,7 @@ fun AppRoot() {
                             Dest.ESTUDOS -> StudyScreen(onOpenTimer = { showTimer = true })
                             Dest.INVENTARIO -> InventoryScreen()
                             Dest.PETS -> PetsScreen()
+                            Dest.AGENDA -> AgendaScreen()
                             Dest.LOJA -> ShopScreen()
                             Dest.CONFIG -> SettingsScreen()
                             Dest.MAIS -> MoreScreen()

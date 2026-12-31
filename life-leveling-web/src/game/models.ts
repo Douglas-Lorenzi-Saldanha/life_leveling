@@ -59,7 +59,17 @@ export interface Quest {
   planId: number | null
   /** Exercício ligado: fazer esse exercício (no treino ou numa série) conclui a quest sozinha. */
   exercise: string
+  /** Horário marcado na Agenda ("HH:MM"). Vazio = a Agenda sugere um horário livre. */
+  time: string
 }
+
+/** Horário fixo da rotina (sono, trabalho, trajeto...). Se o fim for antes do início, passa da meia-noite. */
+export interface FixedBlock { id: number; name: string; start: string; end: string; weekdays: number[]; kind: string }
+/** Compromisso marcado na Agenda. */
+export interface Appointment { id: number; date: string; time: string; title: string; minutes: number; note: string; done: boolean }
+/** Alvo do Modo Raid. status: PENDENTE, FEITO (no horário), FORA (fora do horário) ou PERDIDO. */
+export interface RaidItem { key: string; title: string; time: string; kind: string; refId: number; status: string }
+export interface RaidDay { date: string; items: RaidItem[]; finished: boolean; bonusXp: number }
 
 export type PetSpecies = 'GATO' | 'CACHORRO' | 'AVE' | 'PEIXE' | 'ROEDOR' | 'REPTIL' | 'OUTRO'
 export const PET_SPECIES: PetSpecies[] = ['GATO', 'CACHORRO', 'AVE', 'PEIXE', 'ROEDOR', 'REPTIL', 'OUTRO']
@@ -409,6 +419,10 @@ export interface GameData {
   hp: number
   badHabits: BadHabit[]
   goodHabits: GoodHabit[]
+  fixedBlocks: FixedBlock[]
+  appointments: Appointment[]
+  raid: RaidDay | null
+  raidWins: number
   pendingTx: PendingTx[]
   archivedTx: number
   archivedMeals: number

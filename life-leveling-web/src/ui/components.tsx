@@ -8,6 +8,7 @@ import { dateDigitsToIso, isoToDateDigits, maskDate } from '../game/dates'
 import { play } from './sfx'
 import { SYS_ICONS } from './sysIcons'
 import { setHideMoney } from '../game/finance'
+import { cleanTime } from '../game/agenda'
 
 /** Redesenha o componente sempre que o estado do jogo muda. */
 export function useGame(): GameData {
@@ -44,11 +45,12 @@ export function Hint(p: { children: ComponentChildren }) {
 
 export function Btn(p: {
   children: ComponentChildren; onClick?: () => void; color?: string; full?: boolean; sm?: boolean; solid?: boolean
-  disabled?: boolean; silent?: boolean; style?: CSS; type?: 'submit' | 'button'
+  disabled?: boolean; silent?: boolean; style?: CSS; type?: 'submit' | 'button'; 'aria-label'?: string
 }) {
   return (
     <button
       type={p.type ?? 'button'}
+      aria-label={p['aria-label']}
       class={`btn${p.full ? ' full' : ''}${p.sm ? ' sm' : ''}${p.solid ? ' solid' : ''}`}
       style={{ ...(p.color ? { '--c': p.color } : {}), ...p.style } as CSS}
       disabled={p.disabled}
@@ -141,6 +143,20 @@ export function Field(p: {
         onInput={e => p.onInput((e.target as HTMLInputElement).value)} />
     </label>
   )
+}
+
+/** Campo de horário com máscara hh:mm (só números). onChange recebe "HH:MM" válido ou "" e se o campo está ok (vazio ou válido). */
+export function TimeField(p: { label: string; value: string; onChange: (time: string, ok: boolean) => void }) {
+  const [digits, setDigits] = useState(p.value.replace(':', ''))
+  const shown = digits.length > 2 ? `${digits.slice(0, 2)}:${digits.slice(2)}` : digits
+  const valid = (dg: string) => dg.length === 4 && cleanTime(`${dg.slice(0, 2)}:${dg.slice(2)}`) !== ''
+  return <Field label={p.label} value={shown} inputMode="numeric" maxLength={5} placeholder="hh:mm" error={digits.length === 4 && !valid(digits)}
+    onInput={v => {
+      const dg = v.replace(/\D/g, '').slice(0, 4)
+      setDigits(dg)
+      const t = valid(dg) ? cleanTime(`${dg.slice(0, 2)}:${dg.slice(2)}`) : ''
+      p.onChange(t, dg.length === 0 || t !== '')
+    }} />
 }
 
 /** Campo de data com máscara dd/mm/aaaa (o teclado numérico do iPhone não tem "/"). */

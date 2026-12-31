@@ -8,6 +8,7 @@ import { addDays, addMonths, isoWeekday, todayIso, weekId, dayOfYear, daysBetwee
 import { ACHIEVEMENTS } from '../src/game/achievements'
 import { QUEST_TEMPLATES, GOAL_TEMPLATES, ACTIVITY_TEMPLATES } from '../src/game/templates'
 import * as H from '../src/game/health'
+import * as AG from '../src/game/agenda'
 import type { GameData, Quest } from '../src/game/models'
 import { decrypt, encrypt } from '../src/game/storage'
 
@@ -18,7 +19,7 @@ const base = (over: Partial<GameData> = {}): GameData =>
   newGameData({ quests: [], achievements: Object.fromEntries(ACHIEVEMENTS.map(a => [a.id, '2026-01-01'])), ...over })
 
 const quest = (id: number, title: string, daily: boolean, over: Partial<Quest> = {}): Quest => ({
-  id, title, stat: 'FORCA', difficulty: 'E', daily, lastDone: null, penalty: false, times: 1, doneCount: 0, countDate: null, weekdays: [], dueDate: null, recur: '', earned: 0, prevDueDate: null, petId: null, timesDone: 0, planId: null, exercise: '', ...over
+  id, title, stat: 'FORCA', difficulty: 'E', daily, lastDone: null, penalty: false, times: 1, doneCount: 0, countDate: null, weekdays: [], dueDate: null, recur: '', earned: 0, prevDueDate: null, petId: null, timesDone: 0, planId: null, exercise: '', time: '', ...over
 })
 
 beforeEach(() => G.setDataForTest(base()))
@@ -900,5 +901,81 @@ describe('faixa de atributo que subiu', () => {
       G.shiftStatUp(G.S.statUps[0].id)
       expect(G.S.statUps).toHaveLength(0)
     } finally { G.S.initialized = false }
+  })
+})
+
+describe('agenda e modo raid', () => {
+  const at = (h: number, m = 0) => { const [y, mo, dd] = todayIso().split('-').map(Number); return new Date(y, mo - 1, dd, h, m) }
+  const clock = (h: number, m = 0) => { AG.AgendaClock.now = () => at(h, m) }
+  const blocks = [
+    { id: 1, name: 'Sono', start: '23:00', end: '07:00', weekdays: [], kind: 'SONO' },
+    { id: 2, name: 'Trabalho', start: '08:00', end: '12:00', weekdays: [], kind: 'TRABALHO' }
+  ]
+  const appt = { id: 50, date: todayIso(), time: '12:00', title: 'Dentista', minutes: 60, note: '', done: false }
+  const setup = () => G.setDataForTest(base({
+    fixedBlocks: blocks, appointments: [appt],
+    quests: [quest(1, 'Arrumar', false, { difficulty: 'C' }), quest(2, 'Ler', false, { time: '13:00' }), quest(3, 'Treinar', false, { difficulty: 'B' })]
+  }))
+
+  it('encaixa as quests sem horário nos horários livres', () => {
+    clock(7); setup()
+    const a = AG.agendaFor()
+    const q = (id: number) => a.find(e => e.key === `Q${id}`)!
+    expect(q(1).start).toBe(7 * 60)
+    expect(q(1).suggested).toBe(true)
+    expect(q(2).start).toBe(13 * 60)
+    expect(q(2).suggested).toBe(false)
+    expect(q(3).start).toBe(13 * 60 + 15) // não cabe antes do trabalho; depois do dentista e da leitura
+    expect(a.filter(e => e.kind === 'FIXO').length).toBe(3) // sono da madrugada, trabalho, sono da noite
+    expect(AG.cleanTime('7:5')).toBe('07:05')
+    expect(AG.cleanTime('25:00')).toBe('')
+  })
+
+  it('raid: bônus no horário, HP perdido e fora do horário sem bônus', () => {
+    clock(7); setup()
+    AG.startRaid()
+    expect(G.S.data.raid!.items.map(i => i.time)).toEqual(['07:00', '12:00', '13:00', '13:15'])
+    clock(7, 10)
+    G.completeQuest(1)
+    expect(G.S.data.player.totalXp).toBe(35 + 17)
+    expect(G.S.data.raid!.items[0].status).toBe('FEITO')
+    clock(13)
+    const hp = G.S.data.hp
+    AG.tickRaid()
+    expect(G.S.data.raid!.items[1].status).toBe('PERDIDO')
+    expect(G.S.data.hp).toBe(hp - AG.RAID_MISS_HP)
+    G.completeQuest(2)
+    expect(G.S.data.raid!.items[2].status).toBe('FEITO')
+    clock(14)
+    G.completeQuest(3)
+    expect(G.S.data.raid!.items[3].status).toBe('FORA')
+    expect(G.S.data.raid!.finished).toBe(true)
+    expect(G.S.data.raidWins).toBe(0)
+  })
+
+  it('raid completo dá o bônus final', () => {
+    clock(9, 50)
+    G.setDataForTest(base({ quests: [quest(1, 'Ler', false, { time: '10:00' })] }))
+    AG.startRaid()
+    clock(10, 5)
+    G.completeQuest(1)
+    expect(G.S.data.raid!.finished).toBe(true)
+    expect(G.S.data.raidWins).toBe(1)
+    expect(G.S.data.player.totalXp).toBe(10 + 5 + 20)
+    AG.startRaid() // só um raid por dia
+    expect(G.S.data.raid!.items.length).toBe(1)
+  })
+
+  it('compromisso feito dá XP e o salvamento guarda a agenda', () => {
+    clock(11, 50); setup()
+    AG.startRaid()
+    clock(12, 10)
+    AG.completeAppointment(50)
+    expect(G.S.data.appointments[0].done).toBe(true)
+    const back = normalize(JSON.parse(JSON.stringify(G.S.data)))
+    expect(back.fixedBlocks.length).toBe(2)
+    expect(back.raid!.items.find(i => i.key === 'C50')!.status).toBe('FEITO')
+    expect(back.quests.find(q => q.id === 2)!.time).toBe('13:00')
+    AG.AgendaClock.now = () => new Date()
   })
 })
