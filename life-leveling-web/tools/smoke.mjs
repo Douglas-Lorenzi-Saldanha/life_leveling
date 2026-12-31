@@ -158,9 +158,11 @@ try {
       await tap('Sono 23:00–07:00')
       await tap('Salvar', { exact: true })
       await page.getByText('23:00–07:00 · todo dia · Sono').first().waitFor({ timeout: 5000 })
-      const t = new Date(Date.now() + 20 * 60000)
-      const now = new Date()
-      const hhmm = t.getDate() !== now.getDate() ? '23:59' : `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`
+      // horário do próprio navegador (o fuso dele pode ser outro que o do servidor do teste)
+      const hhmm = await page.evaluate(() => {
+        const t = new Date(Date.now() + 20 * 60000), now = new Date()
+        return t.getDate() !== now.getDate() ? '23:59' : `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`
+      })
       await tap('+ Compromisso')
       await fill('O quê? (ex.: dentista, reunião)', 'Dentista')
       await fill('Horário', hhmm)
