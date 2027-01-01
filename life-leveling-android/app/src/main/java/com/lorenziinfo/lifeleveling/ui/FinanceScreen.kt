@@ -125,8 +125,6 @@ fun FinanceScreen() {
             .mapValues { e -> e.value.sumOf { it.amount } }
     }
     val spentToday = remember(tx, todayIso) { Game.spentNonEssentialToday() }
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val listenerOn = androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
 
     Column(
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -223,7 +221,7 @@ fun FinanceScreen() {
         // ------------------------------------------ lançamentos detectados
         if (d.pendingTx.isNotEmpty()) {
             SystemPanel(title = "LANÇAMENTOS DETECTADOS", accent = Sys.Orange) {
-                SectionHint("Vieram das notificações do banco. Confirme ou ignore.")
+                SectionHint("Detectados antes, pelas notificações do banco. Confirme ou ignore.")
                 d.pendingTx.forEach { p ->
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 5.dp)) {
                         Column(Modifier.weight(1f)) {
@@ -241,22 +239,6 @@ fun FinanceScreen() {
                         Spacer(Modifier.width(6.dp))
                         SysButton("✕", color = Sys.Muted) { Game.dismissPending(p.id) }
                     }
-                }
-            }
-        }
-
-        // ------------------------------------------- registro automático
-        if (!listenerOn || !d.settings.bankReading) {
-            SystemPanel(title = "REGISTRO AUTOMÁTICO", accent = Sys.Muted) {
-                Text("O Sistema pode ler as notificações do Nubank e sugerir os gastos sozinho.", color = Sys.Text, fontSize = 14.sp)
-                SectionHint("Só as notificações do app do Nubank são lidas. Todas as outras são ignoradas na hora. Nada é lançado sem você confirmar, e nada sai do celular.")
-                if (!listenerOn) {
-                    SysButton("Ativar leitura das notificações", Modifier.fillMaxWidth(), filled = true) {
-                        context.startActivity(android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                    }
-                    SectionHint("Na tela que abrir, ative \"Life Leveling\" e volte.")
-                } else {
-                    SysButton("Ligar registro automático", Modifier.fillMaxWidth(), filled = true) { Game.setBankReading(true) }
                 }
             }
         }

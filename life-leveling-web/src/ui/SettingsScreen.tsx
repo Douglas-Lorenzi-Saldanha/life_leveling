@@ -97,7 +97,7 @@ export function SettingsScreen() {
 
       <Panel title="SÓ NO ANDROID">
         <Hint>Estas funções dependem do sistema Android e não existem no iPhone pela web:</Hint>
-        <div class="small muted">• Lembrete diário e aviso do timer com o app fechado<br />• Gastos detectados nas notificações do Nubank<br />• Passos e calorias do relógio (Health Connect)<br />• Widget na tela inicial<br />• Backup automático numa pasta</div>
+        <div class="small muted">• Lembrete diário e aviso do timer com o app fechado<br />• Passos e calorias do relógio (Health Connect)<br />• Widget na tela inicial<br />• Backup automático numa pasta</div>
       </Panel>
 
       <Panel title="ZONA DE PERIGO" accent="var(--red)">
