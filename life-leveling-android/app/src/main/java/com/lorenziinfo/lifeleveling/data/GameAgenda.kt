@@ -207,6 +207,7 @@ fun Game.startRaid() = act("raid") { d ->
         if (r.finished) notify("O raid de hoje já terminou. Amanhã tem outro.")
         return@act d
     }
+    if (t in d.dayOffs) { notify("Hoje é folga: sem raid."); return@act d }
     val nowMin = now.hour * 60 + now.minute
     val items = agendaFor(d, now.toLocalDate(), now)
         .filter { it.kind != "FIXO" && !it.done && it.start >= 0 && it.start + RAID_TOLERANCE >= nowMin }
@@ -280,4 +281,33 @@ fun Game.abandonRaid() = act("desistir do raid") { d0 ->
     pending.forEach { m -> d = loseHp(d, RAID_MISS_HP, "Raid: perdeu ${m.title} (${m.time})", "Raid: perdeu ${m.title}, -$RAID_MISS_HP HP") }
     notify("Raid abandonado.")
     d
+}
+
+// ------------------------------------------------------------------ folga
+
+/** Folgas permitidas por mês. */
+const val DAY_OFFS_PER_MONTH = 4
+
+fun Game.isDayOff(iso: String, d: GameData = data): Boolean = iso in d.dayOffs
+
+fun Game.dayOffsInMonth(yearMonth: String, d: GameData = data): Int = d.dayOffs.count { it.startsWith(yearMonth) }
+
+/**
+ * Marca ou desmarca folga num dia (hoje ou futuro). No dia de folga a Missão Diária não cobra penalidade
+ * e a sequência continua. Até [DAY_OFFS_PER_MONTH] por mês.
+ */
+fun Game.toggleDayOff(iso: String) = update { d ->
+    val t = agendaNow().toLocalDate().toString()
+    if (iso in d.dayOffs) {
+        if (iso < t) return@update d
+        notify("Folga desmarcada.")
+        return@update d.copy(dayOffs = d.dayOffs - iso)
+    }
+    if (iso < t) { notify("Não dá para marcar folga num dia que já passou."); return@update d }
+    if (dayOffsInMonth(iso.take(7), d) >= DAY_OFFS_PER_MONTH) { notify("Limite de $DAY_OFFS_PER_MONTH folgas neste mês."); return@update d }
+    val r = d.raid
+    if (iso == t && r != null && r.date == t && !r.finished) { notify("Tem um raid em andamento hoje. Termine ou desista antes de marcar folga."); return@update d }
+    notify("🏖 Folga marcada. Nesse dia a Missão Diária não cobra penalidade e a sequência continua.")
+    val old = LocalDate.parse(t).minusDays(120).toString()
+    d.copy(dayOffs = (d.dayOffs + iso).filter { it >= old }.distinct().sorted())
 }

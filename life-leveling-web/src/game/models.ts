@@ -329,7 +329,12 @@ export const ITEM_INFO: Record<ItemCategory, { label: string; glyph: string; ico
 export interface Item {
   id: number; name: string; category: ItemCategory; quantity: number; value: number
   location: string; notes: string; addedAt: string; expiry: string | null
+  /** Alimentos: calorias e proteína (g) de 1 unidade/porção, para puxar na refeição da Dieta. */
+  kcal: number; protein: number
 }
+
+/** Item da lista de compras. Ao comprar, vai para o inventário. */
+export interface ShoppingItem { id: number; name: string; category: ItemCategory; quantity: number; notes: string; addedAt: string }
 
 export type WalletKind = 'BANCO' | 'CAIXINHA' | 'VOUCHER' | 'DINHEIRO' | 'CREDITO'
 export const WALLET_KINDS: WalletKind[] = ['BANCO', 'CAIXINHA', 'VOUCHER', 'DINHEIRO', 'CREDITO']
@@ -423,6 +428,9 @@ export interface GameData {
   appointments: Appointment[]
   raid: RaidDay | null
   raidWins: number
+  /** Dias de folga marcados na Agenda: a Missão Diária não cobra penalidade. */
+  dayOffs: string[]
+  shopping: ShoppingItem[]
   pendingTx: PendingTx[]
   archivedTx: number
   archivedMeals: number

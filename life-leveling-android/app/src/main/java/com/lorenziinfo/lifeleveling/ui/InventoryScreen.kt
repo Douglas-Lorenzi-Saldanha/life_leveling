@@ -1,5 +1,10 @@
 package com.lorenziinfo.lifeleveling.ui
 
+import com.lorenziinfo.lifeleveling.data.addToShopping
+import com.lorenziinfo.lifeleveling.data.buyShopping
+import com.lorenziinfo.lifeleveling.data.deleteShopping
+import com.lorenziinfo.lifeleveling.data.saveShopping
+import com.lorenziinfo.lifeleveling.data.ShoppingItem
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -88,6 +93,8 @@ fun InventoryScreen() {
                 .thenBy { it.name.lowercase() }
         )
     var discarding by remember { mutableStateOf<Item?>(null) }
+    var shopEdit by remember { mutableStateOf<ShoppingItem?>(null) }
+    var buying by remember { mutableStateOf<ShoppingItem?>(null) }
 
     Column(
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -119,6 +126,24 @@ fun InventoryScreen() {
                 }
             }
             SectionHint("Raridade pelo valor: Comum < R$ 100 · Incomum · Raro ≥ 300 · Épico ≥ 1.000 · Lendário ≥ 3.000")
+        }
+
+        // ------------------------------------------- lista de compras
+        SystemPanel(title = "LISTA DE COMPRAS", accent = Sys.Gold) {
+            if (d.shopping.isEmpty()) SectionHint("Anote o que precisa comprar. Quando comprar, toque em ✓ e o item vai para o inventário. Alimento que acaba entra aqui sozinho.")
+            d.shopping.forEach { s ->
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 3.dp)) {
+                    Column(Modifier.weight(1f).clickableSfx { shopEdit = s }) {
+                        Text("${s.quantity}× ${s.name}", color = Sys.Text)
+                        Text(listOf(s.category.label, s.notes).filter { it.isNotBlank() }.joinToString(" · "), color = Sys.Muted, fontSize = 12.sp)
+                    }
+                    SysButton("✓ Comprei", color = Sys.Green) {
+                        if (s.category == ItemCategory.ALIMENTOS) buying = s else Game.buyShopping(s.id)
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            SysButton("+ Adicionar à lista", Modifier.fillMaxWidth(), color = Sys.Gold) { shopEdit = ShoppingItem(0, "") }
         }
 
         // ------------------------------------------- alerta de validade
@@ -178,6 +203,8 @@ fun InventoryScreen() {
 
     editing?.let { item -> ItemDialog(item, onDismiss = { editing = null }, onDiscard = { editing = null; discarding = item }) }
     discarding?.let { item -> DiscardDialog(item, onDismiss = { discarding = null }) }
+    shopEdit?.let { s -> ShoppingDialog(s) { shopEdit = null } }
+    buying?.let { s -> BuyDialog(s) { buying = null } }
 }
 
 private fun expiryText(days: Long): String = when {
@@ -283,6 +310,73 @@ private fun ItemSlot(item: Item, onDiscard: () -> Unit, onClick: () -> Unit) {
 }
 
 @Composable
+private fun ShoppingDialog(s: ShoppingItem, onDismiss: () -> Unit) {
+    val isNew = s.id == 0L
+    var name by remember { mutableStateOf(s.name) }
+    var category by remember { mutableStateOf(s.category) }
+    var quantity by remember { mutableStateOf(s.quantity) }
+    var notes by remember { mutableStateOf(s.notes) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Sys.PanelDark,
+        title = { Text(if (isNew) "Adicionar à lista" else "Editar item da lista", color = Sys.Gold) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                OutlinedTextField(name, { name = it }, label = { Text("O que comprar?") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(8.dp))
+                Text("Categoria (no inventário)", color = Sys.Muted, fontSize = 12.sp)
+                FlowChips { ItemCategory.entries.forEach { c -> Chip(c.label, category == c) { category = c } } }
+                Stepper("Quantidade", quantity, "", min = 1, max = 999) { quantity = it }
+                OutlinedTextField(notes, { notes = it }, label = { Text("Observação (marca, tamanho...)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = name.isNotBlank(), onClick = {
+                Game.saveShopping(s.copy(name = name, category = category, quantity = quantity, notes = notes)); onDismiss()
+            }) { Text(if (isNew) "Adicionar" else "Salvar", color = Sys.Gold) }
+        },
+        dismissButton = {
+            Row {
+                if (!isNew) TextButton(onClick = { Game.deleteShopping(s.id); onDismiss() }) { Text("Tirar da lista", color = Sys.Red) }
+                TextButton(onClick = onDismiss) { Text("Cancelar", color = Sys.Muted) }
+            }
+        }
+    )
+}
+
+/** Comprou um alimento: pergunta a validade (opcional) antes de ir para o inventário. */
+@Composable
+private fun BuyDialog(s: ShoppingItem, onDismiss: () -> Unit) {
+    var expiry by remember { mutableStateOf("") }
+    val expiryDate = dateDigitsToDate(expiry)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Sys.PanelDark,
+        title = { Text("Comprei: ${s.name}", color = Sys.Green) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    expiry, { v -> expiry = v.filter { it.isDigit() }.take(8) },
+                    label = { Text("Validade (opcional)") }, placeholder = { Text("dd/mm/aaaa") }, singleLine = true,
+                    visualTransformation = DateMask(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    isError = expiry.length == 8 && expiryDate == null, modifier = Modifier.fillMaxWidth()
+                )
+                FlowChips {
+                    listOf(3 to "+3 dias", 7 to "+1 semana", 30 to "+1 mês", 90 to "+3 meses").forEach { (days, label) ->
+                        Chip(label, false) { expiry = isoToDateDigits(java.time.LocalDate.now().plusDays(days.toLong()).toString()) }
+                    }
+                }
+                SectionHint("Vai para o inventário (${s.quantity}×). Se já tiver ${s.name}, soma na quantidade.")
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = expiry.isEmpty() || expiryDate != null, onClick = { Game.buyShopping(s.id, expiryDate?.toString()); onDismiss() }) { Text("Pôr no inventário", color = Sys.Green) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar", color = Sys.Muted) } }
+    )
+}
+
+@Composable
 private fun ItemDialog(item: Item, onDismiss: () -> Unit, onDiscard: () -> Unit) {
     val isNew = item.id == 0L
     var name by remember { mutableStateOf(item.name) }
@@ -294,6 +388,8 @@ private fun ItemDialog(item: Item, onDismiss: () -> Unit, onDiscard: () -> Unit)
     var confirmDelete by remember { mutableStateOf(false) }
     var expiry by remember { mutableStateOf(item.expiry?.let { isoToDateDigits(it) } ?: "") }
     val expiryDate = dateDigitsToDate(expiry)
+    var kcalText by remember { mutableStateOf(if (item.kcal > 0) item.kcal.toString() else "") }
+    var proteinText by remember { mutableStateOf(if (item.protein > 0) item.protein.toString() else "") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -329,6 +425,20 @@ private fun ItemDialog(item: Item, onDismiss: () -> Unit, onDiscard: () -> Unit)
                     }
                     SectionHint("O Sistema avisa às 9h quando faltar 3 dias ou menos, e quando vencer.")
                 }
+                if (category == ItemCategory.ALIMENTOS) {
+                    Row {
+                        OutlinedTextField(
+                            kcalText, { v -> kcalText = v.filter { it.isDigit() }.take(4) }, label = { Text("kcal (1 porção)") }, singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        OutlinedTextField(
+                            proteinText, { v -> proteinText = v.filter { it.isDigit() }.take(3) }, label = { Text("Proteína (g)") }, singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f)
+                        )
+                    }
+                    SectionHint("Opcional. Na Dieta, ao usar este item numa refeição, as calorias vêm sozinhas.")
+                }
                 Spacer(Modifier.height(6.dp))
                 OutlinedTextField(
                     valueText,
@@ -349,6 +459,8 @@ private fun ItemDialog(item: Item, onDismiss: () -> Unit, onDiscard: () -> Unit)
                         }
                         Spacer(Modifier.height(8.dp))
                     }
+                    SysButton("🛒 Pôr na lista de compras", Modifier.fillMaxWidth(), color = Sys.Gold) { Game.addToShopping(item) }
+                    Spacer(Modifier.height(8.dp))
                     SysButton("Apagar item (sem registrar)", Modifier.fillMaxWidth(), color = Sys.Muted) { confirmDelete = true }
                 }
             }
@@ -363,7 +475,9 @@ private fun ItemDialog(item: Item, onDismiss: () -> Unit, onDiscard: () -> Unit)
                         value = Game.parseMoney(valueText) ?: 0.0,
                         location = location.trim(),
                         notes = notes.trim(),
-                        expiry = expiryDate?.toString()
+                        expiry = expiryDate?.toString(),
+                        kcal = if (category == ItemCategory.ALIMENTOS) kcalText.toIntOrNull() ?: 0 else 0,
+                        protein = if (category == ItemCategory.ALIMENTOS) proteinText.toIntOrNull() ?: 0 else 0
                     )
                 )
                 onDismiss()

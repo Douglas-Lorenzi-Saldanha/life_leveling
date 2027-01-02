@@ -9,7 +9,7 @@ import { ACHIEVEMENTS } from '../src/game/achievements'
 import { QUEST_TEMPLATES, GOAL_TEMPLATES, ACTIVITY_TEMPLATES } from '../src/game/templates'
 import * as H from '../src/game/health'
 import * as AG from '../src/game/agenda'
-import type { GameData, Quest } from '../src/game/models'
+import type { GameData, Item, Quest } from '../src/game/models'
 import { decrypt, encrypt } from '../src/game/storage'
 
 const d = () => G.S.data
@@ -144,6 +144,17 @@ describe('virada de dia', () => {
   it('penalidade não acumula', () => {
     const r = G.rolloverDay(base({ player: { ...base().player, streak: 3 }, quests: [q1, quest(2, 'P', false, { penalty: true })], lastDayChecked: '2026-12-18', lastDailyClear: '2026-12-10' }), '2026-12-20')
     expect(r.quests.filter(q => q.penalty).length).toBe(1)
+  })
+  it('folga ontem: sem penalidade e a sequência continua', () => {
+    const r = G.rolloverDay(base({ player: { ...base().player, streak: 5 }, quests: [q1], lastDayChecked: '2026-12-19', lastDailyClear: '2026-12-18', dayOffs: ['2026-12-19'] }), '2026-12-20')
+    expect(r.player.streak).toBe(5)
+    expect(r.lastDailyClear).toBe('2026-12-19')
+    expect(r.quests.filter(q => q.penalty).length).toBe(0)
+  })
+  it('folga cobre um dia e o escudo cobre o outro', () => {
+    const r = G.rolloverDay(base({ player: { ...base().player, streak: 5 }, streakShields: 1, quests: [q1], lastDayChecked: '2026-12-17', lastDailyClear: '2026-12-17', dayOffs: ['2026-12-18'] }), '2026-12-20')
+    expect(r.player.streak).toBe(5)
+    expect(r.streakShields).toBe(0)
   })
   it('ontem cumprida: tudo certo', () => {
     const r = G.rolloverDay(base({ player: { ...base().player, streak: 3 }, quests: [q1], lastDayChecked: '2026-12-19', lastDailyClear: '2026-12-19' }), '2026-12-20')
@@ -365,9 +376,9 @@ describe('dieta', () => {
   })
   it('inventário: validade, consumir e jogar fora', () => {
     G.setDataForTest(base({ items: [
-      { id: 1, name: 'Pão', category: 'ALIMENTOS', quantity: 2, value: 0, location: '', notes: '', addedAt: '', expiry: addDays(hoje(), 1) },
-      { id: 2, name: 'Arroz', category: 'ALIMENTOS', quantity: 1, value: 0, location: '', notes: '', addedAt: '', expiry: addDays(hoje(), 30) },
-      { id: 3, name: 'Leite', category: 'ALIMENTOS', quantity: 1, value: 0, location: '', notes: '', addedAt: '', expiry: '2020-01-01' }
+      { id: 1, name: 'Pão', category: 'ALIMENTOS', quantity: 2, value: 0, location: '', notes: '', addedAt: '', expiry: addDays(hoje(), 1), kcal: 0, protein: 0 },
+      { id: 2, name: 'Arroz', category: 'ALIMENTOS', quantity: 1, value: 0, location: '', notes: '', addedAt: '', expiry: addDays(hoje(), 30), kcal: 0, protein: 0 },
+      { id: 3, name: 'Leite', category: 'ALIMENTOS', quantity: 1, value: 0, location: '', notes: '', addedAt: '', expiry: '2020-01-01', kcal: 0, protein: 0 }
     ] }))
     expect(D.expiringItems(3).map(i => i.id)).toEqual([3, 1])
     D.consumeItem(1); expect(d().items[0].quantity).toBe(1)
@@ -977,5 +988,49 @@ describe('agenda e modo raid', () => {
     expect(back.raid!.items.find(i => i.key === 'C50')!.status).toBe('FEITO')
     expect(back.quests.find(q => q.id === 2)!.time).toBe('13:00')
     AG.AgendaClock.now = () => new Date()
+  })
+})
+
+describe('folga, lista de compras e despensa', () => {
+  const item = (id: number, name: string, quantity: number, over: Partial<Item> = {}): Item =>
+    ({ id, name, category: 'ALIMENTOS', quantity, value: 0, location: '', notes: '', addedAt: '', expiry: null, kcal: 0, protein: 0, ...over })
+
+  it('folga: até 4 por mês e nunca no passado', () => {
+    AG.AgendaClock.now = () => new Date(2027, 0, 2, 10, 0)
+    G.setDataForTest(base())
+    AG.toggleDayOff('2027-01-01')
+    expect(G.S.data.dayOffs).toEqual([])
+    for (const dd of ['03', '05', '07', '09', '11']) AG.toggleDayOff(`2027-01-${dd}`)
+    expect(G.S.data.dayOffs).toEqual(['2027-01-03', '2027-01-05', '2027-01-07', '2027-01-09'])
+    AG.toggleDayOff('2027-01-05')
+    expect(G.S.data.dayOffs.length).toBe(3)
+    AG.AgendaClock.now = () => new Date()
+  })
+
+  it('comprar leva o item para o inventário e soma com o existente', () => {
+    G.setDataForTest(base({ items: [item(1, 'Arroz', 1)] }))
+    D.saveShopping({ id: 0, name: 'arroz', category: 'ALIMENTOS', quantity: 2, notes: '', addedAt: '' })
+    D.saveShopping({ id: 0, name: 'Pilha AA', category: 'CASA', quantity: 4, notes: '', addedAt: '' })
+    const [a, b] = G.S.data.shopping
+    D.buyShopping(a.id, '2027-06-01')
+    D.buyShopping(b.id)
+    expect(G.S.data.shopping.length).toBe(0)
+    expect(G.S.data.items.find(i => i.id === 1)!.quantity).toBe(3)
+    expect(G.S.data.items.find(i => i.id === 1)!.expiry).toBe('2027-06-01')
+    expect(G.S.data.items.find(i => i.name === 'Pilha AA')!.quantity).toBe(4)
+  })
+
+  it('refeição com itens da despensa: desconta e o que acaba vai para a lista', () => {
+    G.setDataForTest(base({ items: [item(1, 'Ovo', 6, { kcal: 70, protein: 6 }), item(2, 'Pão', 1, { kcal: 140, protein: 4 })] }))
+    expect(D.pantry().map(i => i.name)).toEqual(['Ovo', 'Pão'])
+    D.addMeal('CAFE', '', true, 210, 10, 0, [1, 2])
+    expect(G.S.data.meals[0].description).toBe('Ovo, Pão')
+    expect(G.S.data.items.find(i => i.id === 1)!.quantity).toBe(5)
+    expect(G.S.data.items.some(i => i.id === 2)).toBe(false)
+    expect(G.S.data.shopping.map(s => s.name)).toEqual(['Pão'])
+    D.addToShopping(G.S.data.items[0])
+    expect(G.S.data.shopping.length).toBe(2)
+    D.addToShopping(G.S.data.items[0])
+    expect(G.S.data.shopping.length).toBe(2)
   })
 })

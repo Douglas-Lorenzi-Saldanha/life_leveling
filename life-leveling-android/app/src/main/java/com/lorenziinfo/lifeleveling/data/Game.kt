@@ -396,8 +396,17 @@ object Game {
                 val clearedYesterday = d.lastDailyClear == yesterday || d.lastDailyClear == t
                 val lastClear = runCatching { LocalDate.parse(d.lastDailyClear) }.getOrNull()
                 val lastCheck = runCatching { LocalDate.parse(d.lastDayChecked) }.getOrNull() ?: now.minusDays(1)
-                val missed = if (lastClear != null) ChronoUnit.DAYS.between(lastClear, now).toInt() - 1
-                else ChronoUnit.DAYS.between(lastCheck, now).toInt()
+                // Dias sem Missão Diária cumprida; os de folga não contam.
+                val gapStart = lastClear?.plusDays(1) ?: lastCheck
+                val gap = if (clearedYesterday) emptyList() else generateSequence(gapStart) { it.plusDays(1) }.takeWhile { it < now }.map { it.toString() }.toList()
+                val off = d.dayOffs.toSet()
+                if (!clearedYesterday && gap.isNotEmpty() && gap.all { it in off }) {
+                    notify("🏖 Folga: a Missão Diária não cobrou penalidade e sua sequência continua.")
+                    d = addLog(d, "Folga: Missão Diária sem penalidade")
+                    d = d.copy(lastDailyClear = yesterday)
+                    return@run
+                }
+                val missed = gap.count { it !in off }
                 if (!clearedYesterday && d.player.streak > 0 && missed in 1..d.streakShields) {
                     val days = (1..missed).map { now.minusDays(it.toLong()).toString() }
                     notify("🛡 Escudo usado! Sua sequência de ${d.player.streak} dia(s) foi protegida.")

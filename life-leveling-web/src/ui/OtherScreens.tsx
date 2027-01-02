@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks'
 import * as G from '../game/game'
 import * as D from '../game/diet'
-import type { Item, ItemCategory, Reward } from '../game/models'
+import type { Item, ItemCategory, Reward, ShoppingItem } from '../game/models'
 import { ITEM_CATEGORIES, ITEM_INFO } from '../game/models'
 import { addDays, dayLabel, shortDateBr, todayIso } from '../game/dates'
 import { showMoney as money, parseMoney } from '../game/finance'
@@ -91,6 +91,8 @@ export function InventoryScreen() {
   const [cat, setCat] = useState<ItemCategory | null>(null)
   const [editing, setEditing] = useState<Item | null>(null)
   const [discard, setDiscard] = useState<Item | null>(null)
+  const [shopEdit, setShopEdit] = useState<ShoppingItem | null>(null)
+  const [buying, setBuying] = useState<ShoppingItem | null>(null)
   const expiring = D.expiringItems(3, d)
   const items = d.items.filter(i => cat === null || i.category === cat)
   const total = d.items.reduce((a, i) => a + i.value * i.quantity, 0)
@@ -110,6 +112,19 @@ export function InventoryScreen() {
           })}
         </Panel>
       )}
+      <Panel title="LISTA DE COMPRAS" accent="var(--gold)" right={d.shopping.length ? `${d.shopping.length} item(ns)` : undefined}>
+        {d.shopping.length === 0 && <Hint>Anote o que precisa comprar. Quando comprar, toque em ✓ e o item vai para o inventário. Alimento que acaba entra aqui sozinho.</Hint>}
+        {d.shopping.map(s => (
+          <div class="task">
+            <div class="grow" onClick={() => setShopEdit(s)} style={{ cursor: 'pointer' }}>
+              <div>{s.quantity}× {s.name}</div>
+              <div class="muted small">{[ITEM_INFO[s.category].label, s.notes].filter(Boolean).join(' · ')}</div>
+            </div>
+            <Btn sm color="var(--green)" onClick={() => (s.category === 'ALIMENTOS' ? setBuying(s) : D.buyShopping(s.id))} aria-label={`Comprei ${s.name}`}>✓ Comprei</Btn>
+          </div>
+        ))}
+        <Btn full sm color="var(--gold)" onClick={() => setShopEdit({ id: 0, name: '', category: 'ALIMENTOS', quantity: 1, notes: '', addedAt: '' })}>+ Adicionar à lista</Btn>
+      </Panel>
       <Panel title="INVENTÁRIO" right={`${d.items.length} itens · ${money(total)}`}>
         <Chips>
           <Chip label="Tudo" on={cat === null} onClick={() => setCat(null)} />
@@ -128,15 +143,55 @@ export function InventoryScreen() {
               </div>
             )
           })}
-          <div class="slot" onClick={() => setEditing({ id: 0, name: '', category: cat ?? 'OUTROS', quantity: 1, value: 0, location: '', notes: '', addedAt: '', expiry: null })}>
+          <div class="slot" onClick={() => setEditing({ id: 0, name: '', category: cat ?? 'OUTROS', quantity: 1, value: 0, location: '', notes: '', addedAt: '', expiry: null, kcal: 0, protein: 0 })}>
             <span class="g blue">+</span><span class="n muted">Novo</span>
           </div>
         </div>
         <Hint>Catalogar um item: +3 XP (até 10 por dia). Alimentos com validade ficam vermelhos quando vencem.</Hint>
       </Panel>
       {editing && <ItemDialog item={editing} onClose={() => setEditing(null)} onDiscard={() => { setDiscard(editing); setEditing(null) }} />}
+      {shopEdit && <ShoppingDialog s={shopEdit} onClose={() => setShopEdit(null)} />}
+      {buying && <BuyDialog s={buying} onClose={() => setBuying(null)} />}
       {discard && <Confirm title="Jogar fora?" text={`${discard.name}${D.isExpired(discard) ? ' (vencido)' : ''} sai do inventário.`} okLabel="Jogar fora" danger onOk={() => D.discardItem(discard.id)} onClose={() => setDiscard(null)} />}
     </div>
+  )
+}
+
+function ShoppingDialog(p: { s: ShoppingItem; onClose: () => void }) {
+  const s = p.s
+  const isNew = s.id === 0
+  const [name, setName] = useState(s.name)
+  const [category, setCategory] = useState<ItemCategory>(s.category)
+  const [quantity, setQuantity] = useState(s.quantity)
+  const [notes, setNotes] = useState(s.notes)
+  return (
+    <Dialog title={isNew ? 'Adicionar à lista' : 'Editar item da lista'} color="var(--gold)" onClose={p.onClose}
+      actions={<>
+        {!isNew && <Btn color="var(--red)" onClick={() => { D.deleteShopping(s.id); p.onClose() }}>Tirar da lista</Btn>}
+        <Btn solid disabled={!name.trim()} onClick={() => { D.saveShopping({ ...s, name, category, quantity, notes }); p.onClose() }}>{isNew ? 'Adicionar' : 'Salvar'}</Btn>
+      </>}>
+      <Field label="O que comprar?" value={name} onInput={setName} autoFocus />
+      <div class="muted small">Categoria (no inventário)</div>
+      <Chips>{ITEM_CATEGORIES.map(c => <Chip label={<><SysIcon name={ITEM_INFO[c].icon} frame={false} size={15} /> {ITEM_INFO[c].label}</>} on={category === c} onClick={() => setCategory(c)} />)}</Chips>
+      <Stepper label="Quantidade" value={quantity} min={1} max={999} onChange={setQuantity} />
+      <Field label="Observação (marca, tamanho...)" value={notes} onInput={setNotes} />
+    </Dialog>
+  )
+}
+
+/** Comprou um alimento: pergunta a validade (opcional) antes de ir para o inventário. */
+function BuyDialog(p: { s: ShoppingItem; onClose: () => void }) {
+  const [expiry, setExpiry] = useState<string | null>(null)
+  const [ok, setOk] = useState(true)
+  const [key, setKey] = useState(0)
+  const t = todayIso()
+  return (
+    <Dialog title={`Comprei: ${p.s.name}`} color="var(--green)" onClose={p.onClose}
+      actions={<><Btn color="var(--muted)" onClick={p.onClose}>Cancelar</Btn><Btn solid disabled={!ok} onClick={() => { D.buyShopping(p.s.id, expiry); p.onClose() }}>Pôr no inventário</Btn></>}>
+      <DateField key={key} label="Validade (opcional)" iso={expiry} onChange={(iso, good) => { setExpiry(iso); setOk(good) }} />
+      <Chips>{([['3 dias', 3], ['1 semana', 7], ['1 mês', 30], ['3 meses', 90]] as [string, number][]).map(([l, n]) => <Chip label={l} on={expiry === addDays(t, n)} onClick={() => { setExpiry(addDays(t, n)); setOk(true); setKey(key + 1) }} />)}</Chips>
+      <Hint>Vai para o inventário ({p.s.quantity}×). Se já tiver {p.s.name}, soma na quantidade.</Hint>
+    </Dialog>
   )
 }
 
@@ -153,11 +208,15 @@ function ItemDialog(p: { item: Item; onClose: () => void; onDiscard: () => void 
   const [expiryOk, setExpiryOk] = useState(true)
   const [key, setKey] = useState(0)
   const [del, setDel] = useState(false)
+  const [kcal, setKcal] = useState(it.kcal ? String(it.kcal) : '')
+  const [protein, setProtein] = useState(it.protein ? String(it.protein) : '')
+  const food = category === 'ALIMENTOS'
   const t = todayIso()
   return (
     <Dialog title={isNew ? 'Novo item' : it.name} onClose={p.onClose}
       actions={<><Btn color="var(--muted)" onClick={p.onClose}>Cancelar</Btn><Btn solid disabled={!name.trim() || !expiryOk} onClick={() => {
-        D.saveItem({ ...it, name: name.trim(), category, quantity, value: parseMoney(value) ?? 0, location: location.trim(), notes: notes.trim(), expiry }); p.onClose()
+        D.saveItem({ ...it, name: name.trim(), category, quantity, value: parseMoney(value) ?? 0, location: location.trim(), notes: notes.trim(), expiry,
+          kcal: food ? Number(kcal) || 0 : 0, protein: food ? Number(protein) || 0 : 0 }); p.onClose()
       }}>Salvar</Btn></>}>
       <Field label="Nome" value={name} onInput={setName} />
       <Chips>{ITEM_CATEGORIES.map(c => <Chip label={<><SysIcon name={ITEM_INFO[c].icon} frame={false} size={15} /> {ITEM_INFO[c].label}</>} on={category === c} onClick={() => setCategory(c)} />)}</Chips>
@@ -169,6 +228,13 @@ function ItemDialog(p: { item: Item; onClose: () => void; onDiscard: () => void 
           <Chip label="Sem validade" on={expiry === null} onClick={() => { setExpiry(null); setExpiryOk(true); setKey(key + 1) }} />
         </Chips>
       </>}
+      {food && <>
+        <div class="row">
+          <div class="grow"><Field label="kcal (1 porção)" value={kcal} inputMode="numeric" onInput={v => setKcal(v.replace(/[^\d]/g, '').slice(0, 4))} /></div>
+          <div class="grow"><Field label="Proteína (g)" value={protein} inputMode="numeric" onInput={v => setProtein(v.replace(/[^\d]/g, '').slice(0, 3))} /></div>
+        </div>
+        <Hint>Opcional. Na Dieta, ao usar este item numa refeição, as calorias vêm sozinhas.</Hint>
+      </>}
       <Field label="Valor de cada (R$, opcional)" value={value} inputMode="decimal" onInput={v => setValue(v.replace(/[^\d,.]/g, ''))} />
       <Field label="Onde está guardado" value={location} onInput={setLocation} />
       <Field label="Anotação" value={notes} onInput={setNotes} />
@@ -176,6 +242,7 @@ function ItemDialog(p: { item: Item; onClose: () => void; onDiscard: () => void 
         <div class="grow"><Btn full color="var(--green)" onClick={() => { D.consumeItem(it.id); p.onClose() }}>Consumi 1</Btn></div>
         <div class="grow"><Btn full color="var(--red)" onClick={p.onDiscard}>Jogar fora</Btn></div>
       </div>}
+      {!isNew && <Btn full color="var(--gold)" onClick={() => D.addToShopping(it)}>🛒 Pôr na lista de compras</Btn>}
       {!isNew && <button class="link" onClick={() => setDel(true)}>Apagar do inventário (sem registrar)</button>}
       {del && <Confirm title="Apagar item?" text={it.name} danger okLabel="Apagar" onOk={() => { D.deleteItem(it.id); p.onClose() }} onClose={() => setDel(false)} />}
     </Dialog>

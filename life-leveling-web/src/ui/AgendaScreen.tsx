@@ -4,7 +4,8 @@ import * as G from '../game/game'
 import * as AG from '../game/agenda'
 import type { AgendaEntry } from '../game/agenda'
 import type { Appointment, FixedBlock, Quest } from '../game/models'
-import { addDays } from '../game/dates'
+import { addDays, addMonths, isoWeekday } from '../game/dates'
+import type { GameData } from '../game/models'
 import { Bar, Btn, Chip, Chips, Confirm, DateField, Dialog, Field, Hint, Panel, Stepper, TimeField, useGame } from './components'
 
 /** Modelos de horário fixo (genéricos; o Jogador ajusta os horários dele). */
@@ -30,7 +31,18 @@ export function AgendaScreen() {
   const [editBlock, setEditBlock] = useState<FixedBlock | null>(null)
   const [timeFor, setTimeFor] = useState<number | null>(null)
   const [askAbandon, setAskAbandon] = useState(false)
+  const [view, setView] = useState<'DIA' | 'SEMANA' | 'MES'>('DIA')
   const isToday = day === today
+  const off = AG.isDayOff(day, d)
+  const wd = isoWeekday(day) ?? 1
+  const weekStart = addDays(day, -(wd - 1))
+  const dm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
+  const monthTitle = () => {
+    const s = new Date(day + 'T12:00:00').toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
+    return s.charAt(0).toUpperCase() + s.slice(1)
+  }
+  const step = (n: number) => setDay(view === 'SEMANA' ? addDays(day, 7 * n) : view === 'MES' ? `${addMonths(day.slice(0, 7), n)}-01` : addDays(day, n))
+  const open = (iso: string) => { setDay(iso); setView('DIA') }
   const nowMin = now.getHours() * 60 + now.getMinutes()
   const entries = AG.agendaFor(d, day, now)
   const raid = AG.raidToday(d)
@@ -39,15 +51,27 @@ export function AgendaScreen() {
 
   return (
     <div>
+      <Chips>{([['DIA', 'Dia'], ['SEMANA', 'Semana'], ['MES', 'Mês']] as const).map(([k, l]) => <Chip label={l} on={view === k} onClick={() => setView(k)} />)}</Chips>
       <div class="row">
-        <Btn sm disabled={isToday} onClick={() => setDay(addDays(day, -1))} aria-label="Dia anterior">◀</Btn>
-        <div class="grow center bold">{dayLabel(day, today)}</div>
-        <Btn sm disabled={day >= addDays(today, 13)} onClick={() => setDay(addDays(day, 1))} aria-label="Próximo dia">▶</Btn>
+        <Btn sm onClick={() => step(-1)} aria-label="Anterior">◀</Btn>
+        <div class="grow center bold">{view === 'SEMANA' ? `Semana de ${dm(weekStart)} a ${dm(addDays(weekStart, 6))}` : view === 'MES' ? monthTitle() : dayLabel(day, today)}</div>
+        <Btn sm onClick={() => step(1)} aria-label="Próximo">▶</Btn>
       </div>
       {!isToday && <Btn full sm onClick={() => setDay(today)}>Voltar para hoje</Btn>}
       <div class="gap" />
 
-      {isToday && (
+      {view === 'SEMANA' && <WeekView d={d} start={weekStart} now={now} today={today} onOpen={open} />}
+      {view === 'MES' && <MonthView d={d} day={day} now={now} today={today} onOpen={open} />}
+
+      {view === 'DIA' && (off || day >= today) && (
+        <Panel title={off ? '🏖 FOLGA' : 'FOLGA'} accent="var(--green)">
+          <Hint>{off ? 'Dia de folga: a Missão Diária não cobra penalidade e a sequência continua. Sem Modo Raid neste dia.'
+            : `Vai precisar de um dia livre? Marque folga: a Missão Diária não cobra penalidade e a sequência continua. Até ${AG.DAY_OFFS_PER_MONTH} por mês (${AG.dayOffsInMonth(day.slice(0, 7), d)} usadas neste mês).`}</Hint>
+          {day >= today && <Btn full sm solid={!off} color="var(--green)" onClick={() => AG.toggleDayOff(day)}>{off ? 'Desmarcar folga' : '🏖 Marcar folga neste dia'}</Btn>}
+        </Panel>
+      )}
+
+      {view === 'DIA' && isToday && !off && (
         <Panel title="MODO RAID" accent="var(--red)">
           {!raid ? <>
             <Hint>Siga a agenda de hoje à risca. Cada item feito até {AG.RAID_TOLERANCE} min do horário dá +50% de XP. Item que passar do horário sem ser feito: -{AG.RAID_MISS_HP} HP. Fechou tudo no horário: bônus de Raid completa.</Hint>
@@ -57,14 +81,14 @@ export function AgendaScreen() {
         </Panel>
       )}
 
-      <Panel title="AGENDA">
+      {view === 'DIA' && <Panel title="AGENDA">
         {d.fixedBlocks.length === 0 && <Hint>Cadastre seus horários fixos (sono, trabalho, trajeto) lá embaixo. Assim a Agenda sugere as quests só nos horários livres.</Hint>}
         {entries.length === 0 && <Hint>Nada marcado para este dia.</Hint>}
         {entries.map(e => <AgendaRow e={e} isToday={isToday} nowMin={nowMin}
           onTime={() => setTimeFor(e.refId)} onAppt={() => setEditAppt(d.appointments.find(a => a.id === e.refId) ?? null)} />)}
         {entries.some(e => e.suggested) && <Hint>"sugestão": horário livre escolhido pela Agenda. Toque em ⏰ para marcar o seu.</Hint>}
         <Btn full sm onClick={() => setEditAppt({ id: 0, date: day, time: '', title: '', minutes: 60, note: '', done: false })}>+ Compromisso</Btn>
-      </Panel>
+      </Panel>}
 
       <Panel title="HORÁRIOS FIXOS" accent="var(--purple)">
         <Hint>Sua rotina que não muda: sono, trabalho, trajeto, refeições. A Agenda não sugere quests por cima deles.</Hint>
@@ -85,6 +109,63 @@ export function AgendaScreen() {
       {askAbandon && <Confirm title="Desistir do raid?" text={`O que ainda falta conta como perdido: -${AG.RAID_MISS_HP} HP por item.`} danger okLabel="Desistir"
         onOk={() => { AG.abandonRaid(); setAskAbandon(false) }} onClose={() => setAskAbandon(false)} />}
     </div>
+  )
+}
+
+/** Semana de segunda a domingo: os itens de cada dia (sem os horários fixos). Tocar no dia abre a visão Dia. */
+function WeekView(p: { d: GameData; start: string; now: Date; today: string; onOpen: (iso: string) => void }) {
+  return (
+    <Panel title="SEMANA">
+      {G.WEEKDAY_SHORT.map((w, i) => {
+        const date = addDays(p.start, i)
+        const items = AG.agendaFor(p.d, date, p.now).filter(e => e.kind !== 'FIXO')
+        const off = AG.isDayOff(date, p.d)
+        return (
+          <div class="week-day" onClick={() => p.onOpen(date)} role="button" aria-label={`Abrir ${w} ${date.slice(8, 10)}/${date.slice(5, 7)}`}>
+            <div class="row">
+              <div class={`grow bold ${date === p.today ? 'blue' : ''}`}>{w} {date.slice(8, 10)}/{date.slice(5, 7)}</div>
+              {off && <span class="green small">🏖 folga</span>}
+              <span class="muted small">{items.length} ›</span>
+            </div>
+            {items.slice(0, 4).map(e => <div class={`small ${e.kind === 'COMPROMISSO' ? 'gold' : e.done ? 'muted' : ''}`}>{e.start < 0 ? '--:--' : AG.fmtMin(e.start)}  {e.done ? '✓ ' : ''}{e.title}</div>)}
+            {items.length > 4 && <div class="muted small">+ {items.length - 4} item(ns)</div>}
+            {items.length === 0 && <div class="muted small">Nada marcado</div>}
+          </div>
+        )
+      })}
+    </Panel>
+  )
+}
+
+/** Calendário do mês: ● dourado = compromisso, ● azul = quest com data (não diária), 🏖 = folga. Tocar no dia abre a visão Dia. */
+function MonthView(p: { d: GameData; day: string; now: Date; today: string; onOpen: (iso: string) => void }) {
+  const first = p.day.slice(0, 8) + '01'
+  const lead = (isoWeekday(first) ?? 1) - 1
+  const [y, m] = first.split('-').map(Number)
+  const days = new Date(y, m, 0).getDate()
+  const cells = Array.from({ length: Math.ceil((lead + days) / 7) * 7 }, (_, i) => i - lead + 1)
+  return (
+    <Panel title="MÊS">
+      <div class="month-grid">
+        {G.WEEKDAY_SHORT.map(w => <div class="muted tiny center">{w}</div>)}
+        {cells.map(n => {
+          if (n < 1 || n > days) return <div />
+          const date = `${first.slice(0, 8)}${String(n).padStart(2, '0')}`
+          const items = AG.agendaFor(p.d, date, p.now).filter(e => e.kind !== 'FIXO')
+          const appts = items.filter(e => e.kind === 'COMPROMISSO').length
+          const quests = items.filter(e => e.kind === 'QUEST' && !p.d.quests.find(q => q.id === e.refId)?.daily).length
+          const off = AG.isDayOff(date, p.d)
+          return (
+            <button class={`month-cell${date === p.today ? ' today' : ''}`} onClick={() => p.onOpen(date)}
+              aria-label={`Dia ${n}: ${appts} compromisso(s), ${quests} quest(s)${off ? ', folga' : ''}`}>
+              <span>{n}</span>
+              <span class="tiny">{off ? '🏖' : ''}{appts > 0 && <b class="gold">●</b>}{quests > 0 && <b class="blue">●</b>}</span>
+            </button>
+          )
+        })}
+      </div>
+      <Hint><b class="gold">●</b> compromisso · <b class="blue">●</b> quest com data (as diárias ficam no Dia e na Semana) · 🏖 folga. Toque num dia para abrir.</Hint>
+    </Panel>
   )
 }
 

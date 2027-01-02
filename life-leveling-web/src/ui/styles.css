@@ -381,3 +381,12 @@ div.photo-frame { cursor: default; }
 .statup-k { color: var(--purple); font-size: 10px; letter-spacing: 1.5px; font-family: monospace; }
 .statup-v { font-size: 16px; text-shadow: 0 0 6px var(--blue); }
 .a11y-rm .statup { transform: none; transition: opacity .15s; }
+
+/* Agenda: semana e mês */
+.week-day { padding: 8px 0; border-bottom: 1px solid var(--line, rgba(255,255,255,.08)); cursor: pointer; }
+.week-day:last-child { border-bottom: 0; }
+.month-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.month-cell { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; min-height: 46px; padding: 4px 0;
+  background: transparent; border: 1px solid var(--line, rgba(255,255,255,.08)); border-radius: 4px; color: var(--text); font: inherit; cursor: pointer; }
+.month-cell.today { border-color: var(--blue); color: var(--blue); font-weight: 800; }
+.month-cell b { font-weight: normal; }

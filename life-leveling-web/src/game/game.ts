@@ -321,7 +321,19 @@ export function rolloverDay(d0: GameData, now: string): GameData {
     const clearedYesterday = d.lastDailyClear === yesterday || d.lastDailyClear === now
     const sinceClear = d.lastDailyClear ? daysBetween(d.lastDailyClear, now) : null
     const sinceCheck = daysBetween(d.lastDayChecked, now) ?? 1
-    const missed = sinceClear !== null ? sinceClear - 1 : sinceCheck
+    // Dias sem Missão Diária cumprida; os de folga não contam.
+    const gapLen = sinceClear !== null ? sinceClear - 1 : sinceCheck
+    const gapStart = sinceClear !== null ? addDays(d.lastDailyClear, 1) : d.lastDayChecked
+    const gap = clearedYesterday ? [] : Array.from({ length: Math.max(0, gapLen) }, (_, i) => addDays(gapStart, i))
+    const off = new Set(d.dayOffs)
+    if (!clearedYesterday && gap.length > 0 && gap.every(x => off.has(x))) {
+      notify('🏖 Folga: a Missão Diária não cobrou penalidade e sua sequência continua.')
+      d = addLog(d, 'Folga: Missão Diária sem penalidade')
+      d = { ...d, lastDailyClear: yesterday }
+      d = applyStatDecay(d, now)
+      return { ...d, lastDayChecked: now }
+    }
+    const missed = gap.filter(x => !off.has(x)).length
     if (!clearedYesterday && d.player.streak > 0 && missed >= 1 && missed <= d.streakShields) {
       const days = Array.from({ length: missed }, (_, i) => addDays(now, -(i + 1)))
       notify(`🛡 Escudo usado! Sua sequência de ${d.player.streak} dia(s) foi protegida.`)

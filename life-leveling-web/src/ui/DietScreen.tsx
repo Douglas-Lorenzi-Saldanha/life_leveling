@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import * as G from '../game/game'
 import * as D from '../game/diet'
-import type { ActivityLevel, DietGoal, DietStyle, HealthCondition, MealType, Sex } from '../game/models'
+import type { ActivityLevel, DietGoal, DietStyle, HealthCondition, MealType, Sex, Item } from '../game/models'
 import { ACTIVITY_INFO, CONDITION_LABEL, DIET_STYLES, GOAL_INFO, HEALTH_CONDITIONS, MEAL_LABEL, MEAL_TYPES, STYLE_LABEL } from '../game/models'
 import * as H from '../game/health'
 import { MONTHS_SHORT, addDays, parseIso, shortDateBr, todayIso, weekId, WEEKDAYS } from '../game/dates'
@@ -258,11 +258,21 @@ function MealDialog(p: { onClose: () => void }) {
   const [carbs, setCarbs] = useState('')
   const [save, setSave] = useState(false)
   const [scan, setScan] = useState(false)
+  const [sel, setSel] = useState<number[]>([])
+  const pantry = D.pantry(d)
   const k = Math.round(num(kcal) ?? 0), pr = Math.round(num(protein) ?? 0)
+  const togglePantry = (i: Item) => {
+    const on = sel.includes(i.id)
+    const sign = on ? -1 : 1
+    setSel(on ? sel.filter(x => x !== i.id) : [...sel, i.id])
+    const add = (cur: string, v: number) => { const n = Math.max(0, (Number(cur) || 0) + sign * v); return n > 0 ? String(n) : '' }
+    if (i.kcal > 0) setKcal(add(kcal, i.kcal))
+    if (i.protein > 0) setProtein(add(protein, i.protein))
+  }
   return (
     <Dialog title="Refeição" onClose={p.onClose}
       actions={<><Btn color="var(--muted)" onClick={p.onClose}>Cancelar</Btn><Btn solid onClick={() => {
-        D.addMeal(type, desc, healthy, k, pr, Math.round(num(carbs) ?? 0))
+        D.addMeal(type, desc, healthy, k, pr, Math.round(num(carbs) ?? 0), sel)
         if (save && desc.trim()) D.saveFood(desc, k, pr)
         p.onClose()
       }}>Registrar</Btn></>}>
@@ -271,6 +281,11 @@ function MealDialog(p: { onClose: () => void }) {
       {d.savedFoods.length > 0 && <>
         <div class="muted small" style={{ marginTop: '8px' }}>Comidas salvas</div>
         <Chips>{d.savedFoods.map(f => <Chip label={`${f.name} · ${f.kcal}`} on={desc === f.name} onClick={() => { setDesc(f.name); setKcal(String(f.kcal)); setProtein(f.protein ? String(f.protein) : '') }} />)}</Chips>
+      </>}
+      {pantry.length > 0 && <>
+        <div class="muted small" style={{ marginTop: '8px' }}>Da despensa (inventário) · toque para usar</div>
+        <Chips>{pantry.map(i => <Chip label={`${i.name} (${i.quantity})${i.kcal ? ` · ${i.kcal}` : ''}`} on={sel.includes(i.id)} color="var(--green)" onClick={() => togglePantry(i)} />)}</Chips>
+        {sel.length > 0 && <Hint>Ao registrar, sai 1 unidade de cada item do inventário. Se acabar, vai para a lista de compras.</Hint>}
       </>}
       <Field label="O que comeu?" value={desc} onInput={setDesc} />
       <div class="row">

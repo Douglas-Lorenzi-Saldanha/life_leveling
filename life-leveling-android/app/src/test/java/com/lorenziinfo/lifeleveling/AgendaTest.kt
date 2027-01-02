@@ -15,6 +15,16 @@ import com.lorenziinfo.lifeleveling.data.cleanTime
 import com.lorenziinfo.lifeleveling.data.completeAppointment
 import com.lorenziinfo.lifeleveling.data.startRaid
 import com.lorenziinfo.lifeleveling.data.tickRaid
+import com.lorenziinfo.lifeleveling.data.toggleDayOff
+import com.lorenziinfo.lifeleveling.data.Item
+import com.lorenziinfo.lifeleveling.data.ItemCategory
+import com.lorenziinfo.lifeleveling.data.MealType
+import com.lorenziinfo.lifeleveling.data.ShoppingItem
+import com.lorenziinfo.lifeleveling.data.addMeal
+import com.lorenziinfo.lifeleveling.data.addToShopping
+import com.lorenziinfo.lifeleveling.data.buyShopping
+import com.lorenziinfo.lifeleveling.data.pantry
+import com.lorenziinfo.lifeleveling.data.saveShopping
 import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -112,5 +122,51 @@ class AgendaTest {
         assertEquals(2, back.fixedBlocks.size)
         assertEquals("FEITO", back.raid!!.items.first { it.key == "C50" }.status)
         assertEquals("13:00", back.quests.first { it.id == 2L }.time)
+    }
+
+    // ------------------------------------------------ folga, lista de compras e despensa
+
+    private fun item(id: Long, name: String, qty: Int, kcal: Int = 0, protein: Int = 0) =
+        Item(id, name, ItemCategory.ALIMENTOS, qty, kcal = kcal, protein = protein)
+
+    @Test
+    fun folgaAte4PorMesENuncaNoPassado() {
+        AgendaClock.now = { LocalDate.of(2027, 1, 2).atTime(10, 0) }
+        Game.setDataForTest(base())
+        Game.toggleDayOff("2027-01-01")
+        assertEquals(emptyList<String>(), d.dayOffs)
+        listOf("03", "05", "07", "09", "11").forEach { Game.toggleDayOff("2027-01-$it") }
+        assertEquals(listOf("2027-01-03", "2027-01-05", "2027-01-07", "2027-01-09"), d.dayOffs)
+        Game.toggleDayOff("2027-01-05")
+        assertEquals(3, d.dayOffs.size)
+    }
+
+    @Test
+    fun comprarLevaParaOInventarioESomaComOExistente() {
+        Game.setDataForTest(base().copy(items = listOf(item(1, "Arroz", 1))))
+        Game.saveShopping(ShoppingItem(0, "arroz", ItemCategory.ALIMENTOS, 2))
+        Game.saveShopping(ShoppingItem(0, "Pilha AA", ItemCategory.CASA, 4))
+        val (a, b) = d.shopping
+        Game.buyShopping(a.id, "2027-06-01")
+        Game.buyShopping(b.id)
+        assertTrue(d.shopping.isEmpty())
+        assertEquals(3, d.items.first { it.id == 1L }.quantity)
+        assertEquals("2027-06-01", d.items.first { it.id == 1L }.expiry)
+        assertEquals(4, d.items.first { it.name == "Pilha AA" }.quantity)
+    }
+
+    @Test
+    fun refeicaoComDespensaDescontaEOQueAcabaVaiParaALista() {
+        Game.setDataForTest(base().copy(items = listOf(item(1, "Ovo", 6, 70, 6), item(2, "Pão", 1, 140, 4))))
+        assertEquals(listOf("Ovo", "Pão"), Game.pantry().map { it.name })
+        Game.addMeal(MealType.CAFE, "", true, 210, 10, 0, listOf(1L, 2L))
+        assertEquals("Ovo, Pão", d.meals[0].description)
+        assertEquals(5, d.items.first { it.id == 1L }.quantity)
+        assertTrue(d.items.none { it.id == 2L })
+        assertEquals(listOf("Pão"), d.shopping.map { it.name })
+        Game.addToShopping(d.items[0])
+        assertEquals(2, d.shopping.size)
+        Game.addToShopping(d.items[0])
+        assertEquals(2, d.shopping.size)
     }
 }

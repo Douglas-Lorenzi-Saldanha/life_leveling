@@ -103,9 +103,59 @@ fun Game.discardItem(id: Long) = act("jogar fora") { d ->
 }
 
 /** Consumiu uma unidade: diminui a quantidade (some do inventário ao chegar a zero). */
-fun Game.consumeItem(id: Long) = act("consumir") { d ->
-    val item = d.items.find { it.id == id } ?: return@act d
+fun Game.consumeItem(id: Long) = act("consumir") { d -> useItem(d, id) }
+
+/**
+ * Usa 1 unidade do item. Alimento que acaba vai sozinho para a lista de compras.
+ * Usado também pela refeição da Dieta que pega itens da despensa.
+ */
+internal fun Game.useItem(d: GameData, id: Long): GameData {
+    val item = d.items.find { it.id == id } ?: return d
     val items = if (item.quantity > 1) d.items.map { if (it.id == id) it.copy(quantity = it.quantity - 1) else it }
     else d.items.filterNot { it.id == id }
-    addLog(d.copy(items = items), "Consumido: ${item.name}")
+    var out = addLog(d.copy(items = items), "Consumido: ${item.name}")
+    if (item.quantity <= 1 && item.category == ItemCategory.ALIMENTOS && out.shopping.none { it.name.equals(item.name, ignoreCase = true) }) {
+        out = out.copy(shopping = out.shopping + ShoppingItem(nextId(), item.name, item.category, 1, addedAt = today()))
+        notify("Acabou ${item.name}: foi para a lista de compras.")
+    }
+    return out
 }
+
+// ------------------------------------------------------------- lista de compras
+
+fun Game.saveShopping(s: ShoppingItem) = update { d ->
+    if (s.name.isBlank()) return@update d
+    val c = s.copy(name = s.name.trim(), quantity = s.quantity.coerceIn(1, 999), notes = s.notes.trim())
+    if (d.shopping.any { it.id == s.id }) d.copy(shopping = d.shopping.map { if (it.id == s.id) c else it })
+    else d.copy(shopping = d.shopping + c.copy(id = nextId(), addedAt = today()))
+}
+
+fun Game.deleteShopping(id: Long) = update { d -> d.copy(shopping = d.shopping.filterNot { it.id == id }) }
+
+/** Põe um item do inventário na lista de compras (se ainda não estiver). */
+fun Game.addToShopping(item: Item) = update { d ->
+    if (d.shopping.any { it.name.equals(item.name, ignoreCase = true) }) {
+        notify("${item.name} já está na lista de compras.")
+        d
+    } else {
+        notify("🛒 ${item.name} foi para a lista de compras.")
+        d.copy(shopping = d.shopping + ShoppingItem(nextId(), item.name, item.category, 1, addedAt = today()))
+    }
+}
+
+/**
+ * Comprou: sai da lista e entra no inventário. Se já existe um item com o mesmo nome e categoria,
+ * soma a quantidade (e atualiza a validade, se informada).
+ */
+fun Game.buyShopping(id: Long, expiry: String? = null) = act("compra") { d0 ->
+    val s = d0.shopping.find { it.id == id } ?: return@act d0
+    val same = d0.items.find { it.name.equals(s.name, ignoreCase = true) && it.category == s.category }
+    val items = if (same != null) d0.items.map { if (it.id == same.id) it.copy(quantity = it.quantity + s.quantity, expiry = expiry ?: it.expiry) else it }
+    else listOf(Item(nextId(), s.name, s.category, s.quantity, notes = s.notes, addedAt = today(), expiry = expiry)) + d0.items
+    notify("🛒 ${s.name} foi para o inventário.")
+    addLog(d0.copy(items = items, shopping = d0.shopping.filterNot { it.id == id }), "Comprado: ${s.name} (${s.quantity})")
+}
+
+/** Alimentos do inventário que dá para usar numa refeição. */
+fun Game.pantry(d: GameData = data): List<Item> =
+    d.items.filter { it.category == ItemCategory.ALIMENTOS && it.quantity > 0 && !isExpired(it) }.sortedBy { it.name.lowercase() }

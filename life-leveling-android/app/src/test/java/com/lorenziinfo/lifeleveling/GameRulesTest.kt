@@ -241,6 +241,25 @@ class GameRulesTest {
     }
 
     @Test
+    fun folgaOntemSemPenalidadeESequenciaContinua() {
+        val hoje = java.time.LocalDate.of(2026, 12, 20)
+        val d = GameData(player = Player(streak = 5), lastDayChecked = "2026-12-19", lastDailyClear = "2026-12-18", dayOffs = listOf("2026-12-19"))
+        val r = Game.rolloverDay(d, hoje)
+        assertEquals(5, r.player.streak)
+        assertEquals("2026-12-19", r.lastDailyClear)
+        assertTrue(r.quests.none { it.penalty })
+    }
+
+    @Test
+    fun folgaCobreUmDiaEEscudoOOutro() {
+        val hoje = java.time.LocalDate.of(2026, 12, 20)
+        val d = GameData(player = Player(streak = 5), streakShields = 1, lastDayChecked = "2026-12-17", lastDailyClear = "2026-12-17", dayOffs = listOf("2026-12-18"))
+        val r = Game.rolloverDay(d, hoje)
+        assertEquals(5, r.player.streak)
+        assertEquals(0, r.streakShields)
+    }
+
+    @Test
     fun cumpriuOntemNaoPerdeNada() {
         val hoje = java.time.LocalDate.of(2026, 12, 20)
         val d = GameData(player = Player(streak = 9), streakShields = 2, lastDayChecked = "2026-12-19", lastDailyClear = "2026-12-19")

@@ -262,9 +262,13 @@ fun Game.healthyWeightRange(heightCm: Int = data.dietProfile.heightCm): Pair<Dou
     return 18.5 * h * h to 24.9 * h * h
 }
 
-fun Game.addMeal(type: MealType, description: String, healthy: Boolean, kcal: Int = 0, protein: Int = 0, carbs: Int = 0) = act("refeição") { d0 ->
-    val m = Meal(nextId(), today(), type, description.trim(), healthy, kcal.coerceAtLeast(0), protein.coerceAtLeast(0), carbs.coerceAtLeast(0))
-    val d = d0.copy(meals = listOf(m) + d0.meals)
+/** [pantryIds]: itens da despensa usados (1 unidade de cada sai do inventário). */
+fun Game.addMeal(type: MealType, description: String, healthy: Boolean, kcal: Int = 0, protein: Int = 0, carbs: Int = 0, pantryIds: List<Long> = emptyList()) = act("refeição") { d0 ->
+    val used = pantryIds.mapNotNull { id -> d0.items.find { it.id == id } }
+    val desc = description.trim().ifBlank { used.joinToString(", ") { it.name } }
+    val m = Meal(nextId(), today(), type, desc, healthy, kcal.coerceAtLeast(0), protein.coerceAtLeast(0), carbs.coerceAtLeast(0))
+    var d = d0.copy(meals = listOf(m) + d0.meals)
+    used.forEach { d = useItem(d, it.id) }
     if (healthy) gainXp(d, 10, Stat.VITALIDADE, "Refeição de verdade: ${type.label}")
     else gainXp(d, 2, Stat.DISCIPLINA, "Registro honesto: ${type.label}")
 }

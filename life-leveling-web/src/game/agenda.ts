@@ -189,6 +189,7 @@ export function startRaid() {
       if (d.raid.finished) notify('O raid de hoje já terminou. Amanhã tem outro.')
       return d
     }
+    if (d.dayOffs.includes(t)) { notify('Hoje é folga: sem raid.'); return d }
     const nowMin = minOf(now)
     const items: RaidItem[] = agendaFor(d, t, now)
       .filter(e => e.kind !== 'FIXO' && !e.done && e.start >= 0 && e.start + RAID_TOLERANCE >= nowMin)
@@ -263,5 +264,34 @@ export function abandonRaid() {
     for (const m of pending) d = loseHp(d, RAID_MISS_HP, `Raid: perdeu ${m.title} (${m.time})`, `Raid: perdeu ${m.title}, -${RAID_MISS_HP} HP`)
     notify('Raid abandonado.')
     return d
+  })
+}
+
+// ------------------------------------------------------------------ folga
+
+/** Folgas permitidas por mês. */
+export const DAY_OFFS_PER_MONTH = 4
+
+export const isDayOff = (iso: string, d: GameData = S.data) => d.dayOffs.includes(iso)
+export const dayOffsInMonth = (yearMonth: string, d: GameData = S.data) => d.dayOffs.filter(x => x.startsWith(yearMonth)).length
+
+/**
+ * Marca ou desmarca folga num dia (hoje ou futuro). No dia de folga a Missão Diária não cobra penalidade
+ * e a sequência continua. Até DAY_OFFS_PER_MONTH por mês.
+ */
+export function toggleDayOff(iso: string) {
+  update(d => {
+    const t = isoOf(AgendaClock.now())
+    if (d.dayOffs.includes(iso)) {
+      if (iso < t) return d
+      notify('Folga desmarcada.')
+      return { ...d, dayOffs: d.dayOffs.filter(x => x !== iso) }
+    }
+    if (iso < t) { notify('Não dá para marcar folga num dia que já passou.'); return d }
+    if (dayOffsInMonth(iso.slice(0, 7), d) >= DAY_OFFS_PER_MONTH) { notify(`Limite de ${DAY_OFFS_PER_MONTH} folgas neste mês.`); return d }
+    if (iso === t && d.raid && d.raid.date === t && !d.raid.finished) { notify('Tem um raid em andamento hoje. Termine ou desista antes de marcar folga.'); return d }
+    notify('🏖 Folga marcada. Nesse dia a Missão Diária não cobra penalidade e a sequência continua.')
+    const old = addDays(t, -120)
+    return { ...d, dayOffs: [...new Set([...d.dayOffs, iso])].filter(x => x >= old).sort() }
   })
 }

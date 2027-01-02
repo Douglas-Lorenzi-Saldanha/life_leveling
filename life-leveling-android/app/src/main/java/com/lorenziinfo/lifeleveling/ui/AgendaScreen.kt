@@ -29,7 +29,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lorenziinfo.lifeleveling.data.AgendaEntry
 import com.lorenziinfo.lifeleveling.data.Appointment
+import com.lorenziinfo.lifeleveling.data.DAY_OFFS_PER_MONTH
 import com.lorenziinfo.lifeleveling.data.FIXED_KINDS
+import com.lorenziinfo.lifeleveling.data.dayOffsInMonth
+import com.lorenziinfo.lifeleveling.data.isDayOff
+import com.lorenziinfo.lifeleveling.data.toggleDayOff
 import com.lorenziinfo.lifeleveling.data.FixedBlock
 import com.lorenziinfo.lifeleveling.data.Game
 import com.lorenziinfo.lifeleveling.data.RAID_MISS_HP
@@ -75,6 +79,7 @@ fun AgendaScreen() {
     var editBlock by remember { mutableStateOf<FixedBlock?>(null) }
     var timeFor by remember { mutableStateOf<Long?>(null) }
     var askAbandon by remember { mutableStateOf(false) }
+    var view by remember { mutableStateOf("DIA") }
     @Suppress("UNUSED_VARIABLE") val tick = Game.now / 30_000 // redesenha a cada 30 s (horário atual e raid)
     val now = agendaNow()
     val isToday = day == now.toLocalDate()
@@ -83,20 +88,45 @@ fun AgendaScreen() {
     val raid = Game.raidToday(d)
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        // ---------------------------------------------------------- dia
+        // ---------------------------------------------------------- dia / semana / mês
+        FlowChips {
+            listOf("DIA" to "Dia", "SEMANA" to "Semana", "MES" to "Mês").forEach { (k, label) -> Chip(label, view == k, color = Sys.Blue) { view = k } }
+        }
+        val weekStart = day.minusDays((day.dayOfWeek.value - 1).toLong())
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            SmallSquareButton("◀", enabled = !isToday) { day = day.minusDays(1) }
+            SmallSquareButton("◀") {
+                day = when (view) { "SEMANA" -> day.minusWeeks(1); "MES" -> day.minusMonths(1).withDayOfMonth(1); else -> day.minusDays(1) }
+            }
             Text(
-                dayLabel(day), color = Sys.Text, fontWeight = FontWeight.Bold,
+                when (view) {
+                    "SEMANA" -> "Semana de ${"%02d/%02d".format(weekStart.dayOfMonth, weekStart.monthValue)} a ${weekStart.plusDays(6).let { "%02d/%02d".format(it.dayOfMonth, it.monthValue) }}"
+                    "MES" -> day.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale("pt", "BR")).replaceFirstChar { it.uppercase() } + " de ${day.year}"
+                    else -> dayLabel(day)
+                },
+                color = Sys.Text, fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f).padding(horizontal = 8.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
-            SmallSquareButton("▶", enabled = day < now.toLocalDate().plusDays(13)) { day = day.plusDays(1) }
+            SmallSquareButton("▶") {
+                day = when (view) { "SEMANA" -> day.plusWeeks(1); "MES" -> day.plusMonths(1).withDayOfMonth(1); else -> day.plusDays(1) }
+            }
         }
         if (!isToday) SysButton("Voltar para hoje", Modifier.fillMaxWidth().padding(top = 6.dp), color = Sys.Blue) { day = now.toLocalDate() }
         Spacer(Modifier.height(10.dp))
 
+        if (view == "SEMANA") WeekView(d, weekStart, now) { day = it; view = "DIA" }
+        if (view == "MES") MonthView(d, day, now) { day = it; view = "DIA" }
+
+        if (view == "DIA") {
+        val off = Game.isDayOff(day.toString(), d)
+        // ---------------------------------------------------------- folga
+        if (off || day >= now.toLocalDate()) SystemPanel(title = if (off) "🏖 FOLGA" else "FOLGA", accent = Sys.Green) {
+            if (off) SectionHint("Dia de folga: a Missão Diária não cobra penalidade e a sequência continua. Sem Modo Raid neste dia.")
+            else SectionHint("Vai precisar de um dia livre? Marque folga: a Missão Diária não cobra penalidade e a sequência continua. Até $DAY_OFFS_PER_MONTH por mês (${Game.dayOffsInMonth(day.toString().take(7), d)} usadas neste mês).")
+            if (day >= now.toLocalDate()) SysButton(if (off) "Desmarcar folga" else "🏖 Marcar folga neste dia", Modifier.fillMaxWidth(), color = Sys.Green, filled = !off) { Game.toggleDayOff(day.toString()) }
+        }
+
         // ---------------------------------------------------------- raid
-        if (isToday) SystemPanel(title = "MODO RAID", accent = Sys.Red) {
+        if (isToday && !off) SystemPanel(title = "MODO RAID", accent = Sys.Red) {
             when {
                 raid == null -> {
                     SectionHint(
@@ -148,6 +178,8 @@ fun AgendaScreen() {
             }
         }
 
+        }
+
         // ---------------------------------------------------------- horários fixos
         SystemPanel(title = "HORÁRIOS FIXOS", accent = Sys.Purple) {
             SectionHint("Sua rotina que não muda: sono, trabalho, trajeto, refeições. A Agenda não sugere quests por cima deles.")
@@ -178,6 +210,83 @@ fun AgendaScreen() {
         confirmButton = { TextButton(onClick = { Game.abandonRaid(); askAbandon = false }) { Text("Desistir", color = Sys.Red) } },
         dismissButton = { TextButton(onClick = { askAbandon = false }) { Text("Continuar o raid", color = Sys.Muted) } }
     )
+}
+
+/** Semana de segunda a domingo: os itens de cada dia (sem os horários fixos). Tocar no dia abre a visão Dia. */
+@Composable
+private fun WeekView(d: com.lorenziinfo.lifeleveling.data.GameData, start: LocalDate, now: java.time.LocalDateTime, onOpen: (LocalDate) -> Unit) {
+    SystemPanel(title = "SEMANA", accent = Sys.Blue) {
+        (0..6).forEach { i ->
+            val date = start.plusDays(i.toLong())
+            val items = Game.agendaFor(d, date, now).filter { it.kind != "FIXO" }
+            val off = Game.isDayOff(date.toString(), d)
+            val isToday = date == now.toLocalDate()
+            Column(Modifier.fillMaxWidth().clickableSfx { onOpen(date) }.padding(vertical = 6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        Game.WEEKDAY_SHORT[i] + " " + "%02d/%02d".format(date.dayOfMonth, date.monthValue),
+                        color = if (isToday) Sys.Blue else Sys.Text, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f)
+                    )
+                    if (off) Text("🏖 folga", color = Sys.Green, fontSize = 12.sp)
+                    Text("  ${items.size} ›", color = Sys.Muted, fontSize = 12.sp)
+                }
+                items.take(4).forEach { e ->
+                    Text(
+                        (if (e.start < 0) "--:--" else fmtMin(e.start)) + "  " + (if (e.done) "✓ " else "") + e.title,
+                        color = if (e.kind == "COMPROMISSO") Sys.Gold else if (e.done) Sys.Muted else Sys.Text, fontSize = 13.sp
+                    )
+                }
+                if (items.size > 4) Text("+ ${items.size - 4} item(ns)", color = Sys.Muted, fontSize = 12.sp)
+                if (items.isEmpty()) Text("Nada marcado", color = Sys.Muted, fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+/** Calendário do mês: ● dourado = compromisso, ● azul = quest com data (não diária), 🏖 = folga. Tocar no dia abre a visão Dia. */
+@Composable
+private fun MonthView(d: com.lorenziinfo.lifeleveling.data.GameData, ref: LocalDate, now: java.time.LocalDateTime, onOpen: (LocalDate) -> Unit) {
+    val first = ref.withDayOfMonth(1)
+    val lead = first.dayOfWeek.value - 1
+    val days = first.lengthOfMonth()
+    SystemPanel(title = "MÊS", accent = Sys.Blue) {
+        Row { Game.WEEKDAY_SHORT.forEach { w -> Text(w, color = Sys.Muted, fontSize = 11.sp, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center) } }
+        val cells = lead + days
+        (0 until (cells + 6) / 7).forEach { row ->
+            Row {
+                (0..6).forEach { col ->
+                    val n = row * 7 + col - lead + 1
+                    if (n < 1 || n > days) Spacer(Modifier.weight(1f).height(48.dp))
+                    else {
+                        val date = first.withDayOfMonth(n)
+                        val items = Game.agendaFor(d, date, now).filter { it.kind != "FIXO" }
+                        val appts = items.count { it.kind == "COMPROMISSO" }
+                        val quests = items.count { e -> e.kind == "QUEST" && d.quests.find { it.id == e.refId }?.daily != true }
+                        val off = Game.isDayOff(date.toString(), d)
+                        val isToday = date == now.toLocalDate()
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.weight(1f).height(48.dp).clickableSfx { onOpen(date) }
+                                .semantics { contentDescription = "Dia $n: $appts compromisso(s), $quests quest(s)" + if (off) ", folga" else "" }
+                        ) {
+                            Text("$n", color = if (isToday) Sys.Blue else Sys.Text, fontWeight = if (isToday) FontWeight.Black else FontWeight.Normal, fontSize = 14.sp)
+                            Row {
+                                if (off) Text("🏖", fontSize = 10.sp)
+                                if (appts > 0) Text("●", color = Sys.Gold, fontSize = 10.sp)
+                                if (quests > 0) Text("●", color = Sys.Blue, fontSize = 10.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Row {
+            Text("● ", color = Sys.Gold, fontSize = 12.sp); Text("compromisso  ", color = Sys.Muted, fontSize = 12.sp)
+            Text("● ", color = Sys.Blue, fontSize = 12.sp); Text("quest com data  ", color = Sys.Muted, fontSize = 12.sp)
+            Text("🏖 folga", color = Sys.Muted, fontSize = 12.sp)
+        }
+        SectionHint("As diárias ficam no Dia e na Semana. Toque num dia para abrir.")
+    }
 }
 
 @Composable

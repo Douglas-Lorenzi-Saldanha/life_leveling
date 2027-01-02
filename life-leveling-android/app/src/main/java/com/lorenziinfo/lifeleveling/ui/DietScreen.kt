@@ -1,5 +1,6 @@
 package com.lorenziinfo.lifeleveling.ui
 
+import com.lorenziinfo.lifeleveling.data.pantry
 import com.lorenziinfo.lifeleveling.data.FAST_STOP_SIGNS
 import com.lorenziinfo.lifeleveling.data.HEALTH_DISCLAIMER
 import com.lorenziinfo.lifeleveling.data.carbsToday
@@ -118,6 +119,7 @@ fun DietScreen() {
     var searching by remember { mutableStateOf(false) }
     var healthy by remember { mutableStateOf(true) }
     var saveAsFood by remember { mutableStateOf(false) }
+    var pantrySel by remember { mutableStateOf(listOf<Long>()) }
     var fastHours by remember { mutableStateOf(14) }
     var hcGranted by remember { mutableStateOf(false) }
 
@@ -256,6 +258,22 @@ fun DietScreen() {
                     }
                 }
             }
+            val pantry = Game.pantry(d)
+            if (pantry.isNotEmpty()) {
+                Text("Da despensa (inventário) · toque para usar", color = Sys.Muted, fontSize = 12.sp)
+                FlowChips {
+                    pantry.forEach { item ->
+                        val on = item.id in pantrySel
+                        Chip("${item.name} (${item.quantity})" + if (item.kcal > 0) " · ${item.kcal}" else "", on, color = Sys.Green) {
+                            val sign = if (on) -1 else 1
+                            pantrySel = if (on) pantrySel - item.id else pantrySel + item.id
+                            if (item.kcal > 0) mealKcal = ((mealKcal.toIntOrNull() ?: 0) + sign * item.kcal).coerceAtLeast(0).takeIf { it > 0 }?.toString() ?: ""
+                            if (item.protein > 0) mealProtein = ((mealProtein.toIntOrNull() ?: 0) + sign * item.protein).coerceAtLeast(0).takeIf { it > 0 }?.toString() ?: ""
+                        }
+                    }
+                }
+                if (pantrySel.isNotEmpty()) SectionHint("Ao registrar, sai 1 unidade de cada item do inventário. Se acabar, vai para a lista de compras.")
+            }
             SysButton(
                 if (searching) "Buscando o produto..." else "📷 Ler código de barras",
                 Modifier.fillMaxWidth(), color = Sys.Gold, enabled = !searching
@@ -303,7 +321,8 @@ fun DietScreen() {
             val kcal = mealKcal.toIntOrNull() ?: 0
             SysButton("Registrar refeição  (+${if (healthy) 10 else 2} XP)", Modifier.fillMaxWidth(), filled = true) {
                 val prot = mealProtein.toIntOrNull() ?: 0
-                Game.addMeal(mealType, mealDesc, healthy, kcal, prot, mealCarbs.toIntOrNull() ?: 0)
+                Game.addMeal(mealType, mealDesc, healthy, kcal, prot, mealCarbs.toIntOrNull() ?: 0, pantrySel)
+                pantrySel = emptyList()
                 mealCarbs = ""
                 if (saveAsFood && mealDesc.isNotBlank() && kcal > 0) Game.saveFood(mealDesc, kcal, prot)
                 mealDesc = ""

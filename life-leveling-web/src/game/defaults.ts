@@ -194,6 +194,8 @@ export function newGameData(over: Partial<GameData> = {}): GameData {
     appointments: [],
     raid: null,
     raidWins: 0,
+    dayOffs: [],
+    shopping: [],
     pendingTx: [],
     archivedTx: 0,
     archivedMeals: 0,
@@ -255,7 +257,7 @@ const foodD: SavedFood = { id: 0, name: '', kcal: 0, protein: 0 }
 const fastD: Fast = { id: 0, start: 0, end: null, targetHours: 16 }
 const studyD: StudySession = { id: 0, date: '', subject: '', minutes: 0, questions: 0 }
 const examD: Exam = { id: 0, subject: '', title: '', date: '', done: false }
-const itemD: Item = { id: 0, name: '', category: 'OUTROS', quantity: 1, value: 0, location: '', notes: '', addedAt: '', expiry: null }
+const itemD: Item = { id: 0, name: '', category: 'OUTROS', quantity: 1, value: 0, location: '', notes: '', addedAt: '', expiry: null, kcal: 0, protein: 0 }
 const planD: WorkoutPlan = { id: 0, name: '', place: 'ACADEMIA', exercises: [], statSplit: { FORCA: 100 }, notes: '' }
 
 export function normalize(raw: unknown): GameData {
@@ -315,6 +317,8 @@ export function normalize(raw: unknown): GameData {
   if ('fixedBlocks' in raw) d.fixedBlocks = list(raw.fixedBlocks, r => ({ ...fill({ id: 0, name: '', start: '', end: '', weekdays: [] as number[], kind: 'OUTRO' }, r), weekdays: days(isObj(r) ? r.weekdays : null) }))
   if ('appointments' in raw) d.appointments = list(raw.appointments, r => fill({ id: 0, date: '', time: '', title: '', minutes: 60, note: '', done: false }, r))
   if ('raidWins' in raw && typeof raw.raidWins === 'number') d.raidWins = raw.raidWins
+  if (Array.isArray(raw.dayOffs)) d.dayOffs = raw.dayOffs.filter((s): s is string => typeof s === 'string')
+  if ('shopping' in raw) d.shopping = list(raw.shopping, r => fill({ id: 0, name: '', category: 'ALIMENTOS' as Item['category'], quantity: 1, notes: '', addedAt: '' }, r))
   if (isObj(raw.raid) && typeof raw.raid.date === 'string') {
     const r = raw.raid
     d.raid = { date: r.date as string, finished: r.finished === true, bonusXp: typeof r.bonusXp === 'number' ? r.bonusXp : 0,

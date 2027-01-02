@@ -577,7 +577,21 @@ data class Item(
     val notes: String = "",
     val addedAt: String = "",
     /** Data de validade (yyyy-MM-dd), usada principalmente em alimentos. */
-    val expiry: String? = null
+    val expiry: String? = null,
+    /** Alimentos: calorias e proteína (g) de 1 unidade/porção, para puxar na refeição da Dieta. */
+    val kcal: Int = 0,
+    val protein: Int = 0
+)
+
+/** Item da lista de compras. Ao comprar, vai para o inventário. */
+@Serializable
+data class ShoppingItem(
+    val id: Long,
+    val name: String,
+    val category: ItemCategory = ItemCategory.ALIMENTOS,
+    val quantity: Int = 1,
+    val notes: String = "",
+    val addedAt: String = ""
 )
 
 // ------------------------------------------------------------------ finanças
@@ -774,6 +788,9 @@ data class GameData(
     val appointments: List<Appointment> = emptyList(),
     val raid: RaidDay? = null,
     val raidWins: Int = 0,
+    /** Dias de folga marcados na Agenda (yyyy-MM-dd): a Missão Diária não cobra penalidade. */
+    val dayOffs: List<String> = emptyList(),
+    val shopping: List<ShoppingItem> = emptyList(),
     val pendingTx: List<PendingTx> = emptyList(),
     /** Quantos registros antigos estão no arquivo histórico (fora deste arquivo principal). */
     val archivedTx: Int = 0,

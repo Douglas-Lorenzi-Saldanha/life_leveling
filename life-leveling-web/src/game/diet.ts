@@ -1,5 +1,5 @@
 // Dieta, peso, água, jejum, estudos e inventário. Mesmas regras do Android.
-import type { DietProfile, ExpenseCategory, GameData, Item, MealType } from './models'
+import type { DietProfile, ExpenseCategory, GameData, Item, MealType, ShoppingItem } from './models'
 import { ACTIVITY_INFO, GOAL_INFO, MEAL_LABEL } from './models'
 import { S, act, addLog, clamp, fmtKg, gainXp, gainXpSplit, nextId, notify, today, update, hooks } from './game'
 import { daysBetween, weekId, yearsBetween } from './dates'
@@ -163,10 +163,14 @@ export function closeCalorieDay() {
   })
 }
 
-export function addMeal(type: MealType, description: string, healthy: boolean, kcal = 0, protein = 0, carbs = 0) {
+/** pantryIds: itens da despensa usados (1 unidade de cada sai do inventário). */
+export function addMeal(type: MealType, description: string, healthy: boolean, kcal = 0, protein = 0, carbs = 0, pantryIds: number[] = []) {
   act('refeição', d0 => {
-    const m = { id: nextId(), date: today(), type, description: description.trim(), healthy, kcal: Math.max(0, kcal), protein: Math.max(0, protein), carbs: Math.max(0, carbs) }
-    const d = { ...d0, meals: [m, ...d0.meals] }
+    const used = pantryIds.map(id => d0.items.find(i => i.id === id)).filter((i): i is Item => !!i)
+    const desc = description.trim() || used.map(i => i.name).join(', ')
+    const m = { id: nextId(), date: today(), type, description: desc, healthy, kcal: Math.max(0, kcal), protein: Math.max(0, protein), carbs: Math.max(0, carbs) }
+    let d: GameData = { ...d0, meals: [m, ...d0.meals] }
+    for (const i of used) d = useItem(d, i.id)
     return healthy
       ? gainXp(d, 10, 'VITALIDADE', `Refeição de verdade: ${MEAL_LABEL[type]}`)
       : gainXp(d, 2, 'DISCIPLINA', `Registro honesto: ${MEAL_LABEL[type]}`)
@@ -281,13 +285,71 @@ export function discardItem(id: number) {
 }
 
 export function consumeItem(id: number) {
-  act('consumir', d => {
-    const item = d.items.find(i => i.id === id)
-    if (!item) return d
-    const items = item.quantity > 1 ? d.items.map(i => (i.id === id ? { ...i, quantity: i.quantity - 1 } : i)) : d.items.filter(i => i.id !== id)
-    return addLog({ ...d, items }, `Consumido: ${item.name}`)
+  act('consumir', d => useItem(d, id))
+}
+
+/**
+ * Usa 1 unidade do item. Alimento que acaba vai sozinho para a lista de compras.
+ * Usado também pela refeição da Dieta que pega itens da despensa. Igual ao Android.
+ */
+export function useItem(d: GameData, id: number): GameData {
+  const item = d.items.find(i => i.id === id)
+  if (!item) return d
+  const items = item.quantity > 1 ? d.items.map(i => (i.id === id ? { ...i, quantity: i.quantity - 1 } : i)) : d.items.filter(i => i.id !== id)
+  let out = addLog({ ...d, items }, `Consumido: ${item.name}`)
+  if (item.quantity <= 1 && item.category === 'ALIMENTOS' && !out.shopping.some(s => s.name.toLowerCase() === item.name.toLowerCase())) {
+    out = { ...out, shopping: [...out.shopping, { id: nextId(), name: item.name, category: item.category, quantity: 1, notes: '', addedAt: today() }] }
+    notify(`Acabou ${item.name}: foi para a lista de compras.`)
+  }
+  return out
+}
+
+// ------------------------------------------------- lista de compras
+
+export function saveShopping(s: ShoppingItem) {
+  update(d => {
+    if (!s.name.trim()) return d
+    const c = { ...s, name: s.name.trim(), quantity: Math.min(999, Math.max(1, Math.round(s.quantity))), notes: s.notes.trim() }
+    return d.shopping.some(x => x.id === s.id)
+      ? { ...d, shopping: d.shopping.map(x => (x.id === s.id ? c : x)) }
+      : { ...d, shopping: [...d.shopping, { ...c, id: nextId(), addedAt: today() }] }
   })
 }
+
+export const deleteShopping = (id: number) => update(d => ({ ...d, shopping: d.shopping.filter(s => s.id !== id) }))
+
+/** Põe um item do inventário na lista de compras (se ainda não estiver). */
+export function addToShopping(item: Item) {
+  update(d => {
+    if (d.shopping.some(s => s.name.toLowerCase() === item.name.toLowerCase())) {
+      notify(`${item.name} já está na lista de compras.`)
+      return d
+    }
+    notify(`🛒 ${item.name} foi para a lista de compras.`)
+    return { ...d, shopping: [...d.shopping, { id: nextId(), name: item.name, category: item.category, quantity: 1, notes: '', addedAt: today() }] }
+  })
+}
+
+/**
+ * Comprou: sai da lista e entra no inventário. Se já existe um item com o mesmo nome e categoria,
+ * soma a quantidade (e atualiza a validade, se informada).
+ */
+export function buyShopping(id: number, expiry: string | null = null) {
+  act('compra', d0 => {
+    const s = d0.shopping.find(x => x.id === id)
+    if (!s) return d0
+    const same = d0.items.find(i => i.name.toLowerCase() === s.name.toLowerCase() && i.category === s.category)
+    const items = same
+      ? d0.items.map(i => (i.id === same.id ? { ...i, quantity: i.quantity + s.quantity, expiry: expiry ?? i.expiry } : i))
+      : [{ id: nextId(), name: s.name, category: s.category, quantity: s.quantity, value: 0, location: '', notes: s.notes, addedAt: today(), expiry, kcal: 0, protein: 0 }, ...d0.items]
+    notify(`🛒 ${s.name} foi para o inventário.`)
+    return addLog({ ...d0, items, shopping: d0.shopping.filter(x => x.id !== id) }, `Comprado: ${s.name} (${s.quantity})`)
+  })
+}
+
+/** Alimentos do inventário que dá para usar numa refeição. */
+export const pantry = (d: GameData = S.data) =>
+  d.items.filter(i => i.category === 'ALIMENTOS' && i.quantity > 0 && !isExpired(i)).sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
 
 // ------------------------------------------------- comida pelo código de barras
 

@@ -88,7 +88,7 @@ function quickItems(s: QuickSection): QuickItem[] {
         ['Capacete', 'MOTO'], ['Capa de chuva', 'MOTO'], ['Luvas de treino', 'TREINO'], ['Mochila', 'OUTROS'], ['Kit de ferramentas', 'FERRAMENTAS'], ['Videogame', 'COLECAO']]
       return items.filter(i => !have.has(i[0].toLowerCase())).map<QuickItem>(([n, c]) => ({
         key: `i:${n}`, group: ITEM_INFO[c].label, label: n, detail: '', checked: false,
-        apply: () => saveItem({ id: 0, name: n, category: c, quantity: 1, value: 0, location: '', notes: '', addedAt: '', expiry: null })
+        apply: () => saveItem({ id: 0, name: n, category: c, quantity: 1, value: 0, location: '', notes: '', addedAt: '', expiry: null, kcal: 0, protein: 0 })
       }))
     }
   }
